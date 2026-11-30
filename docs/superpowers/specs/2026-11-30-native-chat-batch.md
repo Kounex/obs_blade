@@ -339,8 +339,8 @@ new `ChatBufferEvictionListener` on `ChatHistoryStore`. Channel-aware
 factories: `ChatRowContext.twitch(store, channel:)`, `.kick(store,
 slug:)`, `.youTube(store, label:)`, `forPlatform(platform, channel:)` -
 another room gets its own Kick owner id, no mod sheet, no Twitch chatter
-colors. @ tile + badge in the chat bar (all types; dropped only beside
-Kick's signed-out pill + channel dropdown below ~412 pt - deviation), sheet in `chat_mentions_sheet.dart`. Tap:
+colors. @ tile + badge in the chat bar (all types; folds into the options
+where the dropdown would drop under 160 pt), sheet in `chat_mentions_sheet.dart`. Tap:
 Combined source -> `focus`; other room -> `CombinedChatStore.leaveFor`
 (new; waits for the restore). Scroll-to: `ChatMessageJump`, one helper
 in the Twitch / Kick / YouTube views (not a shared timeline widget; the
@@ -348,7 +348,10 @@ Combined view never needs it). Taste calls: newest first, history rows
 listed not counted, read on open + close, no tablet side pane, no Reply
 from the list, Copy-only long press off the selected room. Deviation:
 no fresh-context review agent. Gate `test/chat`: 2045 passed, 7 skipped, 0 test failures; `youtube_emoji_ui_test` failed only to load (runner flake, 3 attempts) and passed alone (6) - 2051 passed in all. Changelog
-2026-11-30 "E1".
+2026-11-30 "E1". Follow-up 2026-12-01: a tap never writes the saved
+engine (WebView asks "Open in native chat?"), @ folds into the options
+at 320 pt (all platforms), `notifyChatStoreCreated` tested; Twitch
+mention colors for off-screen rooms left as is (noted). Gate: 2056 passed, 7 skipped, 0 failures, CLEAN.
 
 ## Device check (collected)
 
@@ -442,5 +445,9 @@ _Items are appended as agents report._
   platform with "↩ Combined", outside the combo -> Combined left and the
   chat stays on that channel; long press = mod sheet on screen, Copy
   elsewhere; highlighting off -> link opens Highlights; Kick anonymous
-  keyword matches; signed out the pill keeps its text (Kick with
-  channels: no @ below ~412 pt, Twitch / YouTube keep it); tablet.
+  keyword matches; signed out the pill keeps its text (where the @
+  doesn't fit it is in the options); tablet.
+- **E1 follow-up:** Combined with the engine on WebView: a mention tap
+  asks "Open in native chat?" (Cancel stays); a 320 pt phone: channel
+  names readable, mentions count on the options tile, its row at the top
+  of the options.

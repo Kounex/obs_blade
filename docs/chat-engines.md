@@ -115,8 +115,9 @@ screen-reader semantics — each row collapses into one
 as the two exposed actions.
 
 **Mentions & highlights (E1, 2026-11-30):** the native chat bar's @ tile
-(every platform and Combined; only Kick read anonymously, its
-channel dropdown beside the sign-in pill, drops it below ~412 pt) opens one cross-platform list of buffered messages that
+(every platform and Combined; where it doesn't fit next to a readable
+dropdown it folds into the options - count on the tile, a row in the
+sheet; a tap never changes the saved engine - WebView asks first) opens one cross-platform list of buffered messages that
 mention the user or match a keyword / highlighted user - the rows the
 timelines wash (`chatHighlightMatch` / `ChatHighlightRules`, own messages
 and what the chat hides left out). `ChatMentionsStore` (GetIt, follows

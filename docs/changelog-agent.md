@@ -4,6 +4,48 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E1 follow-up: saved engine, 320 pt bar, store wiring
+
+Coordinator follow-up to E1's "noticed" list.
+
+- **Saved engine:** a tap no longer writes `SelectedChatEngine`. Trace:
+  the engine switch is global, so the @ tile shows with the engine on
+  WebView only in Combined (native-only); a tap there lands in a
+  platform's own chat, which would be the WebView. Choice: ask, don't
+  switch for the session (a session-only engine would need every reader
+  of the setting - bar, chat views, Combined - to know about it). The
+  sheet asks "Open in native chat?" (Cancel changes nothing; the action
+  sets Native - the user's own choice, undone with the bar's switch).
+  `showChatMentionRoom` never touches the engine.
+- **320 pt bar:** one rule for every platform and Combined: the channel
+  / chat-type dropdown keeps `kChatBarDropdownMinWidth` (160 pt) and the
+  @ is a tile only where it fits next to the other tiles (and a signed-out
+  pill's full text); else it folds into the options - the count on the
+  options tile, a "Mentions & highlights (N new)" row at the top of the
+  options sheet (`chatMentionsPlacement`). Replaces the hide rule, so
+  anonymous Kick readers on phones keep an entry. The shield fit is two
+  tiles again. Shots 320 / 390 for Twitch, YouTube, Kick signed in and the
+  options sheet looked at, PNGs deleted.
+- **Wiring:** `main.dart`'s `_chatStoreCreated` moved to
+  `lib/utils/chat_store_hooks.dart` (`notifyChatStoreCreated`, now
+  skipping stores that aren't registered); a test registers lazy
+  singletons like `main.dart` and shows the mentions store attaching to a
+  chat store created after it, without creating one.
+- **Left as is (noted):** rows from a Twitch channel not on screen draw
+  @mentions without the chatter's color - the store keeps the selected
+  room's colors only.
+- **Tests:** `chat_mentions_sheet_test` (WebView: dialog, Cancel keeps
+  engine / type / channel, confirm switches and shows the room; native:
+  no dialog; `showChatMentionRoom` leaves the engine), `channel_mod_entry_test`
+  (dropdown >= 160 pt at 288 / 320 / 400 / 800, the @ folds at 288 and the
+  options sheet shows its row), `chat_mentions_store_test` (wiring).
+  Touched tests 83 passed. Gate `test/chat`: 2056 passed, 7 skipped, 0 failures, CLEAN.
+- **Device check:** Combined with the engine on WebView: tap a mention ->
+  "Open in native chat?"; Cancel stays, the action opens it and the bar's
+  switch shows Native. A 320 pt phone (iPhone SE 1st gen / small Android):
+  channel names readable, the count on the options tile, Mentions row at
+  the top of the options.
+
 ## 2026-11-30 - E1: Mentions & highlights view
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch E,
