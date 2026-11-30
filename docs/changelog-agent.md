@@ -61,17 +61,23 @@ written with the fix - their old-code behavior is read from the diff).
 - Not done here: no fresh-context review agent (the coordinator asked for
   no background agents); no widget shots (no new UI state - the A5 copy
   change is the BYO branch only, which a default build can't render).
-- **Noticed, not fixed:** Twitch's own `_refreshInFlight` has the
-  cross-session gap A2 fixed for YouTube (cleared unconditionally, a new
-  session can join the old refresh); Kick's store has no session check
-  around its (service-level single-flight) refresh either. Raw stored
-  Twitch tokens are still read by `add_chat_sheet.dart` (`_accessToken`)
-  and `combined_chat_builder_sheet.dart` (`_twitchSearch`). A build with
-  the app client id **and** a compiled-in secret can't finish a Kick
-  sign-in: no exchange-host session, no poll, no paste field.
+- **Siblings, fixed after the coordinator's follow-up:**
+  - `0887b5f9` Twitch + Kick refresh: the A2 session guard (record
+    identity, private stale error, init / connect return on it); Kick's
+    service shares an in-flight refresh only for the same refresh token.
+    Tests start from sign-out + new sign-in while the old refresh is out
+    (the dead-refresh tests failed on the old code).
+  - `0e3b6f38` Twitch add-chat sheet + combo builder search use
+    `accessTokenForRead()`, log failures (401 tests; builder search is
+    the testable `twitchStoreSearch`).
+  - `f1ef7004` Kick build with client id + compiled-in secret: verified
+    broken (exchange host's callback for a login it never registered, no
+    poll, paste field hidden). `kickUsesExchangeHost()` is now the one
+    rule; every non-host build pastes with the localhost redirect.
+    Tests in all three builds.
 - **Device check:** see the plan file § Device check (A1 fast switch +
   unpin, A2 expired token + re-sign-in, A3 card after expiry + sub row,
-  A5 BYO build sign-in).
+  A5 BYO build sign-in, sibling fixes).
 
 ## 2026-11-30 - YouTube chat: Mention @handle, safer long-press
 

@@ -117,8 +117,10 @@ Status: done 2026-11-30 - all five real, one commit each (`af43586e` A1,
 follow-ups from the end review (A3 follower gate, A2 offline stale) + docs;
 changelog 2026-11-30 "Native chat defect batch A". A3 also sends the
 `user_id` Check User Subscription requires (the own card's sub row never
-showed). A5 fixed for the empty-client-id build only; the
-id + secret compiled-in config is still broken (see changelog).
+showed). Sibling fixes (coordinator follow-up): `0887b5f9` Twitch +
+Kick refresh session guard, `0e3b6f38` add-chat sheet + combo builder
+search on the refreshing token, `f1ef7004` Kick id + secret build uses
+the paste flow (verified broken before).
 
 ## Batch B - shared row context + search defects
 
@@ -253,4 +255,9 @@ _Items are appended as agents report._
 - **A5:** a build with `--dart-define=KICK_OAUTH_CLIENT_ID=` and a BYO Kick
   app registering `https://localhost/kick-callback`: sign-in via paste
   works.
+- **Siblings:** Twitch / Kick: sign out and back in while a refresh is
+  out (expired token) - the new session stays. Twitch Add chat sheet and
+  combo builder suggestions after the token expired (> 4 h) - results
+  load. Kick build with client id + secret compiled in (app registers
+  the localhost callback): paste sign-in works.
 
