@@ -7,7 +7,6 @@ import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 
 import '../../../../../models/enums/chat_type.dart';
-import '../../../../../models/twitch_auth.dart';
 import '../../../../../shared/design/design.dart';
 import '../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../shared/general/themed/cupertino_button.dart';
@@ -23,6 +22,7 @@ import '../../../../../types/enums/settings_keys.dart';
 import '../../../../../utils/combined/combined_match_finder.dart';
 import '../../../../../utils/youtube/youtube_channel_search_service.dart';
 import '../../../../../utils/youtube/youtube_entry_name.dart';
+import '../../../../../utils/general_helper.dart';
 import '../../../../../utils/modal_handler.dart';
 import '../../../../../utils/twitch/twitch_channel_service.dart';
 import '../../../../../utils/youtube_target.dart';
@@ -185,18 +185,12 @@ class _CombinedChatBuilderSheetState extends State<CombinedChatBuilderSheet> {
     super.dispose();
   }
 
-  /// Twitch search with the signed-in token — null when signed out (no
-  /// Twitch suggestions, no "Other…" lookup).
   static Future<List<TwitchChannelSearchResult>> Function(String)?
-  _twitchSearch() {
-    final token = Hive.box<TwitchAuth>(
-      HiveKeys.TwitchAuth.name,
-    ).get(TwitchAuth.kBoxKey)?.accessToken;
-    if (token == null) return null;
-    final service = TwitchChannelService();
-    return (String query) =>
-        service.searchChannels(accessToken: token, query: query);
-  }
+  _twitchSearch() => twitchStoreSearch(
+    GetIt.instance.isRegistered<TwitchChatStore>()
+        ? GetIt.instance<TwitchChatStore>()
+        : null,
+  );
 
   void _setPick(ChatType platform, _Pick? pick) {
     setState(() {
@@ -789,4 +783,30 @@ class _SuggestionChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Twitch channel search for the combo builder's suggestions, with the
+/// store's refreshing token (the raw stored one 401s after expiry) — null
+/// when logged out (no Twitch suggestions, no "Other…" lookup). A failed
+/// search is logged and yields no results.
+@visibleForTesting
+Future<List<TwitchChannelSearchResult>> Function(String)? twitchStoreSearch(
+  TwitchChatStore? store, {
+  TwitchChannelService? service,
+}) {
+  if (store == null || !store.isLoggedIn) return null;
+  final channels = service ?? TwitchChannelService();
+  return (String query) async {
+    try {
+      final token = await store.accessTokenForRead();
+      if (token == null) return const [];
+      return await channels.searchChannels(accessToken: token, query: query);
+    } catch (e) {
+      GeneralHelper.logFailure(
+        'Combined chat builder: Twitch search failed',
+        e,
+      );
+      return const [];
+    }
+  };
 }

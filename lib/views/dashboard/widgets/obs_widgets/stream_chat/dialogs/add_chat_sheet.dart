@@ -4,14 +4,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
-import 'package:hive_ce/hive.dart';
 
-import '../../../../../../models/twitch_auth.dart';
 import '../../../../../../shared/design/design.dart';
 import '../../../../../../stores/views/twitch_chat.dart';
 import '../../../../../../types/classes/twitch/twitch_channel_ref.dart';
 import '../../../../../../types/classes/twitch/twitch_channel_search_result.dart';
-import '../../../../../../types/enums/hive_keys.dart';
+import '../../../../../../utils/general_helper.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/twitch/twitch_channel_service.dart';
 import 'add_chat_sheet_chrome.dart';
@@ -83,9 +81,9 @@ class _AddChatSheetState extends State<AddChatSheet> {
 
   TwitchChatStore get _store => GetIt.instance<TwitchChatStore>();
 
-  String? get _accessToken => Hive.box<TwitchAuth>(
-    HiveKeys.TwitchAuth.name,
-  ).get(TwitchAuth.kBoxKey)?.accessToken;
+  /// The store's refreshing token path - the raw stored token 401s once
+  /// it expired (~4 h). Null when logged out or the refresh failed.
+  Future<String?> _accessToken() => this._store.accessTokenForRead();
 
   @override
   void initState() {
@@ -112,19 +110,20 @@ class _AddChatSheetState extends State<AddChatSheet> {
         accessToken: accessToken,
         broadcasterIds: ids,
       );
-    } catch (_) {
+    } catch (e) {
+      GeneralHelper.logFailure('Twitch add chat: live check failed', e);
       return const {};
     }
   }
 
   Future<void> _loadModerated() async {
-    final token = this._accessToken;
     final userId = this._store.user?.id;
     this.setState(() {
       this._loadingModerated = true;
       this._moderatedError = null;
     });
     try {
+      final token = await this._accessToken();
       if (token == null || userId == null) {
         throw StateError('Not logged in');
       }
@@ -149,6 +148,7 @@ class _AddChatSheetState extends State<AddChatSheet> {
         });
       }
     } catch (e) {
+      GeneralHelper.logFailure('Twitch add chat: moderated channels failed', e);
       if (this.mounted) {
         this.setState(() {
           this._moderatedError = e;
@@ -159,13 +159,13 @@ class _AddChatSheetState extends State<AddChatSheet> {
   }
 
   Future<void> _loadFollowed() async {
-    final token = this._accessToken;
     final userId = this._store.user?.id;
     this.setState(() {
       this._loadingFollowed = true;
       this._followedError = null;
     });
     try {
+      final token = await this._accessToken();
       if (token == null || userId == null) {
         throw StateError('Not logged in');
       }
@@ -191,6 +191,7 @@ class _AddChatSheetState extends State<AddChatSheet> {
         });
       }
     } catch (e) {
+      GeneralHelper.logFailure('Twitch add chat: followed channels failed', e);
       if (this.mounted) {
         this.setState(() {
           this._followedError = e;
@@ -217,7 +218,6 @@ class _AddChatSheetState extends State<AddChatSheet> {
   }
 
   Future<void> _search(String query) async {
-    final token = this._accessToken;
     final seq = ++this._searchSeq;
     this.setState(() {
       this._lastQuery = query;
@@ -225,6 +225,7 @@ class _AddChatSheetState extends State<AddChatSheet> {
       this._searchError = null;
     });
     try {
+      final token = await this._accessToken();
       if (token == null) throw StateError('Not logged in');
       final results = await this._channelService.searchChannels(
         accessToken: token,
@@ -246,6 +247,7 @@ class _AddChatSheetState extends State<AddChatSheet> {
         });
       }
     } catch (e) {
+      GeneralHelper.logFailure('Twitch add chat: channel search failed', e);
       if (this.mounted && seq == this._searchSeq) {
         this.setState(() {
           this._searchError = e;

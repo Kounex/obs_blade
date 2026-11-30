@@ -11,6 +11,8 @@ import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_channel_ref.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_channel_search_result.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
+import 'package:obs_blade/utils/general_helper.dart';
+import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/add_chat_sheet.dart';
 
 import '../persistence/support/hive_test_harness.dart';
@@ -218,6 +220,51 @@ void main() {
     expect(find.byKey(const Key('add-chat-mod-fol-fol-live')), findsOneWidget);
     expect(find.byKey(const Key('add-chat-mod-fol-fol-mod')), findsOneWidget);
     expect(find.byKey(const Key('add-chat-mod-fol-fol-offline')), findsNothing);
+  });
+
+  testWidgets('a 401 on search is logged, the sheet shows the error', (
+    tester,
+  ) async {
+    GeneralHelper.resetFailureLog();
+    channelService.searchThrows = const TwitchAuthException(
+      'Searching Twitch channels failed (401)',
+      statusCode: 401,
+    );
+    final lines = <String>[];
+
+    await runZoned(
+      () async {
+        await pumpSheet(tester);
+        await runSearch(tester, 'someone');
+      },
+      zoneSpecification: ZoneSpecification(
+        print: (self, parent, zone, line) => lines.add(line),
+      ),
+    );
+
+    expect(channelService.searchCalls, 1);
+    expect(
+      lines.where(
+        (l) =>
+            l.contains('Twitch add chat: channel search failed') &&
+            l.contains('HTTP 401'),
+      ),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('a logged-out store makes no Helix call with the raw stored '
+      'token', (tester) async {
+    store.authState = TwitchAuthState.loggedOut;
+    expect(
+      Hive.box<TwitchAuth>(HiveKeys.TwitchAuth.name).get(TwitchAuth.kBoxKey),
+      isNotNull,
+    );
+
+    await pumpSheet(tester);
+    await runSearch(tester, 'someone');
+
+    expect(channelService.searchCalls, 0);
   });
 
   testWidgets('search is debounced (~300 ms) and renders results', (
