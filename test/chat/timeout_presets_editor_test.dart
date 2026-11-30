@@ -195,8 +195,9 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(rowLabels(tester).first, isNot('1 minute'));
-    expect(readChatTimeoutPresets().toSet(), {60, 300, 600});
+    /// Dragged past both other rows: last, nothing lost or doubled
+    expect(readChatTimeoutPresets(), [300, 600, 60]);
+    expect(rowLabels(tester), ['5 minutes', '10 minutes', '1 minute']);
 
     await closeHiveInZone(tester);
   });
