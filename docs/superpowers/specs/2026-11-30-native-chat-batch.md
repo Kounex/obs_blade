@@ -268,7 +268,24 @@ registration lists scopes, before a build ships (if Kick refuses
 unregistered scopes, every Kick sign-in fails). Changelog 2026-11-30
 "D1".
 
-D2: _pending_
+D2 done: `84abda40` `TwitchRaidService` (start / cancel, 400 reasons
+matched loosely with Twitch's message as fallback, 404 target vs no
+pending raid, 409, 429 = 10 per 10 min), `LiveTwitchRaidBackend` (refresh
++ one retry only after a 401), `channel.raid` v1 with
+`from_broadcaster_user_id` on the EventSub session for tokens with
+`channel:manage:raids` (own-channel, survives channel switches).
+`137acdfd` Raid part on the stream info sheet's Twitch tab: while live,
+search (live first, own left out) → inline confirm → 90 s countdown
+(documented) with Cancel → "Raid sent: N viewers" on `channel.raid` or
+"should have gone out" when the countdown ends without it; 409 = the
+waiting raid with Cancel; cancel 404 = normal end. State in an app-lived
+`TwitchRaidController` (GetIt) so closing the sheet keeps Cancel.
+Offline / unknown live: reason + Check again (re-reads live only).
+Pre-bundle token: the panel's existing CTA (mentions raids). `f5a0bc0b`
+shots spec + Done alignment fix. Taste calls: inline confirm (no dialog),
+offline targets listed below live ones (Twitch documents no refusal for
+them). Deviations: no fresh-context review agent; no raid status outside
+the sheet. Gate `test/chat`: 2013 passed, 7 skipped, 0 failures, CLEAN. Changelog 2026-11-30 "D2".
 
 ## Batch E - large features
 
@@ -380,3 +397,14 @@ _Items are appended as agents report._
   Hybrid MP4 and MOV, refused for plain MP4 / MKV, paused, OBS < 30.2.
   Combined: Twitch + Kick tabs, no YouTube; mod sheet entry only on the
   own channel.
+- **D2:** pre-update Twitch session: chat unchanged, the sheet's CTA,
+  then the Raid part without reopening. Live: search (live first, own
+  missing), Start raid -> Twitch's raid bar on twitch.tv, the ~90 s
+  countdown matches; close + reopen the sheet mid-countdown, Cancel works.
+  Countdown runs out -> "Raid sent: N viewers" (or "should have gone out"
+  - note which); Raid Now on twitch.tv -> sent at once; a raid started on
+  twitch.tv first -> "already waiting" + Cancel; cancel after Raid Now ->
+  "No raid was waiting". Twitch's real 400 messages (raids off, blocked,
+  offline target) and whether an offline raider is refused. OBS keeps
+  streaming throughout. 11 starts / cancels in 10 min -> the limit text.
+  Combined: Twitch tab has the Raid part, Kick's doesn't.

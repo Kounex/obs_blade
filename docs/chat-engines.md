@@ -68,7 +68,15 @@ info" (Twitch / Kick, signed in; Combined: the tab of an own source) and
 Combined opens one tab per own Twitch / Kick source. No YouTube tab
 (`liveBroadcasts.update` isn't safe mid-stream - audit). A pre-bundle
 Twitch token reads the info and offers "Sign in again for stream info";
-Kick signs out behind a confirm first. Chat is
+Kick signs out behind a confirm first. **Raid** (D2, Twitch tab of that
+sheet, `dialogs/stream_info_raid_section.dart`,
+`TwitchRaidController` app-lived in GetIt so a closed sheet keeps the
+countdown + Cancel): while live, Helix channel search (live first, own
+left out) → confirm → `POST /helix/raids` → ~90 s countdown with Cancel
+(`DELETE /helix/raids`, 404 = already gone) until `channel.raid`
+(`from_broadcaster_user_id`, subscribed only with `channel:manage:raids`)
+confirms it or the countdown ends ("should have gone out"); 409 shows
+the waiting raid with Cancel. Never touches OBS. Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the

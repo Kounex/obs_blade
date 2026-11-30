@@ -4,6 +4,117 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - D2: Twitch raid (stream info sheet)
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch D,
+D2. Code `84abda40` (service, backend, `channel.raid`), `137acdfd`
+(controller + sheet), `f5a0bc0b` (shots spec, Done alignment), plus this
+docs commit.
+
+- **Facts** (dev.twitch.tv reference + EventSub reference, fetched
+  2026-11-30): `POST /helix/raids?from_broadcaster_id=&to_broadcaster_id=`
+  (`channel:manage:raids`, from = token's user; 200 `data[0].created_at`,
+  `is_mature` deprecated / always false). The 200 only means *requested*:
+  the raid happens on **Raid Now** (Twitch's own UI pops up in the chat)
+  or when the **90-second countdown** ends. 400: blocked by the target /
+  target doesn't accept raids from this broadcaster / too many viewers /
+  from = to / an invalid id (prose, wire wording undocumented); 401 id /
+  token / scope mismatch; 404 target not found; 409 already raiding; 429
+  over **10 requests in 10 minutes**. `DELETE /helix/raids?broadcaster_id=`
+  - only until Raid Now / the countdown's end; 204; 404 = no pending raid.
+  No documented answer for a raider who isn't live, and Helix can't list a
+  pending raid. `channel.raid` v1: condition `from_broadcaster_user_id`
+  **or** `to_broadcaster_user_id` (both = the request fails), no
+  authorization (cost 0 for the token's own user), fires when viewers are
+  sent (Raid Now or countdown) - not on create / cancel, and "only for
+  raids that it alerts the target channel about"; event has the target's
+  id / login / name and `viewers`.
+- **UX:** Twitch tab of the stream info sheet (options → Twitch → Stream
+  info, and "Stream info: title, category, markers, raid…" on the own
+  channel's mod panel), broadcaster-only by construction (own channel).
+  While live (D1's live state): search channels (Helix Search Channels,
+  live first, own channel left out), pick, inline confirm ("Raid X?
+  Twitch counts down 90 seconds … Your stream keeps running until you end
+  it - a raid doesn't stop OBS"; an offline target gets "Twitch may
+  refuse"), Start raid (spins, Back hidden). Pending: "Raiding X - Twitch
+  sends your viewers in about 1:13" ticking, Raid Now hint, Cancel raid.
+  `channel.raid` -> "Raid sent: N viewers went to X"; countdown over
+  without it -> "should have gone out" (no event isn't a failure); cancel
+  204 -> "Raid cancelled - nobody was sent"; cancel 404 -> "No raid was
+  waiting … already went out or was cancelled on twitch.tv" (not logged).
+  409 -> "A raid is already waiting on Twitch" with Cancel (works
+  whoever started it). A transport failure on start says the raid may
+  have started; a retry's 409 shows it. Offline / unknown live state:
+  the reason + "Check again" (`StreamInfoController.refreshLive`, re-reads
+  live only, drafts stay). Pre-bundle token: the panel's existing
+  "Sign in again for stream info" (note now mentions raids), no raid part;
+  bundle without the raids scope (not expected): its own "Sign in again
+  for raids". Never touches OBS. Taste calls: inline confirm, not a
+  dialog; offline targets listed (below the live ones) rather than hidden,
+  since Twitch documents no refusal for them.
+- **Code:** `TwitchRaidService` + `classifyTwitchRaidError`
+  (`lib/utils/twitch/twitch_raid_service.dart`), `TwitchRaidBackend` /
+  `LiveTwitchRaidBackend` (store's refreshing token, one retry only after
+  a 401 - a 401 means no raid started) and `TwitchRaidController`
+  (`lib/utils/stream_info/`): **app-lived** GetIt lazy singleton, so a
+  closed sheet doesn't lose the countdown or Cancel; session-bound (sign-out
+  / another account resets, stale answers dropped by epoch); no timers -
+  the countdown is computed from the clock, the section ticks only while
+  it shows (an iOS suspension can't leave it stale). EventSub:
+  `onOutgoingRaid` (settable like `onStreamStatus`), `channel.raid` with
+  `from_broadcaster_user_id` created on each session, never touched by a
+  channel switch, deleted on dispose; the store sets it only with
+  `channel:manage:raids` and forwards its own raids on `outgoingRaids`
+  (plain stream, no MobX change). UI `dialogs/stream_info_raid_section.dart`.
+- **Tests:** `twitch_raid_service_test` (requests, every 400 variant, 404
+  start vs cancel, 401 / 409 / 429 / 5xx / transport; real store: refresh
+  + retry, second 401 keeps the session, no retry on a 503, cancel 204 /
+  404, search on the refreshing token, `channel.raid` wired only with the
+  scope and only own raids forwarded), `twitch_raid_eventsub_test`
+  (subscription body, none without callback, own vs other dispatch,
+  survives a channel switch, deleted on dispose, malformed event),
+  `twitch_raid_controller_test` (search order / own left out / stale
+  query, start matrix, 409, transport then 409, event before / after the
+  countdown, foreign events, cancel 204 / 404 / 429, cancel racing the
+  event, sign-out mid-start, account switch, raid files import nothing
+  from OBS), `stream_info_raid_test` (widget: search → confirm → start →
+  countdown → close + reopen → cancel; sent / should have gone out;
+  refusals, 409, cancel 404; offline + Check again keeps the draft;
+  unknown live; pre-bundle and Kick have no raid part; raids scope
+  missing; sign-out with the sheet open). Gate `test/chat`: 2013 passed, 7 skipped, 0 failures, CLEAN
+  (load-flake retries only). Analyze: 0 new issues. Shots
+  `tool/widget_shots/raid_shots_test.dart` (search, confirm, refused,
+  pending, sent, offline at phone / 320 pt / tablet; 409) - looked at,
+  deleted; "Done" was centered (Align in a stretched column) - fixed.
+- **Deviations / not done:** no fresh-context review agent (no background
+  agents on this run); an advisor pass instead. No raid status in the
+  chat itself (only in the sheet). The 400 wire wording is matched loosely
+  with Twitch's own message as the fallback - real messages unknown.
+  Whether Twitch refuses an offline raider / offline target is
+  undocumented (device check).
+- **Device check:**
+  - Pre-update Twitch session: chat reads and sends; the sheet shows
+    "Sign in again for stream info" (no raid part); after the device flow
+    the Raid part appears without reopening.
+  - Live: search a friend's channel - live ones first, own channel
+    missing; Start raid -> Twitch's raid bar appears in your chat on
+    twitch.tv; countdown ~90 s matches Twitch's; close the sheet, reopen
+    - still counting, Cancel works (Twitch's bar goes away).
+  - Let it run out -> "Raid sent: N viewers went to X" (`channel.raid`
+    arrived) - or "should have gone out" if the event never came (note
+    which); Raid Now on twitch.tv mid-countdown -> sent at once.
+  - Start a raid on twitch.tv first, then try here -> "A raid is already
+    waiting" + Cancel cancels it.
+  - Cancel after Raid Now -> "No raid was waiting…".
+  - A channel with raids off / that blocked you / an offline target:
+    note Twitch's real 400 message (does the loose match word it?).
+  - Offline: "You're offline…" + Check again; go live from OBS, Check
+    again -> search appears.
+  - OBS keeps streaming through the whole raid (nothing stops).
+  - 11 starts / cancels in 10 min -> the 10-per-10-minutes text.
+  - Phone, 320 pt, tablet; Combined chat with own Twitch source: the
+    Twitch tab has the Raid part, Kick's doesn't.
+
 ## 2026-11-30 - D1: Stream info sheet (title, category, marker + OBS chapter)
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Scope
