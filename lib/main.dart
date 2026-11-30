@@ -38,6 +38,7 @@ import 'stores/views/intro.dart';
 import 'stores/views/canvas_view.dart';
 import 'stores/views/chat_history.dart';
 import 'stores/views/chat_mentions.dart';
+import 'utils/chat_store_hooks.dart';
 import 'stores/views/chat_tts.dart';
 import 'stores/views/combined_chat.dart';
 import 'stores/views/activity.dart';
@@ -197,7 +198,7 @@ void _initializeStores() {
     /// block store creation.
     () => TwitchChatStore()..init(),
     dispose: (store) => store.dispose(),
-    onCreated: (_) => _chatStoreCreated(),
+    onCreated: (_) => notifyChatStoreCreated(),
   );
 
   /// A raid's countdown outlives the stream info sheet (Helix can't list
@@ -214,18 +215,18 @@ void _initializeStores() {
     /// block store creation.
     () => YouTubeChatStore()..init(),
     dispose: (store) => store.dispose(),
-    onCreated: (_) => _chatStoreCreated(),
+    onCreated: (_) => notifyChatStoreCreated(),
   );
   GetIt.instance.registerLazySingleton<KickChatStore>(
     /// Fire-and-forget [init] — cold-start channel restore must not
     /// block store creation.
     () => KickChatStore()..init(),
     dispose: (store) => store.dispose(),
-    onCreated: (_) => _chatStoreCreated(),
+    onCreated: (_) => notifyChatStoreCreated(),
   );
   /// Mentions & highlights across every room the chat stores buffer
   /// (the chat bar's @ button). Follows the platform stores that exist -
-  /// never creates one ([_chatStoreCreated]).
+  /// never creates one ([notifyChatStoreCreated]).
   GetIt.instance.registerLazySingleton<ChatMentionsStore>(
     () => ChatMentionsStore()..chatStoreCreated(),
     dispose: (store) => store.dispose(),
@@ -251,21 +252,6 @@ void _initializeStores() {
     () => CombinedChatStore()..bindToChatType(),
     dispose: (store) => store.dispose(),
   );
-}
-
-/// Chat text-to-speech listens to the platform chat stores that exist -
-/// it never creates one itself (that would start its sign-in / polling)
-void _chatStoreCreated() {
-  final getIt = GetIt.instance;
-
-  /// Mentions follow every chat from its first row - created here
-  getIt<ChatMentionsStore>().chatStoreCreated();
-  if (getIt.checkLazySingletonInstanceExists<ChatTtsStore>()) {
-    getIt<ChatTtsStore>().chatStoreCreated();
-  }
-  if (getIt.checkLazySingletonInstanceExists<ActivityStore>()) {
-    getIt<ActivityStore>().chatStoreCreated();
-  }
 }
 
 Future<void> _initializeHive() async {

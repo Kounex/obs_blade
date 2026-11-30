@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
@@ -97,35 +99,53 @@ class _ChatUsernameBarState extends State<ChatUsernameBar> {
         /// options share the first row, and its combo card gets a full
         /// width row of its own (the narrow left column truncated it).
         if (chatType == ChatType.Combined) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final rowWidth = constraints.maxWidth;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 256.0),
-                      child: ChatTypeDropdown(settingsBox: settingsBox),
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 256.0),
+                          child: ChatTypeDropdown(settingsBox: settingsBox),
+                        ),
+                      ),
+                      const Spacer(),
+                      Observer(
+                        builder: (_) => GetIt.instance<ProStore>().isPro
+                            ? ConstrainedBox(
+                                /// The type dropdown keeps a readable width
+                                constraints: BoxConstraints(
+                                  maxWidth: math.max(
+                                    0.0,
+                                    rowWidth -
+                                        kChatBarDropdownMinWidth -
+                                        AppSpacing.sm,
+                                  ),
+                                ),
+                                child: const _NativeRightCluster(
+                                  chatType: ChatType.Combined,
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ),
-                  const Spacer(),
                   Observer(
                     builder: (_) => GetIt.instance<ProStore>().isPro
-                        ? const _NativeRightCluster(chatType: ChatType.Combined)
+                        ? const Padding(
+                            padding: EdgeInsets.only(top: AppSpacing.sm),
+                            child: CombinedChatPicker(),
+                          )
                         : const SizedBox.shrink(),
                   ),
                 ],
-              ),
-              Observer(
-                builder: (_) => GetIt.instance<ProStore>().isPro
-                    ? const Padding(
-                        padding: EdgeInsets.only(top: AppSpacing.sm),
-                        child: CombinedChatPicker(),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+              );
+            },
           );
         }
 
@@ -297,12 +317,22 @@ class _NativeChannelRow extends StatelessWidget {
                 ] else
                   const Spacer(),
 
-                /// Without a dropdown the row is the cluster's (the @ tile
-                /// then fits beside the sign-in pill on any phone)
+                /// Without a dropdown the row is the cluster's; with one
+                /// the dropdown keeps [kChatBarDropdownMinWidth] (a name +
+                /// its chip stay readable) and the @ folds into the
+                /// options before it gets less
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: showDropdown
-                        ? constraints.maxWidth * _kClusterMaxFraction
+                        ? math.max(
+                            0.0,
+                            math.min(
+                              constraints.maxWidth * _kClusterMaxFraction,
+                              constraints.maxWidth -
+                                  kChatBarDropdownMinWidth -
+                                  AppSpacing.sm,
+                            ),
+                          )
                         : constraints.maxWidth,
                   ),
                   child: _NativeRightCluster(chatType: this.chatType),
@@ -319,7 +349,10 @@ class _NativeChannelRow extends StatelessWidget {
 /// Native right cluster: mentions (@, every platform), optional Mod
 /// shield + options, plus the sign-in pill while signed out. Signed in
 /// there is no account chip - the account and its sign-out live in the
-/// chat header's sheet - so the three tiles (~148pt) fit any phone.
+/// chat header's sheet. One rule for every platform: the @ is a tile
+/// while it fits next to the others (and the pill's full text); else it
+/// folds into the options - a row in the sheet, its count on the options
+/// tile ([chatMentionsPlacement]).
 ///
 /// Twitch: the shield shows when moderating; should it ever not fit, Mod
 /// folds into a combined options chip
@@ -341,24 +374,33 @@ class _NativeRightCluster extends StatelessWidget {
     /// Combined: options only - the sources (and their sign-ins) live in
     /// the "My chats" picker next to the type dropdown.
     if (this.chatType == ChatType.Combined) {
-      return Observer(
-        builder: (_) {
-          /// Always with sources: the sheet's per-platform tabs explain
-          /// what can't be moderated and why.
-          final canMod =
-              GetIt.instance<CombinedChatStore>().activeSources.isNotEmpty;
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ...chatMentionsTile(),
-              if (canMod) ...[
-                const ChannelModButton(onTap: showCombinedChannelModSheet),
-                const SizedBox(width: AppSpacing.sm),
+      return LayoutBuilder(
+        builder: (context, constraints) => Observer(
+          builder: (_) {
+            /// Always with sources: the sheet's per-platform tabs explain
+            /// what can't be moderated and why.
+            final canMod =
+                GetIt.instance<CombinedChatStore>().activeSources.isNotEmpty;
+            final mentions = chatMentionsPlacement(
+              constraints.maxWidth,
+              otherTiles: canMod ? 2 : 1,
+            );
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (mentions.tile) ...chatMentionsTile(),
+                if (canMod) ...[
+                  const ChannelModButton(onTap: showCombinedChannelModSheet),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                NativeChatOptionsButton(
+                  chatType: ChatType.Combined,
+                  mentionsFolded: mentions.folded,
+                ),
               ],
-              const NativeChatOptionsButton(chatType: ChatType.Combined),
-            ],
-          );
-        },
+            );
+          },
+        ),
       );
     }
 
@@ -378,12 +420,15 @@ class _NativeRightCluster extends StatelessWidget {
             final showShield =
                 canWrite &&
                 nativeModClusterFitsWithShield(maxWidth: constraints.maxWidth);
+            final mentions = chatMentionsPlacement(
+              constraints.maxWidth,
+              otherTiles: showShield ? 2 : 1,
+              signInPill: !signedIn,
+            );
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (signedIn ||
-                    chatMentionsFitBesideSignIn(constraints.maxWidth))
-                  ...chatMentionsTile(),
+                if (mentions.tile) ...chatMentionsTile(),
                 if (showShield) ...[
                   ChannelModButton(
                     key: Key('channel-mod-button-${this.chatType.name}'),
@@ -393,9 +438,10 @@ class _NativeRightCluster extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                 ],
-                kick
-                    ? const NativeChatOptionsButton(chatType: ChatType.Kick)
-                    : const NativeChatOptionsButton(chatType: ChatType.YouTube),
+                NativeChatOptionsButton(
+                  chatType: this.chatType,
+                  mentionsFolded: mentions.folded,
+                ),
                 if (!signedIn) ...[
                   const SizedBox(width: AppSpacing.sm),
                   Flexible(
@@ -426,12 +472,17 @@ class _NativeRightCluster extends StatelessWidget {
                 nativeModClusterFitsWithShield(maxWidth: constraints.maxWidth);
             final modFoldedIntoOptions = canMod && !showShield;
 
+            final mentions = chatMentionsPlacement(
+              constraints.maxWidth -
+                  (modFoldedIntoOptions ? kChatOptionsModFoldExtra : 0.0),
+              otherTiles: showShield ? 2 : 1,
+              signInPill: !store.isLoggedIn,
+            );
+
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (store.isLoggedIn ||
-                    chatMentionsFitBesideSignIn(constraints.maxWidth))
-                  ...chatMentionsTile(),
+                if (mentions.tile) ...chatMentionsTile(),
                 if (showShield) ...[
                   const ChannelModButton(),
                   const SizedBox(width: AppSpacing.sm),
@@ -439,6 +490,7 @@ class _NativeRightCluster extends StatelessWidget {
                 NativeChatOptionsButton(
                   chatType: this.chatType,
                   modFoldedIntoOptions: modFoldedIntoOptions,
+                  mentionsFolded: mentions.folded,
                 ),
                 if (!store.isLoggedIn) ...[
                   const SizedBox(width: AppSpacing.sm),

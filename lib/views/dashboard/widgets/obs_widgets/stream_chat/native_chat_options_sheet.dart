@@ -18,6 +18,10 @@ import '../../../../../../utils/chat_timeout_presets.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/styling_helper.dart';
 import '../../../../../../stores/views/combined_chat.dart';
+import '../../../../../../stores/views/chat_mentions.dart';
+import '../../../../chat/widgets/activity/activity_entry_points.dart'
+    show ActivityCountBadge;
+import 'chat_mentions_sheet.dart';
 import 'chat_search_sheet.dart';
 import 'chat_tts_controls.dart';
 import 'debug_chat_samples.dart';
@@ -47,6 +51,7 @@ Future<void> showNativeChatOptionsSheet(
   required ChatType chatType,
   bool modFoldedIntoOptions = false,
   bool highlights = false,
+  bool mentionsFolded = false,
 }) => showChatSheetRun<_OptionsStop>(
   context,
   first: (
@@ -77,6 +82,7 @@ Future<void> showNativeChatOptionsSheet(
           ? NativeChatOptionsSheet(
               chatType: chatType,
               modFoldedIntoOptions: modFoldedIntoOptions,
+              mentionsFolded: mentionsFolded,
               hostContext: context,
               initialTab: stop.tab,
             )
@@ -180,10 +186,15 @@ class NativeChatOptionsButton extends StatelessWidget {
   /// Mod shield is hidden for space — this control carries options + mod.
   final bool modFoldedIntoOptions;
 
+  /// The @ tile didn't fit in the bar: the mentions count shows on this
+  /// tile and the sheet starts with the Mentions & highlights row.
+  final bool mentionsFolded;
+
   const NativeChatOptionsButton({
     super.key,
     required this.chatType,
     this.modFoldedIntoOptions = false,
+    this.mentionsFolded = false,
   });
 
   @override
@@ -197,51 +208,83 @@ class NativeChatOptionsButton extends StatelessWidget {
           context,
           chatType: this.chatType,
           modFoldedIntoOptions: folded,
+          mentionsFolded: this.mentionsFolded,
         ),
-        child: Container(
-          constraints: BoxConstraints(
-            minWidth: folded
-                ? kMinInteractiveDimensionCupertino + 28.0
-                : kMinInteractiveDimensionCupertino,
-            minHeight: kMinInteractiveDimensionCupertino,
-          ),
-          padding: folded
-              ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
-              : EdgeInsets.zero,
-          decoration: BoxDecoration(
-            color: StylingHelper.lightenDarkenColor(
-              Theme.of(context).cardColor,
+        child: this._withMentionsCount(
+          context,
+          Container(
+            constraints: BoxConstraints(
+              minWidth: folded
+                  ? kMinInteractiveDimensionCupertino + 28.0
+                  : kMinInteractiveDimensionCupertino,
+              minHeight: kMinInteractiveDimensionCupertino,
             ),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(
-              color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
-              width: 0.0,
+            padding: folded
+                ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
+                : EdgeInsets.zero,
+            decoration: BoxDecoration(
+              color: StylingHelper.lightenDarkenColor(
+                Theme.of(context).cardColor,
+              ),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(
+                color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                width: 0.0,
+              ),
             ),
+            child: folded
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        CupertinoIcons.slider_horizontal_3,
+                        size: 18.0,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xs,
+                        ),
+                        child: Container(
+                          width: 1.0,
+                          height: 16.0,
+                          color: Theme.of(
+                            context,
+                          ).dividerColor.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      const Icon(CupertinoIcons.shield, size: 18.0),
+                    ],
+                  )
+                : const Icon(CupertinoIcons.slider_horizontal_3, size: 18.0),
           ),
-          child: folded
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(CupertinoIcons.slider_horizontal_3, size: 18.0),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xs,
-                      ),
-                      child: Container(
-                        width: 1.0,
-                        height: 16.0,
-                        color: Theme.of(
-                          context,
-                        ).dividerColor.withValues(alpha: 0.55),
-                      ),
-                    ),
-                    const Icon(CupertinoIcons.shield, size: 18.0),
-                  ],
-                )
-              : const Icon(CupertinoIcons.slider_horizontal_3, size: 18.0),
         ),
       ),
+    );
+  }
+
+  /// The folded @ tile's count, on this tile's corner (as on the @ tile).
+  Widget _withMentionsCount(BuildContext context, Widget tile) {
+    if (!this.mentionsFolded) return tile;
+    return Observer(
+      builder: (context) {
+        final unread = GetIt.instance<ChatMentionsStore>().unreadCount;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            tile,
+            if (unread > 0)
+              Positioned(
+                top: -4.0,
+                right: -4.0,
+                child: ActivityCountBadge(
+                  key: const Key('options-mentions-badge'),
+                  count: unread,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -281,6 +324,10 @@ class NativeChatOptionsSheet extends StatefulWidget {
   /// When false, Moderation is not listed — the bar shield is the entry.
   final bool modFoldedIntoOptions;
 
+  /// The chat bar had no room for the @ tile - the sheet starts with the
+  /// Mentions & highlights row ([chatMentionsPlacement]).
+  final bool mentionsFolded;
+
   /// The chat view that opened the sheet - follow-up sheets (YouTube's
   /// chat setup) open on it once this sheet is gone
   final BuildContext? hostContext;
@@ -292,6 +339,7 @@ class NativeChatOptionsSheet extends StatefulWidget {
     super.key,
     required this.chatType,
     this.modFoldedIntoOptions = false,
+    this.mentionsFolded = false,
     this.hostContext,
     this.initialTab,
   });
@@ -364,6 +412,28 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
         if (this.widget.chatType == ChatType.Twitch &&
             this.widget.modFoldedIntoOptions)
           this._foldedModCard(context),
+
+        if (this.widget.mentionsFolded)
+          Observer(
+            builder: (context) {
+              final unread = GetIt.instance<ChatMentionsStore>().unreadCount;
+              return this._navRow(
+                context,
+                key: const Key('options-mentions-row'),
+                label: unread == 0
+                    ? 'Mentions & highlights'
+                    : 'Mentions & highlights ($unread new)',
+                subtitle:
+                    'Messages that mention you or match your highlights, '
+                    'across your chats',
+                onTap: () {
+                  final host = this.widget.hostContext ?? context;
+                  Navigator.of(context).pop();
+                  if (host.mounted) showChatMentionsSheet(host);
+                },
+              );
+            },
+          ),
 
         /// An action on the chat on screen - the combined one searches
         /// its whole merged timeline

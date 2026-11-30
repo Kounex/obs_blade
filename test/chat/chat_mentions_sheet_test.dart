@@ -306,7 +306,8 @@ void main() {
       expect(settings().get(SettingsKeys.SelectedChatType.name), ChatType.Kick);
       expect(
         settings().get(SettingsKeys.SelectedChatEngine.name),
-        ChatEngine.native,
+        ChatEngine.webView,
+        reason: 'showing a room never changes the saved engine',
       );
       expect(kick.selectedChannelSlug, 'aaa');
       expect(kick.messages.map((m) => m.id), contains('k1'));
@@ -314,13 +315,69 @@ void main() {
       expect(mentions.jumpRequest?.room, 'aaa');
     });
 
-    testWidgets('tapping a row in the sheet closes it and shows the room', (
-      tester,
-    ) async {
+    testWidgets('a tap with chats on WebView asks first: Cancel changes '
+        'nothing, "Open in native chat" switches the engine and shows the '
+        'room', (tester) async {
       await tester.runAsync(() async {
         await settings().put(
           SettingsKeys.SelectedChatType.name,
           ChatType.YouTube,
+        );
+        await settings().put(
+          SettingsKeys.SelectedChatEngine.name,
+          ChatEngine.webView,
+        );
+        await select(kickSlug: 'aaa');
+      });
+      mentions.attach(KickMentionSource(kick));
+      runInAction(() => kick.messages.add(kickMessage('k1', 'kicker hi')));
+      await tester.runAsync(() => select(kickSlug: 'bbb'));
+
+      await tester.pumpWidget(host());
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(KickChatMessageRow));
+      await tester.pumpAndSettle();
+      expect(find.text('Open in native chat?'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mentions & highlights'), findsOneWidget);
+      expect(
+        settings().get(SettingsKeys.SelectedChatEngine.name),
+        ChatEngine.webView,
+      );
+      expect(
+        settings().get(SettingsKeys.SelectedChatType.name),
+        ChatType.YouTube,
+      );
+      expect(kick.selectedChannelSlug, 'bbb');
+
+      /// Real async from here: the confirmed tap writes the engine to Hive
+      await tester.runAsync(() => tester.tap(find.byType(KickChatMessageRow)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Open in native chat'));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mentions & highlights'), findsNothing);
+      expect(
+        settings().get(SettingsKeys.SelectedChatEngine.name),
+        ChatEngine.native,
+      );
+      expect(settings().get(SettingsKeys.SelectedChatType.name), ChatType.Kick);
+      expect(kick.selectedChannelSlug, 'aaa');
+      expect(mentions.jumpRequest?.messageId, 'k1');
+    });
+
+    testWidgets('with native chats a tap closes the sheet and shows the '
+        'room straight away', (tester) async {
+      await tester.runAsync(() async {
+        await settings().put(
+          SettingsKeys.SelectedChatEngine.name,
+          ChatEngine.native,
         );
         await select(kickSlug: 'aaa');
       });
@@ -337,10 +394,9 @@ void main() {
       });
       await tester.pumpAndSettle();
 
+      expect(find.text('Open in native chat?'), findsNothing);
       expect(find.text('Mentions & highlights'), findsNothing);
-      expect(settings().get(SettingsKeys.SelectedChatType.name), ChatType.Kick);
       expect(kick.selectedChannelSlug, 'aaa');
-      expect(mentions.jumpRequest?.messageId, 'k1');
     });
 
     group('Twitch', () {

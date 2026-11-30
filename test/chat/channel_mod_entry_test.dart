@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -207,24 +208,65 @@ void main() {
       );
     });
 
-    for (final width in [320.0, 400.0, 800.0]) {
+    /// 288 = a 320 pt phone's row (16 pt margins each side)
+    for (final width in [288.0, 320.0, 400.0, 800.0]) {
+      final cluster = math.min(
+        width * 0.6,
+        width - kChatBarDropdownMinWidth - AppSpacing.sm,
+      );
+      final folds = cluster < 3 * 44.0 + 2 * AppSpacing.sm;
       await tester.pumpWidget(wrap(const ChatUsernameBar(), width: width));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
       final dropdown = tester.getRect(find.byType(NativeChannelDropdown));
-      final mentions = tester.getRect(find.byType(ChatMentionsButton));
       final shield = tester.getRect(find.byType(ChannelModButton));
       final options = tester.getRect(find.byType(NativeChatOptionsButton));
 
-      /// Dropdown from the left edge up to the @ tile (one gap), then the
-      /// shield and options flush right - no space left unused.
+      /// The dropdown keeps a readable width; the @ tile sits between it
+      /// and the shield where it fits, else it folds into the options
       expect(dropdown.left, 0.0, reason: 'width $width');
-      expect(mentions.left - dropdown.right, AppSpacing.sm, reason: '$width');
-      expect(shield.left - mentions.right, AppSpacing.sm, reason: '$width');
+      expect(
+        dropdown.width,
+        greaterThanOrEqualTo(kChatBarDropdownMinWidth),
+        reason: 'width $width',
+      );
+      final tile = find.byType(ChatMentionsButton);
+      expect(tile, folds ? findsNothing : findsOneWidget, reason: '$width');
+      final leftOfShield = folds ? dropdown.right : tester.getRect(tile).right;
+      if (!folds) {
+        expect(
+          tester.getRect(tile).left - dropdown.right,
+          AppSpacing.sm,
+          reason: '$width',
+        );
+      }
+      expect(shield.left - leftOfShield, AppSpacing.sm, reason: '$width');
       expect(options.left - shield.right, AppSpacing.sm, reason: '$width');
       expect(options.right, width, reason: 'width $width');
     }
+  });
+
+  testWidgets('a 320 pt phone: the @ folds into the options - its count on '
+      'the options tile, a row at the top of the sheet', (tester) async {
+    await tester.runAsync(() async {
+      await seedLoggedIn();
+      await settingsBox().put(
+        SettingsKeys.SelectedChatType.name,
+        ChatType.Twitch,
+      );
+      await settingsBox().put(
+        SettingsKeys.SelectedChatEngine.name,
+        ChatEngine.native,
+      );
+    });
+    await tester.pumpWidget(wrap(const ChatUsernameBar(), width: 288));
+    await tester.pump();
+
+    expect(find.byType(ChatMentionsButton), findsNothing);
+    await tester.tap(find.byType(NativeChatOptionsButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('options-mentions-row')), findsOneWidget);
   });
 
   testWidgets('native signed out: no dropdown, options + Connect pill hug '
@@ -289,10 +331,9 @@ void main() {
     expect(control(), same(before));
   });
 
-  test('Mod folds into options only below mentions + shield + options '
-      '(148pt)', () {
-    expect(nativeModClusterFitsWithShield(maxWidth: 148.0), isTrue);
-    expect(nativeModClusterFitsWithShield(maxWidth: 147.0), isFalse);
+  test('Mod folds into options only below shield + options (96pt)', () {
+    expect(nativeModClusterFitsWithShield(maxWidth: 96.0), isTrue);
+    expect(nativeModClusterFitsWithShield(maxWidth: 95.0), isFalse);
   });
 
   testWidgets(

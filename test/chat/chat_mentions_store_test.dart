@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart' show Durations;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:mobx/mobx.dart' show runInAction;
 import 'package:obs_blade/models/enums/chat_type.dart';
@@ -26,6 +27,8 @@ import 'package:obs_blade/types/classes/twitch/twitch_channel_ref.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
+import 'package:obs_blade/utils/chat_store_hooks.dart';
+import 'package:obs_blade/utils/get_it_helper.dart';
 import 'package:obs_blade/utils/kick/kick_auth_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
@@ -459,6 +462,54 @@ void main() {
       expect(mentions.mentions, hasLength(1));
       expect(mentions.unreadCount, 1);
     });
+  });
+
+  test('wiring: the mentions store attaches to a chat store created after '
+      'it (main.dart\'s onCreated hook) and never creates one', () async {
+    final getIt = GetIt.instance;
+    addTearDown(getIt.reset);
+    getIt.registerLazySingleton<ChatMentionsStore>(
+      () =>
+          ChatMentionsStore(settingsBox: settings, chatHistory: () => history)
+            ..chatStoreCreated(),
+      dispose: (store) => store.dispose(),
+    );
+    getIt.registerLazySingleton<YouTubeChatStore>(
+      () => YouTubeChatStore(
+        isProResolver: () => false,
+        chatHistoryResolver: () => history,
+      ),
+      dispose: (store) => store.dispose(),
+      onCreated: (_) => notifyChatStoreCreated(),
+    );
+
+    final wired = getIt<ChatMentionsStore>();
+    expect(wired.platforms, isEmpty);
+    expect(lazySingletonCreated<YouTubeChatStore>(), isFalse);
+
+    final youTube = getIt<YouTubeChatStore>();
+    expect(wired.platforms, [ChatType.YouTube]);
+
+    await youTube.selectChannel('Friend');
+    runInAction(
+      () => youTube.messages.add(youTubeMessage('y1', 'hi My Channel')),
+    );
+    await Hive.box<YouTubeAuth>(HiveKeys.YouTubeAuth.name).put(
+      YouTubeAuth.kBoxKey,
+      YouTubeAuth(
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 3600000,
+        scopes: kYouTubeChatScopes,
+        channelTitle: 'My Channel',
+        channelId: 'UCown',
+      ),
+    );
+    runInAction(
+      () => youTube.messages.add(youTubeMessage('y2', 'My Channel again')),
+    );
+    expect(wired.mentions.map((m) => m.messageId), contains('y2'));
+    expect(wired.unreadCount, greaterThanOrEqualTo(1));
   });
 
   group('jump requests', () {

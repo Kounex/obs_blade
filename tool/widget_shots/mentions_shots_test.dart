@@ -31,6 +31,7 @@ import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 import 'package:obs_blade/utils/youtube_target.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mentions_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_username_bar.dart/chat_username_bar.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_options_sheet.dart';
 
 import '../../test/chat/support/fake_kick_services.dart';
 import '../../test/chat/support/fake_twitch_services.dart';
@@ -245,6 +246,60 @@ void main() {
     padding: EdgeInsets.all(AppSpacing.lg),
     child: Align(alignment: Alignment.topCenter, child: ChatUsernameBar()),
   );
+
+  /// Signed in, a 320 pt phone and a phone: the channel name stays
+  /// readable - at 320 the @ folds into the options (count on its tile,
+  /// a row at the top of its sheet)
+  for (final (suffix, size) in [
+    ('narrow', const Size(320, 300)),
+    ('phone', const Size(390, 300)),
+  ]) {
+    testWidgets('signed-in bars, $suffix', (tester) async {
+      await fill(tester);
+      runInAction(() {
+        kick.ownChannelSlug = 'kounex';
+        kick.selectedChannelSlug = 'kounex';
+      });
+      for (final type in [ChatType.Twitch, ChatType.YouTube, ChatType.Kick]) {
+        await tester.runAsync(
+          () => Hive.box(
+            HiveKeys.Settings.name,
+          ).put(SettingsKeys.SelectedChatType.name, type),
+        );
+        await harness.shot(
+          tester,
+          'mentions_in_${type.name.toLowerCase()}_$suffix',
+          bar(),
+          size: size,
+        );
+      }
+    });
+  }
+
+  testWidgets('options sheet with the folded mentions row, narrow', (
+    tester,
+  ) async {
+    await fill(tester);
+    await harness.shot(
+      tester,
+      'mentions_options_folded_narrow',
+      Builder(
+        builder: (context) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (ModalRoute.of(context)?.isCurrent ?? false) {
+              showNativeChatOptionsSheet(
+                context,
+                chatType: ChatType.Twitch,
+                mentionsFolded: true,
+              );
+            }
+          });
+          return const ColoredBox(color: Color(0xFF3A3F55));
+        },
+      ),
+      size: const Size(320, 640),
+    );
+  });
 
   /// Signed out at the common phone widths: Kick with its channel
   /// dropdown beside the cluster, Twitch without one

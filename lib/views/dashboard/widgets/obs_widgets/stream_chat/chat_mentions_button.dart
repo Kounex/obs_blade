@@ -15,22 +15,42 @@ import 'chat_mentions_sheet.dart';
 /// arrived since the sheet was last opened ([ChatMentionsStore.
 /// unreadCount] - in memory, per session). Styled like the shield and
 /// options tiles next to it.
-/// The bar's @ tile and its gap - nothing where the mentions store isn't
-/// registered (isolated hosts, tests).
-List<Widget> chatMentionsTile() =>
-    GetIt.instance.isRegistered<ChatMentionsStore>()
-    ? const [ChatMentionsButton(), SizedBox(width: AppSpacing.sm)]
-    : const [];
+/// The bar's @ tile and its gap (where [chatMentionsPlacement] says tile).
+List<Widget> chatMentionsTile() => const [
+  ChatMentionsButton(),
+  SizedBox(width: AppSpacing.sm),
+];
 
-/// Whether the @ tile still leaves the signed-out sign-in pill its full
-/// text in a cluster [maxWidth] wide (tile + options + gaps + ~124 pt
-/// pill). The cluster gets the whole row when no channel dropdown shares
-/// it (Twitch / YouTube signed out: the tile stays at 320 pt); with one
-/// (Kick read anonymously) phones narrower than ~412 pt drop the tile -
-/// the sign-in pill is the next step there.
-bool chatMentionsFitBesideSignIn(double maxWidth) =>
-    maxWidth >=
-    2 * kMinInteractiveDimensionCupertino + 2 * AppSpacing.sm + 124.0;
+/// Room the channel / chat-type dropdown keeps beside the native cluster -
+/// a name plus its "You" / LIVE chip stay readable (at 320 pt the third
+/// tile left "Kounex" cut off).
+const double kChatBarDropdownMinWidth = 160.0;
+
+/// What [NativeChatOptionsButton]'s mod fold adds to its tile.
+const double kChatOptionsModFoldExtra = 28.0;
+
+/// Where the mentions entry goes in a cluster [maxWidth] wide next to
+/// [otherTiles] tiles (and, signed out, the sign-in pill's full ~124 pt):
+/// a tile when it fits, else folded into the options (a row in the
+/// options sheet, its count on the options tile). Neither where the
+/// mentions store isn't registered (isolated hosts, tests).
+({bool tile, bool folded}) chatMentionsPlacement(
+  double maxWidth, {
+  required int otherTiles,
+  bool signInPill = false,
+}) {
+  if (!GetIt.instance.isRegistered<ChatMentionsStore>()) {
+    return (tile: false, folded: false);
+  }
+  const tile = kMinInteractiveDimensionCupertino;
+  const gap = AppSpacing.sm;
+  final needed =
+      (otherTiles + 1) * tile +
+      otherTiles * gap +
+      (signInPill ? gap + 124.0 : 0.0);
+  final fits = needed <= maxWidth;
+  return (tile: fits, folded: !fits);
+}
 
 class ChatMentionsButton extends StatelessWidget {
   const ChatMentionsButton({super.key});

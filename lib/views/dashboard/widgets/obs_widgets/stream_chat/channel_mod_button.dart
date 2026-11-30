@@ -45,11 +45,12 @@ class ChannelModButton extends StatelessWidget {
   }
 }
 
-/// Whether the mentions tile, the shield and options fit in [maxWidth]
-/// without overflow (the signed-in bar has no account chip next to
-/// them).
+/// Whether the shield + options fit in [maxWidth] without overflow (the
+/// signed-in bar has no account chip next to them). The @ tile comes
+/// after: it folds into the options before the shield does
+/// (`chatMentionsPlacement`).
 bool nativeModClusterFitsWithShield({required double maxWidth}) {
   const tile = kMinInteractiveDimensionCupertino;
   const gap = AppSpacing.sm;
-  return tile + gap + tile + gap + tile <= maxWidth;
+  return tile + gap + tile <= maxWidth;
 }
