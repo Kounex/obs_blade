@@ -54,7 +54,21 @@ predictions, chatters; one store getter each - `canShoutout` & co.):
 user card and the message mod sheet for the broadcaster and mods, never
 on your own or the room broadcaster's - "Sign in again for shoutouts" on
 older tokens; Twitch's 400 / 403 / 429 answers (not live, not a mod,
-2 min / 60 min cooldowns) are worded per case. Chat is
+2 min / 60 min cooldowns) are worded per case. **Stream info sheet**
+(D1, `dialogs/stream_info_sheet.dart` + `stream_info_panel.dart`,
+`lib/utils/stream_info/`): the own channel's title (<= 140) and category
+(`GET/PATCH /helix/channels`, `GET /search/categories`) and a marker
+(`POST /helix/streams/markers`, live only, note <= 140) that also sets a
+chapter in a running OBS recording (`CreateRecordChapter`, Hybrid MP4 /
+MOV, `ObsChapterPort`); Kick's title / category ride
+`kKickStreamToolsScopes` (`channel:read` + `channel:write`,
+`KickStreamInfoService`). Entries: options → platform section "Stream
+info" (Twitch / Kick, signed in; Combined: the tab of an own source) and
+"Stream info…" at the top of the channel mod panel on the own channel;
+Combined opens one tab per own Twitch / Kick source. No YouTube tab
+(`liveBroadcasts.update` isn't safe mid-stream - audit). A pre-bundle
+Twitch token reads the info and offers "Sign in again for stream info";
+Kick signs out behind a confirm first. Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the

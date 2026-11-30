@@ -70,6 +70,26 @@ Chatterino forks, bots, overlays all ride it; tolerated ecosystem):
 | Delete message | `DELETE /chat/{message_id}` | `moderation:chat_message:manage` |
 | Timeout (1–10080 min; shared presets that aren't whole minutes or exceed a week are hidden on Kick) / ban | `POST /moderation/bans` (`duration?`) | `moderation:ban` |
 | Unban / remove timeout | `DELETE /moderation/bans` | `moderation:ban` |
+| Own channel's title / category / live (stream info sheet) | `GET /channels` (no params = token's channel) | `channel:read` |
+| Set title / category | `PATCH /channels` (`stream_title` minLength 1, `category_id` >= 1 - can't be removed, `custom_tags` <= 10), **204** | `channel:write` |
+| Category search | `GET /categories?q=` (deprecated 2026-01-15, "removed in due time"); successor `GET /public/v2/categories?name=` (3-100 chars, partial match undocumented) | any token |
+
+**Stream tools bundle (2026-11-30, D1):** `kKickStreamToolsScopes` =
+`channel:read` + `channel:write`, requested in the authorize URL next to
+`kKickChatScopes` (unchanged - `isSignedIn` still requires exactly it).
+The exchange host (`tool/kick_auth_proxy/proxy.py`) never sees the
+scope list: the browser sends it to `id.kick.com`, the host only adds the
+secret to the code exchange and returns Kick's token JSON verbatim
+(`scope` included). The session stores what it asked for
+(`KickAuth.requestedScopes`, HiveField 8): asked-but-missing reads as
+"Kick didn't grant it" (`streamInfoScopesNotGranted`), not as an older
+token. **Unverified** (docs say nothing): whether a Kick app must have
+the scopes enabled in its registration, and whether the authorize page
+then refuses (`invalid_scope` - every sign-in would fail) or silently
+grants less. Kick has no re-consent for a stored session (the setup
+sheet only signs out while signed in), so the sheet's "Sign in again"
+signs out behind a confirm first. Not live-probed: the GET / PATCH /
+categories answers (device check).
 
 **Auth reality:** OAuth 2.1 auth-code + PKCE (S256 mandatory) at
 `id.kick.com`. **No device flow** (probed: `/oauth/device/code` → 404) — so

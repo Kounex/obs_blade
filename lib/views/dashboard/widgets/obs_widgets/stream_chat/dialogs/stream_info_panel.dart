@@ -176,6 +176,10 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ...this._accessSection(context),
+
+        /// The read-only info under the sign-in-again row (Twitch)
+        if (controller.canRead && !controller.canEdit)
+          const SizedBox(height: AppSpacing.md),
         if (controller.canRead) ...this._infoSection(context),
       ],
     );

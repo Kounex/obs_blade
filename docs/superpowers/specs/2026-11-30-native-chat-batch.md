@@ -246,7 +246,29 @@ EventSub event if already subscribed, else a countdown hint. Fully
 independent of OBS Stop Streaming. Entry: stream info sheet or channel
 mod sheet on own channel.
 
-Status: _pending_
+Status: D1 done: `3f8ec75c` Kick bundle `kKickStreamToolsScopes` =
+`channel:read` + `channel:write` (deviation: GET /public/v1/channels
+needs `channel:read`; `kKickChatScopes` unchanged; the exchange host
+passes scopes through; `KickAuth.requestedScopes` HiveField 8 tells a
+dropped grant from an older token). `6185a2ea` Twitch / Kick stream info
+services (Kick categories v1 `?q=`, deprecated, with a v2 `?name=`
+fallback). `c6e8c672` sheet: options → platform section "Stream info"
+(options-run page with Back) + "Stream info…" on the own channel's mod
+panel; Combined = a tab per own Twitch / Kick source; title / category
+edit with save / in-flight / error; Twitch pre-bundle token reads
+read-only + CTA, Kick signs out behind a confirm (no re-consent for a
+stored session). `95e697ab` marker: Twitch marker (live) + OBS chapter
+(connected + recording, `GetRecordStatus` first; Hybrid MP4 **and** MOV),
+two result lines. YouTube title edit left out (`liveBroadcasts.update`
+overwrites unsent fields, requires a future scheduled start - audit).
+Taste calls: no confirm on Save / marker, no "remove category", marker
+on the Twitch tab only. No fresh-context review agent. **Owner action:**
+enable `channel:read` / `channel:write` on the OBS Blade Kick app if its
+registration lists scopes, before a build ships (if Kick refuses
+unregistered scopes, every Kick sign-in fails). Changelog 2026-11-30
+"D1".
+
+D2: _pending_
 
 ## Batch E - large features
 
@@ -349,3 +371,12 @@ _Items are appended as agents report._
   check the hourly `liveBroadcasts.list` count in Settings → Logs
   (~40 units/h expected while waiting; if it keeps counting in the
   background, pause it on `AppLifecycleState.paused`).
+- **D1 (owner first):** OBS Blade Kick app - enable `channel:read` +
+  `channel:write` if the developer settings list scopes; then a fresh Kick
+  sign-in works and Stream info loads. Pre-update sessions (Twitch,
+  Kick): chat unchanged, the sheet's CTA upgrades. Twitch / Kick title +
+  category save shows on the site; Kick category search (v1 still up?).
+  Twitch marker live / offline / VOD off / first seconds; OBS chapter in
+  Hybrid MP4 and MOV, refused for plain MP4 / MKV, paused, OBS < 30.2.
+  Combined: Twitch + Kick tabs, no YouTube; mod sheet entry only on the
+  own channel.

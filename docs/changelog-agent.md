@@ -4,6 +4,108 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - D1: Stream info sheet (title, category, marker + OBS chapter)
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Scope
+bundles (Kick) + Batch D, D1. Code `3f8ec75c` (Kick bundle), `6185a2ea`
+(services), `c6e8c672` (sheet), `95e697ab` (marker + chapter), plus the
+docs / shots commit.
+
+- **Facts** (fetched 2026-11-30): Twitch `GET /helix/channels` (any
+  token, no scope; empty `game_id` = none), `PATCH` (`channel:manage:broadcast`,
+  own id only, 204; title non-empty <= 140; **missing scope = 401**, 403
+  undocumented), `GET /search/categories` (prefix / word match),
+  `POST /streams/markers` (live, VOD on, description <= 140; 404 for not
+  live / no VOD / first seconds - prose only; 400 rerun / premiere).
+  Kick swagger: `GET /public/v1/channels` without params = token's
+  channel, needs **`channel:read`** with a user token; `PATCH` needs
+  `channel:write` (204, `category_id` >= 1); v1 categories `?q=`
+  deprecated 2026-01-15 -> v2 `?name=` fallback on 404 / 410. OBS:
+  `CreateRecordChapter` since obs-websocket 5.5.0 (OBS 30.2), 501 not
+  recording, 702 for an unsupported output **and** a paused recording,
+  204 on older versions; Hybrid MP4 **and** Hybrid MOV (gotchas doc).
+  YouTube title edit left out (`liveBroadcasts.update` overwrites unsent
+  fields, "scheduled start must be in the future" - audit).
+- **Kick bundle:** `kKickStreamToolsScopes` = `channel:read`,
+  `channel:write` (the brief named only `channel:write`; GET needs read),
+  in the authorize URL, never in `isSignedIn`; `kKickChatScopes`
+  unchanged. The exchange host passes scopes through untouched (browser
+  -> id.kick.com; token JSON returned verbatim). `KickAuth.requestedScopes`
+  (HiveField 8) tells "Kick didn't grant it" from an older token.
+- **UX:** options → Twitch / Kick section → "Stream info" (a page of the
+  options run, Back returns to the same tab; Combined: on the tab of an
+  own source) and "Stream info…" at the top of the channel mod panel on
+  the own channel. Tabs per own Twitch / Kick source in Combined. Title
+  field with counter (Twitch 140), category with debounced search,
+  Discard / Save (spins and locks while out, Helix's message on a 400,
+  "Saved on Twitch"). Twitch marker: optional note, hint says beforehand
+  what a tap does (marker + chapter / marker only / not live - chapter
+  only / disabled), results on two lines ("Twitch marker set at 4:04",
+  "Chapter not supported by this recording format (Hybrid MP4 or Hybrid
+  MOV only)"). Pre-bundle token: Twitch shows the info read-only +
+  "Sign in again for stream info" (device flow); Kick explains and signs
+  out behind a confirm, then its setup sheet (Kick can't re-consent a
+  stored session). Taste calls: no confirm on Save / marker; no "remove
+  category" (Kick can't; Twitch could - left out for parity); marker on
+  the Twitch tab only (Kick has no marker API).
+- **Code:** `TwitchStreamInfoService`, `KickStreamInfoService`,
+  `lib/utils/stream_info/` (`StreamInfoBackend` per platform on the
+  stores' new `accessTokenForCall`, `StreamInfoController`
+  (ChangeNotifier; answers after a session / access change or a newer
+  query dropped), `ObsChapterPort` (dashboard store only read once an OBS
+  session exists; `GetRecordStatus` first; scoped requests so the
+  dashboard doesn't toast twice)). No store grew sheet logic.
+- **Tests:** `stream_info_services_test` (documented error bodies, v2
+  fallback), `stream_info_backend_test` (real Twitch store: pre-bundle
+  access, 401 refresh + retry, second 401, dead refresh, marker 404s),
+  `stream_info_controller_test` (load / save / search / marker matrix,
+  stale answers, OBS result codes), `stream_info_sheet_test` (states,
+  in flight, sign-in landing with the sheet open, tabs keep edits, marker
+  lines), `kick_chat_store_test` (pre-bundle token still writes, grant
+  recorded, dropped grant), `kick_auth_persistence_test`, entry rows in
+  `channel_mod_panels_test` / `channel_mod_sheet_test` (own channel only,
+  options page with Back). Gate `test/chat` + `test/persistence`: 1990 passed, 7 skipped, 0 failures.
+  Analyze: 0 new issues. Shots `tool/widget_shots/stream_info_shots_test.dart`
+  (Twitch ready / marker results / offline / pre-bundle, Kick not
+  granted, Combined tabs + search, signed out at phone, 320 pt, tablet;
+  too long, saving, refused) - looked at, deleted; added a gap under the
+  sign-in-again row after the look.
+- **Deviations / not done:** no fresh-context review agent (no
+  background agents on this run). YouTube out (above). Kick BYO setup
+  copy doesn't mention scopes (unknown whether Kick's app form has
+  scope switches). Re-consent on Kick moves a user viewing "You" to the
+  first added channel after the sign-out (existing `_syncOwnChannel`
+  behaviour; the sign-in reselects "You" only when nothing is selected).
+- **Owner action (before a build with this ships):** check the OBS Blade
+  Kick app at kick.com/settings/developer - if it lists scopes, enable
+  `channel:read` and `channel:write`, then do one fresh Kick sign-in.
+  If Kick refuses unregistered scopes, **every** Kick sign-in fails until
+  then.
+- **Device check:**
+  - Kick: a fresh sign-in works (Kick doesn't refuse the new scopes) and
+    the Stream info sheet loads (no "without permission" text). A session from before
+    the update: chat reads and sends; Stream info says sign in again;
+    the confirm signs out and the setup sheet's sign-in brings the info.
+  - Kick: title / category load, search ("just" -> Just Chatting; also
+    whether v1 `?q=` still answers), save shows on kick.com; offline and
+    live.
+  - Twitch, pre-update session: info read-only + CTA; device flow; the
+    sheet turns editable without reopening.
+  - Twitch: change title and category, check on twitch.tv; a 141-char
+    title is blocked; a banned word -> Twitch's message.
+  - Twitch marker: live -> "marker set at m:ss" (check in the Creator
+    dashboard); offline -> hint, disabled; VOD storage off -> the "Store
+    past broadcasts" text; within the first seconds of a stream.
+  - OBS: recording Hybrid MP4 (and MOV) -> chapter added and visible in
+    the file; plain MP4 / MKV -> "not supported by this recording
+    format"; paused -> "paused"; OBS < 30.2 -> "needs OBS 30.2";
+    connected, not recording -> "OBS isn't recording - no chapter"; not
+    connected -> no OBS line.
+  - Combined (Twitch + Kick own, YouTube in the combo): two tabs, no
+    YouTube; channel mod sheet Twitch / Kick tabs show "Stream info…";
+    a friend's channel doesn't.
+  - Tablet: same sheet, 640 pt wide.
+
 ## 2026-11-30 - C3: Twitch shoutout + stream tools scope bundle
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Scope

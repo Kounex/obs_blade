@@ -323,6 +323,17 @@ against the live docs that day:
 - Moderator enumeration for non-owners (`liveChatModerators.list` owner-only).
 - Embedding an app-owned API key as the default read path before the
   streamList quota measurement exists.
+- **Stream title edit (D1 stream info sheet, 2026-11-30): left out.**
+  `liveBroadcasts.update` (50 units, `youtube` / `force-ssl`) overwrites
+  every mutable property of the parts sent ("the property's existing
+  value will be deleted"), requires `snippet.scheduledStartTime` (+
+  `contentDetails.monitorStream.*` with `contentDetails`), and its error
+  table says `invalidScheduledStartTime`: "must be in the future" - for a
+  broadcast already live that start is in the past. Whether a full
+  snippet round trip is accepted mid-stream can't be checked without a
+  live broadcast; the title lives on the video too (`videos.update`
+  needs the whole snippet incl. `categoryId` / tags). The sheet offers
+  Twitch and Kick only; YouTube has no tab in Combined.
 
 ## YouTube emojis (2026-10-04)
 
