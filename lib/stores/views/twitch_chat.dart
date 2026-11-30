@@ -1294,6 +1294,7 @@ abstract class _TwitchChatStore with Store {
       this.systemNotices.clear();
       this.chatNotifications.clear();
       this._chatterColors.clear();
+      this._pinGeneration++;
       this.pinnedMessage = null;
       this.autoModQueue.clear();
       if (buffer != null) {
@@ -1708,17 +1709,39 @@ abstract class _TwitchChatStore with Store {
         !this._canUsePins) {
       return;
     }
+    final broadcasterId = this.effectiveBroadcasterId;
+    final moderatorId = this.user!.id;
+    final generation = ++this._pinGeneration;
     try {
       final token = await this._validAccessToken();
-      this.pinnedMessage = await this._moderationService.getPinnedChatMessage(
+      final pinned = await this._moderationService.getPinnedChatMessage(
         accessToken: token,
-        broadcasterId: this.effectiveBroadcasterId,
-        moderatorId: this.user!.id,
+        broadcasterId: broadcasterId,
+        moderatorId: moderatorId,
       );
+
+      /// A switch, a newer fetch or an unpin landed meanwhile: this
+      /// answer is stale.
+      if (generation != this._pinGeneration ||
+          !this._samePinTarget(broadcasterId, moderatorId)) {
+        return;
+      }
+      this.pinnedMessage = pinned;
     } catch (e) {
       GeneralHelper.logFailure('Twitch pinned message refresh failed', e);
     }
   }
+
+  /// Bumped by every pin fetch and every local change of [pinnedMessage]
+  /// (unpin, channel switch, reset): an answer from an older generation
+  /// is dropped.
+  int _pinGeneration = 0;
+
+  /// Whether [broadcasterId] / [moderatorId] still name the effective
+  /// channel and the signed-in user.
+  bool _samePinTarget(String broadcasterId, String moderatorId) =>
+      this.user?.id == moderatorId &&
+      this.effectiveBroadcasterIdSafe == broadcasterId;
 
   /// Mod action sheet: pin [event]'s message in the effective channel
   /// (until the stream ends; Helix auto-replaces an existing pin). Returns
@@ -1727,19 +1750,28 @@ abstract class _TwitchChatStore with Store {
   @action
   Future<bool> pinMessage(ChatMessageEvent event) async {
     if (!this.canModerateSelectedChannel || this.user == null) return false;
+
+    /// The channel the message was pinned in, even if the user switches
+    /// while the token refreshes.
+    final broadcasterId = this.effectiveBroadcasterId;
+    final moderatorId = this.user!.id;
     try {
       final token = await this._validAccessToken();
       await this._moderationService.pinChatMessage(
         accessToken: token,
-        broadcasterId: this.effectiveBroadcasterId,
-        moderatorId: this.user!.id,
+        broadcasterId: broadcasterId,
+        moderatorId: moderatorId,
         messageId: event.messageId,
       );
     } catch (e) {
       GeneralHelper.logFailure('Twitch message pin failed', e);
       return false;
     }
-    await this._fetchPinnedMessage();
+
+    /// Switched away meanwhile: the new channel fetched its own pin.
+    if (this._samePinTarget(broadcasterId, moderatorId)) {
+      await this._fetchPinnedMessage();
+    }
     return true;
   }
 
@@ -1754,19 +1786,26 @@ abstract class _TwitchChatStore with Store {
         pinned == null) {
       return false;
     }
+    final broadcasterId = this.effectiveBroadcasterId;
+    final moderatorId = this.user!.id;
     try {
       final token = await this._validAccessToken();
       await this._moderationService.unpinChatMessage(
         accessToken: token,
-        broadcasterId: this.effectiveBroadcasterId,
-        moderatorId: this.user!.id,
+        broadcasterId: broadcasterId,
+        moderatorId: moderatorId,
         messageId: pinned.messageId,
       );
     } catch (e) {
       GeneralHelper.logFailure('Twitch message unpin failed', e);
       return false;
     }
-    this.pinnedMessage = null;
+
+    /// Switched away meanwhile: the banner shows the new channel's pin.
+    if (this._samePinTarget(broadcasterId, moderatorId)) {
+      this._pinGeneration++;
+      this.pinnedMessage = null;
+    }
     return true;
   }
 
@@ -2906,6 +2945,7 @@ abstract class _TwitchChatStore with Store {
     this.selectedChannelId = null;
     this.roomChatSettings = null;
     this.roomShieldModeActive = null;
+    this._pinGeneration++;
     this.pinnedMessage = null;
     this.bannedUsers.clear();
     this.unbanRequests.clear();

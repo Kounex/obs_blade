@@ -606,6 +606,7 @@ class FakeTwitchModerationService extends TwitchModerationService {
   String? lastPinnedBroadcasterId;
   String? lastPinnedModeratorId;
   String? lastPinMessageId;
+  String? lastPinBroadcasterId;
   String? lastUnpinMessageId;
   String? lastUnbanUserId;
   String? lastResolveUnbanRequestId;
@@ -638,6 +639,11 @@ class FakeTwitchModerationService extends TwitchModerationService {
   /// Returned by [getPinnedChatMessage] — defaults to [pinnedSample];
   /// assign explicitly (incl. null) to steer a test.
   TwitchPinnedMessage? pinnedMessageResult = pinnedSample;
+
+  /// Holds [getPinnedChatMessage] / [unpinChatMessage] open until
+  /// completed - a channel switch can land while one is in flight.
+  Completer<void>? getPinnedGate;
+  Completer<void>? unpinGate;
 
   /// Permanent-ban sample for the ban inbox.
   static const bannedSample = TwitchBannedUser(
@@ -844,7 +850,13 @@ class FakeTwitchModerationService extends TwitchModerationService {
     this.lastPinnedBroadcasterId = broadcasterId;
     this.lastPinnedModeratorId = moderatorId;
     if (this.getPinnedThrows != null) throw this.getPinnedThrows!;
-    return this.pinnedMessageResult;
+
+    /// The answer is the one at request time - a gated call answers for
+    /// the channel it asked about, however late it lands.
+    final result = this.pinnedMessageResult;
+    final gate = this.getPinnedGate;
+    if (gate != null) await gate.future;
+    return result;
   }
 
   @override
@@ -855,6 +867,7 @@ class FakeTwitchModerationService extends TwitchModerationService {
     required String messageId,
   }) async {
     this.pinCalls++;
+    this.lastPinBroadcasterId = broadcasterId;
     this.lastPinnedBroadcasterId = broadcasterId;
     this.lastPinnedModeratorId = moderatorId;
     this.lastPinMessageId = messageId;
@@ -886,6 +899,8 @@ class FakeTwitchModerationService extends TwitchModerationService {
     this.lastPinnedBroadcasterId = broadcasterId;
     this.lastPinnedModeratorId = moderatorId;
     this.lastUnpinMessageId = messageId;
+    final gate = this.unpinGate;
+    if (gate != null) await gate.future;
     if (this.unpinThrows != null) throw this.unpinThrows!;
     this.pinnedMessageResult = null;
   }

@@ -17,6 +17,7 @@ import 'package:obs_blade/types/classes/twitch/eventsub/channel_moderate_event.d
 import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_channel_ref.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_drop_reason.dart';
+import 'package:obs_blade/types/classes/twitch/twitch_pinned_message.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_send_result.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_token.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
@@ -554,45 +555,43 @@ void main() {
       expect(store.messages.last.messageId, '504');
     });
 
-    test(
-      'messagesForChatter returns all buffered rows for one user, '
-      'newest first', () {
-        ChatMessageEvent tagged(String id, String chatterId, {String? color}) =>
-            ChatMessageEvent(
-              broadcasterUserId: 'b1',
-              chatterUserId: chatterId,
-              chatterUserLogin: 'u$chatterId',
-              chatterUserName: 'User$chatterId',
-              messageId: id,
-              color: color,
-              message: ChatMessageText(
-                text: 'msg $id',
-                fragments: [ChatMessageFragment(type: 'text', text: 'msg $id')],
-              ),
-            );
+    test('messagesForChatter returns all buffered rows for one user, '
+        'newest first', () {
+      ChatMessageEvent tagged(String id, String chatterId, {String? color}) =>
+          ChatMessageEvent(
+            broadcasterUserId: 'b1',
+            chatterUserId: chatterId,
+            chatterUserLogin: 'u$chatterId',
+            chatterUserName: 'User$chatterId',
+            messageId: id,
+            color: color,
+            message: ChatMessageText(
+              text: 'msg $id',
+              fragments: [ChatMessageFragment(type: 'text', text: 'msg $id')],
+            ),
+          );
 
-        for (var i = 0; i < 25; i++) {
-          store.appendChatMessageForTest(tagged('a$i', 'target'));
-          store.appendChatMessageForTest(tagged('b$i', 'other'));
-        }
-        store.appendChatMessageForTest(
-          tagged('latest', 'target', color: '#FF0000'),
-        );
+      for (var i = 0; i < 25; i++) {
+        store.appendChatMessageForTest(tagged('a$i', 'target'));
+        store.appendChatMessageForTest(tagged('b$i', 'other'));
+      }
+      store.appendChatMessageForTest(
+        tagged('latest', 'target', color: '#FF0000'),
+      );
 
-        final rows = store.messagesForChatter('target');
+      final rows = store.messagesForChatter('target');
 
-        /// No display cap any more - the card bounds what it shows (50 +
-        /// the expand button); the store hands over everything retained.
-        expect(rows, hasLength(26));
-        expect(rows.first.message.messageId, 'latest');
-        expect(rows.last.message.messageId, 'a0');
+      /// No display cap any more - the card bounds what it shows (50 +
+      /// the expand button); the store hands over everything retained.
+      expect(rows, hasLength(26));
+      expect(rows.first.message.messageId, 'latest');
+      expect(rows.last.message.messageId, 'a0');
 
-        /// All live-buffer rows: no tombstone snapshot.
-        expect(rows.every((row) => row.tombstoneSnapshot == null), isTrue);
-        expect(store.newestChatterColor('target'), '#FF0000');
-        expect(store.messagesForChatter('missing'), isEmpty);
-      },
-    );
+      /// All live-buffer rows: no tombstone snapshot.
+      expect(rows.every((row) => row.tombstoneSnapshot == null), isTrue);
+      expect(store.newestChatterColor('target'), '#FF0000');
+      expect(store.messagesForChatter('missing'), isEmpty);
+    });
   });
 
   group('badge catalog wiring', () {
@@ -1505,10 +1504,10 @@ void main() {
       expect(store.messages, hasLength(500));
       expect(history.length, 5);
       final evicted = historyOf('u0');
-      expect(
-        evicted.map((e) => (e.message as ChatMessageEvent).messageId),
-        ['m0', 'm3'],
-      );
+      expect(evicted.map((e) => (e.message as ChatMessageEvent).messageId), [
+        'm0',
+        'm3',
+      ]);
 
       /// Full fidelity: the very object the buffer dropped.
       expect(evicted.first.message, isA<ChatMessageEvent>());
@@ -1521,9 +1520,9 @@ void main() {
       }
       final liveIds = store.messages.map((m) => m.messageId).toSet();
       expect(
-        historyOf(
-          'u1',
-        ).every((e) => !liveIds.contains((e.message as ChatMessageEvent).messageId)),
+        historyOf('u1').every(
+          (e) => !liveIds.contains((e.message as ChatMessageEvent).messageId),
+        ),
         isTrue,
       );
     });
@@ -1577,9 +1576,7 @@ void main() {
       store.releaseScrollback();
       expect(store.messages, hasLength(500));
       expect(
-        historyOf(
-          'u1',
-        ).map((e) => (e.message as ChatMessageEvent).messageId),
+        historyOf('u1').map((e) => (e.message as ChatMessageEvent).messageId),
         ['m0'],
       );
     });
@@ -1654,35 +1651,38 @@ void main() {
       expect(historyOf('u1', 'user-1'), hasLength(5));
     });
 
-    test('a channel switch keeps history (per-channel buffers survive)', () async {
-      await login();
-      for (var i = 0; i < 505; i++) {
-        store.appendChatMessageForTest(
-          chatMessage('m$i', 'u1').copyWith(broadcasterUserId: 'user-1'),
+    test(
+      'a channel switch keeps history (per-channel buffers survive)',
+      () async {
+        await login();
+        for (var i = 0; i < 505; i++) {
+          store.appendChatMessageForTest(
+            chatMessage('m$i', 'u1').copyWith(broadcasterUserId: 'user-1'),
+          );
+        }
+
+        /// Switch away and back (addChannel switches on its own).
+        await store.addChannel(channelRef('chan-1'));
+        expect(historyOf('u1', 'user-1'), hasLength(5));
+
+        /// ...and the card query on switch-back merges history + buffer.
+        await store.selectChannel(null);
+        final rows = store.messagesForChatter('u1');
+        expect(rows, hasLength(505));
+        expect(rows.first.message.messageId, 'm504');
+        expect(rows.last.message.messageId, 'm0');
+        expect(
+          rows.sublist(0, 500).every((row) => row.tombstoneSnapshot == null),
+          isTrue,
         );
-      }
 
-      /// Switch away and back (addChannel switches on its own).
-      await store.addChannel(channelRef('chan-1'));
-      expect(historyOf('u1', 'user-1'), hasLength(5));
-
-      /// ...and the card query on switch-back merges history + buffer.
-      await store.selectChannel(null);
-      final rows = store.messagesForChatter('u1');
-      expect(rows, hasLength(505));
-      expect(rows.first.message.messageId, 'm504');
-      expect(rows.last.message.messageId, 'm0');
-      expect(
-        rows.sublist(0, 500).every((row) => row.tombstoneSnapshot == null),
-        isTrue,
-      );
-
-      /// The five cap-evicted rows trail the live ones, snapshot attached.
-      expect(
-        rows.sublist(500).every((row) => row.tombstoneSnapshot != null),
-        isTrue,
-      );
-    });
+        /// The five cap-evicted rows trail the live ones, snapshot attached.
+        expect(
+          rows.sublist(500).every((row) => row.tombstoneSnapshot != null),
+          isTrue,
+        );
+      },
+    );
 
     test('mid-switch background buffer trims land in history', () async {
       await login();
@@ -2580,6 +2580,99 @@ void main() {
         expect(store.pinnedMessage?.messageId, 'msg-pinned');
       },
     );
+
+    TwitchPinnedMessage pinIn(String broadcasterId, String messageId) =>
+        TwitchPinnedMessage(
+          messageId: messageId,
+          broadcasterId: broadcasterId,
+          senderUserId: 'user-2',
+          senderUserLogin: 'chatter',
+          senderUserName: 'Chatter',
+          pinnedByUserId: broadcasterId,
+          pinnedByUserLogin: 'owner',
+          pinnedByUserName: 'Owner',
+          message: const ChatMessageText(text: 'pinned'),
+        );
+
+    test('a pin fetch that lands after a switch never shows in the new '
+        'channel', () async {
+      await login();
+      store.moderatedChannelIds.add('chan-mod');
+
+      /// A's refresh is out when the user switches to B (nothing pinned).
+      moderationService.pinnedMessageResult = pinIn('user-1', 'pin-a');
+      final gate = moderationService.getPinnedGate = Completer<void>();
+      final stale = store.refreshPinnedMessage();
+      await pumpEventQueue();
+      moderationService
+        ..getPinnedGate = null
+        ..pinnedMessageResult = null;
+      await store.selectChannel('chan-mod');
+      await pumpEventQueue();
+      expect(moderationService.lastPinnedBroadcasterId, 'chan-mod');
+      expect(store.pinnedMessage, isNull);
+
+      gate.complete();
+      await stale;
+
+      expect(store.pinnedMessage, isNull);
+    });
+
+    test('a fetch that lands after an unpin does not bring the pin '
+        'back', () async {
+      await login();
+      expect(store.pinnedMessage?.messageId, 'msg-pinned');
+
+      /// An older refresh still carries the pin when the unpin finishes.
+      final gate = moderationService.getPinnedGate = Completer<void>();
+      final stale = store.refreshPinnedMessage();
+      await pumpEventQueue();
+      moderationService.getPinnedGate = null;
+      expect(await store.unpinMessage(), isTrue);
+      expect(store.pinnedMessage, isNull);
+
+      gate.complete();
+      await stale;
+
+      expect(store.pinnedMessage, isNull);
+    });
+
+    test('an unpin that finishes after a switch leaves the new channel\'s '
+        'pin alone', () async {
+      await login();
+      store.moderatedChannelIds.add('chan-mod');
+
+      final gate = moderationService.unpinGate = Completer<void>();
+      final unpin = store.unpinMessage();
+      await pumpEventQueue();
+      expect(moderationService.lastPinnedBroadcasterId, 'user-1');
+      moderationService.pinnedMessageResult = pinIn('chan-mod', 'pin-b');
+      await store.selectChannel('chan-mod');
+      await pumpEventQueue();
+      expect(store.pinnedMessage?.messageId, 'pin-b');
+
+      gate.complete();
+      expect(await unpin, isTrue);
+
+      expect(store.pinnedMessage?.messageId, 'pin-b');
+    });
+
+    test('a pin sent before a switch goes to the channel it was made '
+        'in', () async {
+      moderationService.pinnedMessageResult = null;
+      await login();
+      store.moderatedChannelIds.add('chan-mod');
+
+      /// The switch lands while the pin waits for its token.
+      final pin = store.pinMessage(chatMessage('m1', 'u1'));
+      await store.selectChannel('chan-mod');
+      expect(await pin, isTrue);
+      await pumpEventQueue();
+
+      expect(moderationService.pinCalls, 1);
+      expect(moderationService.lastPinMessageId, 'm1');
+      expect(moderationService.lastPinBroadcasterId, 'user-1');
+    });
 
     test('logout clears the pinned message', () async {
       await login();
