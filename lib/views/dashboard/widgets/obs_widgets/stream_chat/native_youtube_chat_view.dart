@@ -19,6 +19,7 @@ import 'chat_scrollback.dart';
 import 'chat_type_brand.dart';
 import 'native_chat_appearance.dart';
 import 'native_chat_chrome.dart';
+import 'chat_message_jump.dart';
 import 'chat_row_context.dart';
 import 'youtube_chat_message_row.dart';
 
@@ -92,6 +93,20 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
     hold: () => this._store.holdScrollback(),
     release: () => this._store.releaseScrollback(),
   );
+
+  /// A tap in the mentions sheet: scroll to the message and flash it
+  late final ChatMessageJump _jump = ChatMessageJump(
+    controller: this._scrollController,
+    onUnpin: this._leaveBottomForJump,
+    setState: this.setState,
+  );
+
+  /// The jump reads back from the newest row - like a reader scrolling up
+  void _leaveBottomForJump() {
+    if (!this.mounted) return;
+    this.setState(() => this._pinnedToBottom = false);
+    this._scrollback.update(scrolledUp: true);
+  }
 
   Future<void> _openModActions(String messageId) async {
     final index = this._store.messages.indexWhere(
@@ -195,6 +210,7 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
 
   @override
   void dispose() {
+    this._jump.dispose();
     this._scrollback.dispose();
     this._scrollController.dispose();
     super.dispose();
@@ -351,6 +367,12 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
         /// via [_openReadOnlyActions].
         final room = ChatRowContext.youTube(this._store);
 
+        /// A mentions-sheet jump waiting for this room (tracked read)
+        final jumpRequest = ChatMessageJump.pendingFor(
+          ChatType.YouTube,
+          room.sourceChannel,
+        );
+
         /// Appearance toggles re-render in place (shared keys with the
         /// Twitch engine — the appearance options sheet is reused as-is).
         return HiveBuilder<dynamic>(
@@ -379,6 +401,9 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
                   ),
                 )
                 .toList();
+            this._jump.handle(jumpRequest, [
+              for (final message in visibleItems) message.id,
+            ]);
             final historyDivider = chatHistoryDividerIndex([
               for (final message in visibleItems) message.isHistorical,
             ]);
@@ -451,16 +476,19 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
                     /// variants don't break the sliver's child matching.
                     return KeyedSubtree(
                       key: ValueKey(message.id),
-                      child: index == historyDivider
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                ChatHistoryDivider(color: brand),
-                                withTint,
-                              ],
-                            )
-                          : withTint,
+                      child: this._jump.wrap(
+                        message.id,
+                        index == historyDivider
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  ChatHistoryDivider(color: brand),
+                                  withTint,
+                                ],
+                              )
+                            : withTint,
+                      ),
                     );
                   },
                 ),

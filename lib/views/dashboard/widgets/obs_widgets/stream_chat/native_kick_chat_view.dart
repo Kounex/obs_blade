@@ -12,6 +12,7 @@ import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
 
+import 'chat_message_jump.dart';
 import 'chat_row_context.dart';
 import 'kick_chat_message_row.dart';
 import 'kick_chat_notice_visibility.dart';
@@ -74,6 +75,20 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
     hold: () => this._store.holdScrollback(),
     release: () => this._store.releaseScrollback(),
   );
+
+  /// A tap in the mentions sheet: scroll to the message and flash it
+  late final ChatMessageJump _jump = ChatMessageJump(
+    controller: this._scrollController,
+    onUnpin: this._leaveBottomForJump,
+    setState: this.setState,
+  );
+
+  /// The jump reads back from the newest row - like a reader scrolling up
+  void _leaveBottomForJump() {
+    if (!this.mounted) return;
+    this.setState(() => this._pinnedToBottom = false);
+    this._scrollback.update(scrolledUp: true);
+  }
 
   Future<void> _openModActions(String messageId) async {
     final index = this._store.messages.indexWhere(
@@ -169,6 +184,7 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
 
   @override
   void dispose() {
+    this._jump.dispose();
     this._scrollback.dispose();
     this._scrollController.dispose();
     super.dispose();
@@ -318,6 +334,12 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
         /// so a non-mod's action 403s into the snackbar (same honest-403
         /// model as YouTube).
         final room = ChatRowContext.kick(this._store);
+
+        /// A mentions-sheet jump waiting for this room (tracked read)
+        final jumpRequest = ChatMessageJump.pendingFor(
+          ChatType.Kick,
+          room.sourceChannel,
+        );
         final pinned = this._store.pinnedMessage;
 
         /// Appearance toggles re-render in place (shared keys with the
@@ -355,6 +377,9 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
               }
               return true;
             }).toList();
+            this._jump.handle(jumpRequest, [
+              for (final message in visibleItems) message.id,
+            ]);
             final historyDivider = chatHistoryDividerIndex([
               for (final message in visibleItems) message.isHistorical,
             ]);
@@ -426,19 +451,22 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
                         .contains(message.id);
                     return KeyedSubtree(
                       key: ValueKey(message.id),
-                      child: index == historyDivider || gapBoundary
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (gapBoundary)
-                                  ChatResumeGapDivider(color: brand),
-                                if (index == historyDivider)
-                                  ChatHistoryDivider(color: brand),
-                                withTint,
-                              ],
-                            )
-                          : withTint,
+                      child: this._jump.wrap(
+                        message.id,
+                        index == historyDivider || gapBoundary
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (gapBoundary)
+                                    ChatResumeGapDivider(color: brand),
+                                  if (index == historyDivider)
+                                    ChatHistoryDivider(color: brand),
+                                  withTint,
+                                ],
+                              )
+                            : withTint,
+                      ),
                     );
                   },
                 ),

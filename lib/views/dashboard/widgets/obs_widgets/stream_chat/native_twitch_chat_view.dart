@@ -16,6 +16,7 @@ import 'package:obs_blade/utils/styling_helper.dart';
 
 import 'chat_notice_chrome.dart';
 import 'chat_notice_visibility.dart';
+import 'chat_message_jump.dart';
 import 'chat_row_context.dart';
 import 'chat_tombstone.dart';
 import 'dialogs/chat_user_card_sheet.dart';
@@ -78,6 +79,20 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
     hold: () => this._store.holdScrollback(),
     release: () => this._store.releaseScrollback(),
   );
+
+  /// A tap in the mentions sheet: scroll to the message and flash it
+  late final ChatMessageJump _jump = ChatMessageJump(
+    controller: this._scrollController,
+    onUnpin: this._leaveBottomForJump,
+    setState: this.setState,
+  );
+
+  /// The jump reads back from the newest row - like a reader scrolling up
+  void _leaveBottomForJump() {
+    if (!this.mounted) return;
+    this.setState(() => this._pinnedToBottom = false);
+    this._scrollback.update(scrolledUp: true);
+  }
 
   Future<void> _openModActions(ChatMessageEvent event) async {
     this.setState(() => this._modTargetMessageId = event.messageId);
@@ -173,6 +188,7 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
 
   @override
   void dispose() {
+    this._jump.dispose();
     this._scrollback.dispose();
     this._scrollController.dispose();
     super.dispose();
@@ -197,6 +213,12 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
         /// notifications) rebuild the list — notices live in a plain
         /// List, so this version read is their only trigger.
         final room = ChatRowContext.twitch(this._store);
+
+        /// A mentions-sheet jump waiting for this room (tracked read)
+        final jumpRequest = ChatMessageJump.pendingFor(
+          ChatType.Twitch,
+          room.sourceChannel,
+        );
 
         /// Include notices — an announce-only buffer must not stick on
         /// "waiting for messages…" until a PRIVMSG arrives.
@@ -404,6 +426,10 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
               for (final item in visibleItems)
                 if (item is ChatMessageEvent) item.messageId,
             };
+            this._jump.handle(jumpRequest, [
+              for (final item in visibleItems)
+                item is ChatMessageEvent ? item.messageId : null,
+            ]);
             final historyDivider = chatHistoryDividerIndex([
               for (final item in visibleItems)
                 item is ChatMessageEvent && item.isHistorical,
@@ -595,19 +621,22 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
                     final gapBoundary = this._store.resumeGapBoundaries
                         .contains(event.messageId);
                     return keyed(
-                      index == historyDivider || gapBoundary
-                          ? Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (gapBoundary)
-                                  ChatResumeGapDivider(color: brand),
-                                if (index == historyDivider)
-                                  ChatHistoryDivider(color: brand),
-                                withTint,
-                              ],
-                            )
-                          : withTint,
+                      this._jump.wrap(
+                        event.messageId,
+                        index == historyDivider || gapBoundary
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (gapBoundary)
+                                    ChatResumeGapDivider(color: brand),
+                                  if (index == historyDivider)
+                                    ChatHistoryDivider(color: brand),
+                                  withTint,
+                                ],
+                              )
+                            : withTint,
+                      ),
                     );
                   },
                 ),
