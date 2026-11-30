@@ -46,7 +46,15 @@ suite-wide). Mod tooling (wave 3): Warn… compose in the mod action sheet,
 unban-request Approve/Deny in the ban inbox, and a live AutoMod queue sheet
 (`automod.message.hold/.update` v2 → `TwitchChatStore.autoModQueue`) behind
 the channel mod sheet — one `kTwitchManageModToolingScopes` scope-upgrade
-bundle, pre-upgrade tokens get the re-login CTA on the gated rows. Chat is
+bundle, pre-upgrade tokens get the re-login CTA on the gated rows.
+Stream tools (native chat batch C-E) ride one more such bundle,
+`kTwitchStreamToolsScopes` (broadcast, shoutouts, raids, polls,
+predictions, chatters; one store getter each - `canShoutout` & co.):
+**Shoutout** (`POST /helix/chat/shoutouts`, `TwitchShoutoutRow`) on the
+user card and the message mod sheet for the broadcaster and mods, never
+on your own or the room broadcaster's - "Sign in again for shoutouts" on
+older tokens; Twitch's 400 / 403 / 429 answers (not live, not a mod,
+2 min / 60 min cooldowns) are worded per case. Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the

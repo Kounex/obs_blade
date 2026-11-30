@@ -4,6 +4,104 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - C3: Twitch shoutout + stream tools scope bundle
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Scope
+bundles + Batch C, C3. Code `fdf63dc8` (bundle), `09b1c563` (shoutout), `6d845379` (device-code
+scope test).
+
+- **Scope bundle:** `kTwitchStreamToolsScopes` = `channel:manage:broadcast`,
+  `moderator:manage:shoutouts`, `channel:manage:raids`,
+  `channel:manage:polls`, `channel:manage:predictions`,
+  `moderator:read:chatters` (each checked against
+  dev.twitch.tv/docs/authentication/scopes, 2026-11-30), spread into
+  `kTwitchChatScopes` so every new sign-in asks for it once. Never
+  required: sign-in, reads, writes and the mod gates don't look at it.
+  One plain store getter per capability for C3 / D1 / D2 / E2 / E3:
+  `canShoutout`, `canManageBroadcast`, `canManageRaids`,
+  `canManagePolls`, `canManagePredictions`, `canReadChatters`.
+- **Shoutout facts** (reference fetched raw 2026-11-30): `POST
+  /helix/chat/shoutouts?from_broadcaster_id&to_broadcaster_id&moderator_id`
+  (all required, moderator = token user), 204 no body. 400: missing /
+  invalid ids, "may not give themselves a Shoutout", "is not streaming
+  live" (the sender's channel). 401: token / scope / client id. 403: not
+  one of the broadcaster's mods, or "may not send the specified
+  broadcaster a Shoutout". 429: over the 2-minute limit, or over the
+  60-minute limit for the same target. **No retry time documented** (no
+  `Ratelimit-Reset` for this limit - the Helix bucket header is the
+  request budget, so it isn't shown as a cooldown); the cooldown ends
+  are only in the `channel.shoutout.create` EventSub event, which the
+  app doesn't subscribe to.
+- **UX:** "Shoutout <name>" row on the Twitch user card (under Highlight /
+  Ignore) and in the message mod sheet (between Warn and Ban), for the
+  broadcaster and mods in the selected room - also the combined chat's
+  Twitch room. Not on your own message / card or the room broadcaster's
+  (Twitch's self 400). One tap sends - no confirmation, like Twitch's own
+  card and `/shoutout` (taste call). In flight: spinner + "Sending
+  shoutout…", the sheet's other actions wait; then the sheet closes and
+  a snackbar on the chat view says what happened: "Shoutout sent to X",
+  "Shoutouts only work while you're live" / "while <room> is live", "You're
+  no longer a moderator in <room>, so the shoutout wasn't sent", "Twitch
+  doesn't allow a shoutout to X from this channel", "Shoutout limit
+  reached: one every 2 minutes, and one per channel an hour. Try again in
+  a bit.", "X already got a shoutout in the last hour. Twitch allows one
+  per channel every 60 minutes.", "Sign in to Twitch again to send
+  shoutouts". A token from before the bundle shows "Sign in again for
+  shoutouts" in its place (starts the device flow; the existing gated
+  rows look like their available state - this one says it, taste call).
+- **Code:** `TwitchModerationService.sendShoutout`;
+  `lib/utils/twitch/twitch_shoutout.dart` (`TwitchShoutoutResult`,
+  `classifyTwitchShoutoutError` - Helix `message` matched loosely, each
+  status falls back to its most common meaning);
+  `TwitchChatStore.canOfferShoutoutTo` / `sendShoutout` (room and
+  moderator captured before the await; a 401 refreshes once and retries,
+  a second 401 = sign in again without ending the session; a token
+  refresh failure is "couldn't send", never read as the shoutout's own
+  400; failures `logFailure`); `dialogs/twitch_shoutout_row.dart`
+  (closes only its own sheet, never a dialog opened over it).
+  `chatActionRowCard` takes an optional `leading` (the spinner).
+- Tests: `twitch_shoutout_test` (request shape, 429 body + header kept,
+  13 classifier cases incl. header-only / non-JSON 429, copy, store
+  gating incl. moderated / watched / broadcaster / self, pre-upgrade
+  token sends nothing, room switch mid-call, 401 refresh + retry, 401
+  twice, dead refresh, 400 / 403 / 429 mapping), `twitch_chat_store_test`
+  (pre-upgrade token = today's scopes minus the bundle: signed in, sends,
+  every new getter off; full scopes: all on), `twitch_channel_ref_test`
+  (bundle exact + in the sign-in), `mod_action_sheet_test` (send + toast,
+  in flight ignores taps and Ban, 429 per-target copy, CTA starts the
+  device flow, no row on your own message), `chat_user_card_sheet_test`
+  (send from the card, CTA, no row on own card / watched channel /
+  broadcaster's card). Gate `test/chat`: 1878 passed, 7 skipped, 0 failures. Shots
+  `tool/widget_shots/shoutout_shots_test.dart` (mod sheet available /
+  CTA at phone, 320 pt, tablet; in flight; card available / CTA) - looked
+  at, deleted. A 25-char login ellipsizes on 320 pt like the other
+  name rows.
+- **Deviations / not done:** no fresh-context review agent (no
+  background agents on this run). No local cooldown timer ("try again in
+  1:20") - Twitch gives no time; possible later from
+  `channel.shoutout.create`. The row doesn't pre-check live state (the
+  live poll can lag 10 s; Twitch's 400 is worded instead). The
+  sheet's list is capped at half the screen, so on short phones Ban now
+  sits one scroll lower.
+- **Device check:**
+  - Update with an existing Twitch session: chat reads and sends, the
+    Shoutout row says "Sign in again for shoutouts"; tapping it runs the
+    device flow and the consent page lists the six new permissions; after
+    it the row reads "Shoutout <name>".
+  - Live on the own channel: shout out a chatter from the mod sheet and
+    from their card - the shoutout card shows in chat, the snackbar says
+    sent. As a mod in a live friend's channel: same, sent from their
+    channel.
+  - Offline: the "only work while you're live" words (check what Twitch
+    really answers; the wording is matched loosely).
+  - A second shoutout within 2 minutes (other target) and the same
+    target again within the hour: the two cooldown texts (check Twitch's
+    real 429 messages tell the two apart; if not, both show the generic
+    limit text).
+  - Combined chat with a Twitch source: the row on a Twitch message /
+    card there. No row on your own message or the broadcaster's.
+  - Settings → Logs: one "Twitch shoutout failed" line per refused call.
+
 ## 2026-11-30 - C2: configurable timeout presets
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch C,

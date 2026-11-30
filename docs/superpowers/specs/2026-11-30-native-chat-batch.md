@@ -204,7 +204,19 @@ Studio's UI - the API documents no limit (default 300); the 24 h cap is
 the app's (longest sent so far). YouTube now also offers 30 min / 12 h
 (shared list). Device checks: changelog 2026-11-30 "C2" (YouTube > 24 h
 acceptance, 30 min / 12 h landing, Kick minutes, Twitch custom lengths,
-editor with the keyboard). C3 pending.
+editor with the keyboard). C3 done: `fdf63dc8` - `kTwitchStreamToolsScopes`
+(all six, names checked) in the sign-in, never required; getters
+`canShoutout`, `canManageBroadcast`, `canManageRaids`, `canManagePolls`,
+`canManagePredictions`, `canReadChatters` for D1 / D2 / E2 / E3.
+`09b1c563` - Shoutout row on the Twitch user card and message mod sheet
+(broadcaster + mods in the selected / combined Twitch room; not on your
+own or the room broadcaster's), "Sign in again for shoutouts" on older
+tokens, one tap (no confirm - taste call), spinner while out, outcome
+toasted; 401 refresh + one retry; 400 / 403 / 429 worded per case.
+Deviation: Twitch documents no retry time for the cooldowns (no
+`Ratelimit-Reset` for this limit), so the copy names the limits
+instead of a countdown; no fresh-context review agent. Changelog
+2026-11-30 "C3".
 
 ## Batch D - medium features
 
@@ -322,3 +334,12 @@ _Items are appended as agents report._
   picked at sign-in: "You" finds that channel's stream. A stream through
   OBS's own YouTube integration (event, auto-start off: testing first) -
   connects once it's live, not during the preview.
+- **C3:** with a session from before the update: chat reads and sends,
+  the Shoutout row says "Sign in again for shoutouts", the device flow
+  asks for the six new permissions, then the row sends. Live: shout out
+  from the mod sheet and the card (own channel, and as a mod in a
+  friend's live channel); offline: the not-live text; a second one
+  within 2 min and the same target within the hour: the two cooldown
+  texts (Twitch's real 429 / 400 messages decide whether they're told
+  apart). Combined chat's Twitch room has the row; your own and the
+  broadcaster's messages don't.
