@@ -184,7 +184,7 @@ void main() {
           await pumpEventQueue();
         },
         zoneSpecification: ZoneSpecification(
-          print: (_, __, ___, line) => lines.add(line),
+          print: (self, parent, zone, line) => lines.add(line),
         ),
       );
       return lines;

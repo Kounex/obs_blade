@@ -203,7 +203,7 @@ void main() {
     await runZoned(
       () => openCard(tester, userId: 'viewer-1'),
       zoneSpecification: ZoneSpecification(
-        print: (_, __, ___, line) => lines.add(line),
+        print: (self, parent, zone, line) => lines.add(line),
       ),
     );
     await tester.pump();

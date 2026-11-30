@@ -15,7 +15,7 @@ Future<List<String>> capturePrints(Future<void> Function() body) async {
   await runZoned(
     body,
     zoneSpecification: ZoneSpecification(
-      print: (_, __, ___, line) => lines.add(line),
+      print: (self, parent, zone, line) => lines.add(line),
     ),
   );
   return lines;
