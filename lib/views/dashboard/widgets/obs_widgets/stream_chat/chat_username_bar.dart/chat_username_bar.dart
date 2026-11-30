@@ -296,9 +296,14 @@ class _NativeChannelRow extends StatelessWidget {
                   const SizedBox(width: AppSpacing.sm),
                 ] else
                   const Spacer(),
+
+                /// Without a dropdown the row is the cluster's (the @ tile
+                /// then fits beside the sign-in pill on any phone)
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth * _kClusterMaxFraction,
+                    maxWidth: showDropdown
+                        ? constraints.maxWidth * _kClusterMaxFraction
+                        : constraints.maxWidth,
                   ),
                   child: _NativeRightCluster(chatType: this.chatType),
                 ),

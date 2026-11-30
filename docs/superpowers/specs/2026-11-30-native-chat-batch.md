@@ -339,8 +339,8 @@ new `ChatBufferEvictionListener` on `ChatHistoryStore`. Channel-aware
 factories: `ChatRowContext.twitch(store, channel:)`, `.kick(store,
 slug:)`, `.youTube(store, label:)`, `forPlatform(platform, channel:)` -
 another room gets its own Kick owner id, no mod sheet, no Twitch chatter
-colors. @ tile + badge in the chat bar (all types; hidden at 320 pt
-beside a signed-out pill), sheet in `chat_mentions_sheet.dart`. Tap:
+colors. @ tile + badge in the chat bar (all types; dropped only beside
+Kick's signed-out pill + channel dropdown below ~412 pt - deviation), sheet in `chat_mentions_sheet.dart`. Tap:
 Combined source -> `focus`; other room -> `CombinedChatStore.leaveFor`
 (new; waits for the restore). Scroll-to: `ChatMessageJump`, one helper
 in the Twitch / Kick / YouTube views (not a shared timeline widget; the
@@ -442,4 +442,5 @@ _Items are appended as agents report._
   platform with "↩ Combined", outside the combo -> Combined left and the
   chat stays on that channel; long press = mod sheet on screen, Copy
   elsewhere; highlighting off -> link opens Highlights; Kick anonymous
-  keyword matches; 320 pt signed out keeps the pill's text; tablet.
+  keyword matches; signed out the pill keeps its text (Kick with
+  channels: no @ below ~412 pt, Twitch / YouTube keep it); tablet.

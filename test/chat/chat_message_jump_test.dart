@@ -128,6 +128,27 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a request made before the view mounts (a tap that '
+      'switched the platform) is picked up by the new view', (tester) async {
+    await tester.runAsync(() => store.selectChannel('Friend'));
+    runInAction(() {
+      store.chatConnection = YouTubeChatConnectionState.connected;
+      store.messages.addAll([for (var i = 0; i < 200; i++) message('y$i')]);
+    });
+    mentions.requestJump(mentionOf('Friend', 'y7'));
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: NativeYouTubeChatView())),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(mentions.jumpRequest, isNull);
+    expect(onScreen(tester, 'y7'), isTrue);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('a request for another room waits (not consumed, no '
       'scroll)', (tester) async {
     await pumpChat(tester);

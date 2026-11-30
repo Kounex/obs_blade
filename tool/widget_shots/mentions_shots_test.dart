@@ -246,6 +246,32 @@ void main() {
     child: Align(alignment: Alignment.topCenter, child: ChatUsernameBar()),
   );
 
+  /// Signed out at the common phone widths: Kick with its channel
+  /// dropdown beside the cluster, Twitch without one
+  for (final width in [320.0, 360.0, 375.0, 390.0]) {
+    testWidgets('signed-out bars at $width', (tester) async {
+      runInAction(() {
+        kick.authState = KickAuthState.signedOut;
+        kick.channels.add('xqcow-waiting-room-x');
+        twitch.authState = TwitchAuthState.loggedOut;
+        twitch.user = null;
+      });
+      for (final type in [ChatType.Kick, ChatType.Twitch]) {
+        await tester.runAsync(
+          () => Hive.box(
+            HiveKeys.Settings.name,
+          ).put(SettingsKeys.SelectedChatType.name, type),
+        );
+        await harness.shot(
+          tester,
+          'mentions_out_${type.name.toLowerCase()}_${width.toInt()}',
+          bar(),
+          size: Size(width, 300),
+        );
+      }
+    });
+  }
+
   for (final (suffix, size) in sizes) {
     testWidgets('sheet, mixed platforms, $suffix', (tester) async {
       await fill(tester);

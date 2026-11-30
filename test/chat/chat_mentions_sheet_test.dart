@@ -314,6 +314,35 @@ void main() {
       expect(mentions.jumpRequest?.room, 'aaa');
     });
 
+    testWidgets('tapping a row in the sheet closes it and shows the room', (
+      tester,
+    ) async {
+      await tester.runAsync(() async {
+        await settings().put(
+          SettingsKeys.SelectedChatType.name,
+          ChatType.YouTube,
+        );
+        await select(kickSlug: 'aaa');
+      });
+      mentions.attach(KickMentionSource(kick));
+      runInAction(() => kick.messages.add(kickMessage('k1', 'kicker hi')));
+      await tester.runAsync(() => select(kickSlug: 'bbb'));
+
+      await tester.pumpWidget(host());
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byType(KickChatMessageRow));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mentions & highlights'), findsNothing);
+      expect(settings().get(SettingsKeys.SelectedChatType.name), ChatType.Kick);
+      expect(kick.selectedChannelSlug, 'aaa');
+      expect(mentions.jumpRequest?.messageId, 'k1');
+    });
+
     group('Twitch', () {
       late TwitchChatStore twitch;
 

@@ -22,13 +22,15 @@ List<Widget> chatMentionsTile() =>
     ? const [ChatMentionsButton(), SizedBox(width: AppSpacing.sm)]
     : const [];
 
-/// Whether the @ tile still leaves the signed-out sign-in pill its text
-/// in a cluster [maxWidth] wide (tile + options + gaps + ~108 pt pill).
-/// A 320 pt phone signed out drops the tile - the pill is the next step
-/// there; every signed-in bar and wider phones keep it.
+/// Whether the @ tile still leaves the signed-out sign-in pill its full
+/// text in a cluster [maxWidth] wide (tile + options + gaps + ~124 pt
+/// pill). The cluster gets the whole row when no channel dropdown shares
+/// it (Twitch / YouTube signed out: the tile stays at 320 pt); with one
+/// (Kick read anonymously) phones narrower than ~412 pt drop the tile -
+/// the sign-in pill is the next step there.
 bool chatMentionsFitBesideSignIn(double maxWidth) =>
     maxWidth >=
-    2 * kMinInteractiveDimensionCupertino + 2 * AppSpacing.sm + 108.0;
+    2 * kMinInteractiveDimensionCupertino + 2 * AppSpacing.sm + 124.0;
 
 class ChatMentionsButton extends StatelessWidget {
   const ChatMentionsButton({super.key});

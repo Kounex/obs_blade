@@ -57,8 +57,12 @@ reads, channel-aware `ChatRowContext`, eviction listener), `66a9bb71`
   platform's mod sheet only in the room the platform shows (mod actions
   act on the selected room), else Copy; no Reply from the list.
 - **Taste calls:** newest first; history rows listed but not counted; the
-  sheet marks read on open and close; at 320 pt signed out the tile
-  hides beside the sign-in pill (it truncated to "Connec"); no tablet
+  sheet marks read on open and close; signed out, the cluster takes
+  the whole row when no channel dropdown shares it (the @ stays at
+  320 pt); with Kick's dropdown beside the sign-in pill (anonymous Kick
+  reading) the @ hides below ~412 pt - at 320 it truncated the pill to
+  "Connec", at 390 shrank its text (`05df11f6` said "from 375 pt":
+  wrong, corrected in the follow-up); no tablet
   side pane (the same sheet).
 - **Tests:** `chat_highlight_helper_test` (match kinds),
   `chat_row_context_test` (other-room factories), `chat_mentions_store_test`
@@ -68,15 +72,17 @@ reads, channel-aware `ChatRowContext`, eviction listener), `66a9bb71`
   room, tombstone swap, jump request lifecycle; a mutation that drops rows
   on any removal fails 5 of them), `chat_message_jump_test` (scrolls a row
   far up into view, leaves the bottom, the next arrival doesn't pull back,
-  other room / expired requests), `chat_mentions_sheet_test` (mixed rows +
+  other room / expired requests, a request made before the view mounts), `chat_mentions_sheet_test` (mixed rows +
   filters, empty states, Copy-only long press off the selected room,
-  badge count + clear, tap → other platform, Twitch own channel, Combined
+  badge count + clear, a tap through the sheet, tap → other platform, Twitch own channel, Combined
   focus and leave), `channel_mod_entry_test` (three tiles). Widget shots
   `tool/widget_shots/mentions_shots_test.dart` (sheet, three empty
   states, bar with badge, Kick signed out; phone / 320 / tablet) looked
   at, PNGs deleted. Gate `test/chat`: 2045 passed, 7 skipped, 0 test failures; `youtube_emoji_ui_test` failed only to load (runner flake, 3 attempts) and passed alone (6) - 2051 passed in all.
 - **Deviations:** no fresh-context review agent (no background agents on
-  the NAS); no Reply action in the list.
+  the NAS); no Reply action in the list; anonymous Kick readers on
+  phones under ~412 pt have no @ entry on the Kick bar (other platforms'
+  bars and tablets keep it).
 - **Device check:**
   - Signed in on Twitch + Kick (+ YouTube): someone writes your name in
     each → the @ badge counts them, the sheet lists them with channel
@@ -97,7 +103,9 @@ reads, channel-aware `ChatRowContext`, eviction listener), `66a9bb71`
   - Highlighting off (no self mentions, no keywords / users): "Highlighting
     is off" → Highlight options opens the page.
   - Kick read anonymously with a keyword set: matches listed while signed
-    out; 320 pt phone signed out: the sign-in pill keeps its text, no @.
+    out; phone signed out on Kick with channels: the sign-in pill keeps
+  its text (no @ below ~412 pt); Twitch / YouTube signed out keep the @
+  at 320 pt.
   - Tablet: same sheet, centered.
 
 ## 2026-11-30 - D1 follow-up: Kick stream tools scopes on demand
