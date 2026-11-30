@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../../shared/design/design.dart';
 import '../../../../../utils/styling_helper.dart';
@@ -32,6 +33,8 @@ class NativeChatTextField extends StatelessWidget {
   final BoxConstraints? prefixIconConstraints;
   final Color? focusBorderColor;
   final Key? fieldKey;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
 
   /// When false, skip the Material optical nudge (rare — prefer default).
   final bool applyOpticalOffset;
@@ -53,6 +56,8 @@ class NativeChatTextField extends StatelessWidget {
     this.prefixIconConstraints,
     this.focusBorderColor,
     this.fieldKey,
+    this.keyboardType,
+    this.inputFormatters,
     this.applyOpticalOffset = true,
   });
 
@@ -83,6 +88,8 @@ class NativeChatTextField extends StatelessWidget {
       maxLines: this.maxLines,
       maxLength: this.maxLength,
       textInputAction: this.textInputAction,
+      keyboardType: this.keyboardType,
+      inputFormatters: this.inputFormatters,
       onChanged: this.onChanged,
       onSubmitted: this.onSubmitted,
       style: Theme.of(context).textTheme.bodyMedium,

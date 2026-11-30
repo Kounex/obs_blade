@@ -205,8 +205,8 @@ String? chatTimeoutPresetAddError(int? seconds, List<int> presets) {
   return null;
 }
 
-/// [presets] with the row at [oldIndex] moved - [newIndex] as
-/// `ReorderableListView.onReorder` reports it (the slot before the move)
+/// [presets] with the row at [oldIndex] moved to [newIndex] - its final
+/// position, as `ReorderableListView.onReorderItem` reports it
 List<int> reorderChatTimeoutPresets(
   List<int> presets,
   int oldIndex,
@@ -214,7 +214,7 @@ List<int> reorderChatTimeoutPresets(
 ) {
   final next = List.of(presets);
   final moved = next.removeAt(oldIndex);
-  next.insert(newIndex > oldIndex ? newIndex - 1 : newIndex, moved);
+  next.insert(newIndex.clamp(0, next.length), moved);
   return next;
 }
 

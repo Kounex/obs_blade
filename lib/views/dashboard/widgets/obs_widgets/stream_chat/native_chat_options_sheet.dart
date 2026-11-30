@@ -14,6 +14,7 @@ import '../../../../../../stores/views/chat_history.dart';
 import '../../../../../../stores/views/twitch_chat.dart';
 import '../../../../../../types/enums/hive_keys.dart';
 import '../../../../../../types/enums/settings_keys.dart';
+import '../../../../../../utils/chat_timeout_presets.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/styling_helper.dart';
 import '../../../../../../stores/views/combined_chat.dart';
@@ -26,6 +27,7 @@ import 'dialogs/combined_channel_mod_sheet.dart' show CombinedPlatformTab;
 import 'native_chat_appearance.dart';
 import 'native_chat_chrome.dart';
 import 'native_chat_text_field.dart';
+import 'timeout_presets_editor.dart';
 import 'youtube_setup_sheet.dart';
 
 export 'native_chat_appearance.dart' show NativeChatAppearance;
@@ -130,6 +132,15 @@ Widget _optionsPage(
     _OptionsPage.highlights => _HighlightsPage(onBack: onBack),
     _OptionsPage.muteWords => _MuteWordsPage(onBack: onBack),
     _OptionsPage.sessionHistory => _ChatHistoryPage(onBack: onBack),
+    _OptionsPage.timeoutPresets => _PageScaffold(
+      title: 'Timeout presets',
+      description:
+          'The durations under Timeout… when you moderate a message, on '
+          'every platform. Each platform shows the ones it accepts.',
+      onBack: onBack,
+      onReset: resetChatTimeoutPresets,
+      children: const [TimeoutPresetsEditor()],
+    ),
     _OptionsPage.textToSpeech => _PageScaffold(
       title: 'Text to speech',
       description: ChatTtsSettingsRows.intro,
@@ -228,6 +239,7 @@ enum _OptionsPage {
   highlights,
   muteWords,
   sessionHistory,
+  timeoutPresets,
   textToSpeech,
   debugSamples,
   search,
@@ -374,6 +386,12 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
           label: 'Session history',
           subtitle: 'Messages kept for viewer cards, and their memory use',
           onTap: () => this._open(_OptionsPage.sessionHistory),
+        ),
+        this._navRow(
+          context,
+          label: 'Timeout presets',
+          subtitle: 'Durations offered when you time someone out',
+          onTap: () => this._open(_OptionsPage.timeoutPresets),
         ),
         this._navRow(
           context,

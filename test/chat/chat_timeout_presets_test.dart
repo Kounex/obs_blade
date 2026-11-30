@@ -172,10 +172,10 @@ void main() {
       );
     });
 
-    test('reorder follows ReorderableListView indices', () {
+    test('reorder takes the final index (onReorderItem)', () {
       const list = [1, 2, 3, 4];
-      expect(reorderChatTimeoutPresets(list, 0, 4), [2, 3, 4, 1]);
-      expect(reorderChatTimeoutPresets(list, 0, 2), [2, 1, 3, 4]);
+      expect(reorderChatTimeoutPresets(list, 0, 3), [2, 3, 4, 1]);
+      expect(reorderChatTimeoutPresets(list, 0, 1), [2, 1, 3, 4]);
       expect(reorderChatTimeoutPresets(list, 3, 0), [4, 1, 2, 3]);
       expect(reorderChatTimeoutPresets(list, 1, 1), list);
     });
