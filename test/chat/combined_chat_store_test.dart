@@ -19,6 +19,7 @@ import 'package:obs_blade/types/classes/twitch/twitch_channel_ref.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
+import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/kick/kick_auth_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 
@@ -56,6 +57,29 @@ Future<void> until(bool Function() condition) async {
   for (var i = 0; i < 1000 && !condition(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 1));
   }
+}
+
+/// A settings box whose writes reject after the call returns - what
+/// Hive's `put` / `delete` do when the disk write fails.
+class _RejectingBox implements Box<dynamic> {
+  final Box<dynamic> _inner;
+
+  _RejectingBox(this._inner);
+
+  @override
+  dynamic get(dynamic key, {dynamic defaultValue}) =>
+      this._inner.get(key, defaultValue: defaultValue);
+
+  @override
+  Future<void> put(dynamic key, dynamic value) =>
+      Future.error(const FileSystemException('No space left on device'));
+
+  @override
+  Future<void> delete(dynamic key) =>
+      Future.error(const FileSystemException('No space left on device'));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -129,6 +153,92 @@ void main() {
     await store.dispose();
     await harness.close();
     tempDir.deleteSync(recursive: true);
+  });
+
+  group('settings writes that fail', () {
+    late Directory tempDir;
+    late HiveTestHarness harness;
+
+    setUp(() async {
+      GeneralHelper.resetFailureLog();
+      tempDir = await Directory.systemTemp.createTemp('combined_writes');
+      harness = HiveTestHarness(tempDir);
+      await harness.init();
+      await Hive.openBox(HiveKeys.Settings.name);
+    });
+
+    tearDown(() async {
+      await harness.close();
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    Never untouched() => throw StateError('platform store created');
+
+    /// Runs [body], lets rejected futures surface, returns the printed
+    /// lines (the app log goes through `print`).
+    Future<List<String>> logged(Future<void> Function() body) async {
+      final lines = <String>[];
+      await runZoned(
+        () async {
+          await body();
+          await pumpEventQueue();
+        },
+        zoneSpecification: ZoneSpecification(
+          print: (_, __, ___, line) => lines.add(line),
+        ),
+      );
+      return lines;
+    }
+
+    test('a rejected write is logged, never an unhandled error', () async {
+      final store = CombinedChatStore(
+        twitchStore: untouched,
+        youTubeStore: untouched,
+        kickStore: untouched,
+        settingsBox: () => _RejectingBox(Hive.box(HiveKeys.Settings.name)),
+      );
+
+      final lines = await logged(() async {
+        await store.setPlatformEnabled(ChatType.Kick, false);
+        store.returnToCombined();
+      });
+
+      expect(store.disabledPlatforms, contains(ChatType.Kick));
+      expect(
+        lines.where(
+          (l) =>
+              l.contains('[ON]') &&
+              l.contains('Combined chat settings persist failed'),
+        ),
+        hasLength(1),
+      );
+      expect(
+        lines.where((l) => l.contains('Combined chat return persist failed')),
+        hasLength(1),
+      );
+      await store.dispose();
+    });
+
+    test('a closed settings box is logged, the call doesn\'t throw', () async {
+      await Hive.box(HiveKeys.Settings.name).close();
+      final store = CombinedChatStore(
+        twitchStore: untouched,
+        youTubeStore: untouched,
+        kickStore: untouched,
+      );
+
+      final lines = await logged(() async => store.returnToCombined());
+
+      expect(
+        lines.where(
+          (l) =>
+              l.contains('[ON]') &&
+              l.contains('Combined chat return persist failed'),
+        ),
+        hasLength(1),
+      );
+      await store.dispose();
+    });
   });
 
   group('CombinedChatStore', () {

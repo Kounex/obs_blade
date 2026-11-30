@@ -215,13 +215,18 @@ abstract class _CombinedChatStore with Store {
   final YouTubeChatStore Function() _youTube;
   final KickChatStore Function() _kick;
 
+  /// The settings box (injectable so tests can make its writes fail).
+  final Box Function() _settings;
+
   _CombinedChatStore({
     TwitchChatStore Function()? twitchStore,
     YouTubeChatStore Function()? youTubeStore,
     KickChatStore Function()? kickStore,
+    Box Function()? settingsBox,
   }) : _twitch = twitchStore ?? (() => GetIt.instance<TwitchChatStore>()),
        _youTube = youTubeStore ?? (() => GetIt.instance<YouTubeChatStore>()),
-       _kick = kickStore ?? (() => GetIt.instance<KickChatStore>());
+       _kick = kickStore ?? (() => GetIt.instance<KickChatStore>()),
+       _settings = settingsBox ?? (() => Hive.box(HiveKeys.Settings.name));
 
   /// Whether the combined view currently owns the platform stores'
   /// selections.
@@ -337,7 +342,7 @@ abstract class _CombinedChatStore with Store {
   /// active, a source appearing (sign-in) is selected right away.
   void bindToChatType() {
     if (this._chatTypeSub != null) return;
-    final box = Hive.box(HiveKeys.Settings.name);
+    final box = this._settings();
     void sync() {
       final type = box.get(SettingsKeys.SelectedChatType.name);
       if (type == ChatType.Combined) {
@@ -724,13 +729,10 @@ abstract class _CombinedChatStore with Store {
     this._ensureSettingsLoaded();
     if (platform != this.replyPlatform) this.clearReplyTarget();
     this.sendTargetChoice = platform;
-    try {
-      Hive.box(
-        HiveKeys.Settings.name,
-      ).put(SettingsKeys.CombinedChatSendTarget.name, platform.name);
-    } catch (e) {
-      GeneralHelper.advLog('Combined chat send target persist failed - $e');
-    }
+    this._writeSettings(
+      'Combined chat send target persist failed',
+      (box) => box.put(SettingsKeys.CombinedChatSendTarget.name, platform.name),
+    );
   }
 
   /// Reply to a merged-timeline message: its platform's store takes the
@@ -779,17 +781,19 @@ abstract class _CombinedChatStore with Store {
     if (!this.active) return;
     this.focusedPlatform = platform;
     this._focusSwitch = true;
-    Hive.box(
-      HiveKeys.Settings.name,
-    ).put(SettingsKeys.SelectedChatType.name, platform);
+    this._writeSettings(
+      'Combined chat focus persist failed',
+      (box) => box.put(SettingsKeys.SelectedChatType.name, platform),
+    );
   }
 
   /// Back from a [focus] jump to the combined view.
   @action
   void returnToCombined() {
-    Hive.box(
-      HiveKeys.Settings.name,
-    ).put(SettingsKeys.SelectedChatType.name, ChatType.Combined);
+    this._writeSettings(
+      'Combined chat return persist failed',
+      (box) => box.put(SettingsKeys.SelectedChatType.name, ChatType.Combined),
+    );
   }
 
   /// YouTube polls on quota — pause it while the user looks at another
@@ -870,9 +874,7 @@ abstract class _CombinedChatStore with Store {
     if (!this._settingsLoaded) return;
     try {
       final combos = parseCombinedCombos(
-        Hive.box(
-          HiveKeys.Settings.name,
-        ).get(SettingsKeys.CombinedChatCombos.name),
+        this._settings().get(SettingsKeys.CombinedChatCombos.name),
       );
       runInAction(
         () => this.combos
@@ -996,7 +998,7 @@ abstract class _CombinedChatStore with Store {
   void _registerSources(CombinedCombo combo) {
     try {
       if (combo.twitch case final ref?) this._twitch().ensureChannel(ref);
-      final box = Hive.box(HiveKeys.Settings.name);
+      final box = this._settings();
       final ownYouTube = combo.youTube == null
           ? null
           : this._youTube().ownChannel;
@@ -1010,7 +1012,10 @@ abstract class _CombinedChatStore with Store {
         );
         if (entries[source.label] != source.value) {
           entries[source.label] = source.value;
-          box.put(SettingsKeys.YouTubeUsernames.name, entries);
+          this._writeSettings(
+            'Combined chat source registration failed',
+            (box) => box.put(SettingsKeys.YouTubeUsernames.name, entries),
+          );
           this._youTube().reloadChannels();
         }
       }
@@ -1022,7 +1027,10 @@ abstract class _CombinedChatStore with Store {
           );
           if (!slugs.contains(slug)) {
             slugs.add(slug);
-            box.put(SettingsKeys.KickUsernames.name, slugs);
+            this._writeSettings(
+              'Combined chat source registration failed',
+              (box) => box.put(SettingsKeys.KickUsernames.name, slugs),
+            );
             kick.reloadChannels();
           }
         }
@@ -1036,7 +1044,7 @@ abstract class _CombinedChatStore with Store {
     if (this._settingsLoaded) return;
     this._settingsLoaded = true;
     try {
-      final box = Hive.box(HiveKeys.Settings.name);
+      final box = this._settings();
       this.combos.addAll(
         parseCombinedCombos(box.get(SettingsKeys.CombinedChatCombos.name)),
       );
@@ -1046,14 +1054,14 @@ abstract class _CombinedChatStore with Store {
         this.selectedComboId = selected;
       }
     } catch (e) {
-      GeneralHelper.advLog('Combined chat combos load failed - $e');
+      GeneralHelper.logFailure('Combined chat combos load failed', e);
     }
     try {
       /// Restore point of a session that ended while Combined was active
       /// (map of `ChatType.name` → selection, null = the store's default).
-      final restore = Hive.box(
-        HiveKeys.Settings.name,
-      ).get(SettingsKeys.CombinedChatRestore.name);
+      final restore = this._settings().get(
+        SettingsKeys.CombinedChatRestore.name,
+      );
       if (restore is Map) {
         for (final type in ChatType.values) {
           if (restore.containsKey(type.name)) {
@@ -1063,22 +1071,22 @@ abstract class _CombinedChatStore with Store {
         }
       }
     } catch (e) {
-      GeneralHelper.advLog('Combined chat restore load failed - $e');
+      GeneralHelper.logFailure('Combined chat restore load failed', e);
     }
     try {
-      final target = Hive.box(
-        HiveKeys.Settings.name,
-      ).get(SettingsKeys.CombinedChatSendTarget.name);
+      final target = this._settings().get(
+        SettingsKeys.CombinedChatSendTarget.name,
+      );
       for (final type in ChatType.values) {
         if (type.name == target) this.sendTargetChoice = type;
       }
     } catch (e) {
-      GeneralHelper.advLog('Combined chat send target load failed - $e');
+      GeneralHelper.logFailure('Combined chat send target load failed', e);
     }
     try {
-      final raw = Hive.box(
-        HiveKeys.Settings.name,
-      ).get(SettingsKeys.MyChatsDisabledPlatforms.name);
+      final raw = this._settings().get(
+        SettingsKeys.MyChatsDisabledPlatforms.name,
+      );
       if (raw is List) {
         for (final name in raw) {
           for (final type in ChatType.values) {
@@ -1087,56 +1095,58 @@ abstract class _CombinedChatStore with Store {
         }
       }
     } catch (e) {
-      GeneralHelper.advLog('Combined chat settings load failed - $e');
+      GeneralHelper.logFailure('Combined chat settings load failed', e);
     }
+  }
+
+  /// One settings write. Hive's `put` / `delete` hand back a future that
+  /// can reject after the in-memory update (disk full, box closed during
+  /// a wipe); a sync `try` never sees that, so the future is awaited here
+  /// and any failure lands in Settings → Logs instead of going unhandled.
+  void _writeSettings(String what, Future<void> Function(Box box) write) {
+    unawaited(() async {
+      try {
+        await write(this._settings());
+      } catch (e) {
+        GeneralHelper.logFailure(what, e);
+      }
+    }());
   }
 
   void _persistRestore() {
-    try {
-      final box = Hive.box(HiveKeys.Settings.name);
-      if (this._restore.isEmpty) {
-        box.delete(SettingsKeys.CombinedChatRestore.name);
-      } else {
-        box.put(SettingsKeys.CombinedChatRestore.name, {
-          for (final entry in this._restore.entries)
-            entry.key.name: entry.value,
-        });
-      }
-    } catch (e) {
-      GeneralHelper.advLog('Combined chat restore persist failed - $e');
-    }
+    final restore = {
+      for (final entry in this._restore.entries) entry.key.name: entry.value,
+    };
+    this._writeSettings(
+      'Combined chat restore persist failed',
+      (box) => restore.isEmpty
+          ? box.delete(SettingsKeys.CombinedChatRestore.name)
+          : box.put(SettingsKeys.CombinedChatRestore.name, restore),
+    );
   }
 
   void _persistCombos() {
-    try {
-      Hive.box(HiveKeys.Settings.name).put(
-        SettingsKeys.CombinedChatCombos.name,
-        [for (final combo in this.combos) combo.toJson()],
-      );
-    } catch (e) {
-      GeneralHelper.advLog('Combined chat combos persist failed - $e');
-    }
+    final combos = [for (final combo in this.combos) combo.toJson()];
+    this._writeSettings(
+      'Combined chat combos persist failed',
+      (box) => box.put(SettingsKeys.CombinedChatCombos.name, combos),
+    );
   }
 
   void _persistSelectedCombo() {
-    try {
-      Hive.box(
-        HiveKeys.Settings.name,
-      ).put(SettingsKeys.SelectedCombinedCombo.name, this.selectedComboId);
-    } catch (e) {
-      GeneralHelper.advLog('Combined chat combo selection persist failed - $e');
-    }
+    final selected = this.selectedComboId;
+    this._writeSettings(
+      'Combined chat combo selection persist failed',
+      (box) => box.put(SettingsKeys.SelectedCombinedCombo.name, selected),
+    );
   }
 
   void _persistDisabled() {
-    try {
-      Hive.box(HiveKeys.Settings.name).put(
-        SettingsKeys.MyChatsDisabledPlatforms.name,
-        [for (final type in this.disabledPlatforms) type.name],
-      );
-    } catch (e) {
-      GeneralHelper.advLog('Combined chat settings persist failed - $e');
-    }
+    final disabled = [for (final type in this.disabledPlatforms) type.name];
+    this._writeSettings(
+      'Combined chat settings persist failed',
+      (box) => box.put(SettingsKeys.MyChatsDisabledPlatforms.name, disabled),
+    );
   }
 }
 
