@@ -363,6 +363,133 @@ void main() {
     }
   });
 
+  group('token refresh (single flight per session)', () {
+    Future<YouTubeAuth> expireStoredToken() async {
+      final auth = authBox().get(YouTubeAuth.kBoxKey)!;
+      auth.expiresAtMs = DateTime.now().millisecondsSinceEpoch - 1000;
+      await auth.save();
+      return auth;
+    }
+
+    test('two callers during one refresh share it', () async {
+      configure();
+      await seedAuth();
+      await store.init();
+      await expireStoredToken();
+      authService
+        ..refreshCalls = 0
+        ..refreshedAccessToken = 'access-2';
+      final gate = authService.refreshGate = Completer<void>();
+
+      final first = store.accessTokenForRead();
+      final second = store.accessTokenForRead();
+      await pumpEventQueue();
+      gate.complete();
+
+      expect(await first, 'access-2');
+      expect(await second, 'access-2');
+      expect(authService.refreshCalls, 1);
+      expect(authBox().get(YouTubeAuth.kBoxKey)!.accessToken, 'access-2');
+    });
+
+    test('a dead refresh from a signed-out session leaves the new '
+        'sign-in alone', () async {
+      configure();
+      await seedAuth();
+      await store.init();
+      await expireStoredToken();
+
+      /// The old session's refresh is out and will answer 400.
+      authService.failRefreshWith = const YouTubeAuthException(
+        'Token refresh failed (400)',
+        statusCode: 400,
+      );
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.loadSubscriptions(FakeChannelSearchService());
+      await pumpEventQueue();
+
+      authService
+        ..refreshGate = null
+        ..failRefreshWith = null;
+      await store.logout();
+      await store.startLogin();
+      final fresh = authBox().get(YouTubeAuth.kBoxKey);
+      expect(store.authState, YouTubeAuthState.signedIn);
+      expect(fresh, isNotNull);
+
+      gate.complete();
+      try {
+        await stale;
+      } catch (_) {
+        /// Before the fix the old 400 rethrew here; either way it's moot.
+      }
+      await pumpEventQueue();
+
+      expect(store.authState, YouTubeAuthState.signedIn);
+      expect(store.authError, isNull);
+      expect(authBox().get(YouTubeAuth.kBoxKey), same(fresh));
+    });
+
+    test('a late refresh success from a signed-out session doesn\'t '
+        'overwrite the new sign-in', () async {
+      configure();
+      await seedAuth();
+      await store.init();
+      await expireStoredToken();
+      authService.refreshedAccessToken = 'access-old';
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.accessTokenForRead();
+      await pumpEventQueue();
+
+      authService.refreshGate = null;
+      await store.logout();
+      await store.startLogin();
+      final fresh = authBox().get(YouTubeAuth.kBoxKey)!;
+
+      gate.complete();
+      expect(await stale, isNull);
+      await pumpEventQueue();
+
+      expect(store.authState, YouTubeAuthState.signedIn);
+      expect(authBox().get(YouTubeAuth.kBoxKey), same(fresh));
+      expect(fresh.accessToken, 'access-1');
+    });
+
+    test('a new session does not join the old session\'s refresh', () async {
+      configure();
+      await seedAuth();
+      await store.init();
+      await expireStoredToken();
+      authService.refreshCalls = 0;
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.accessTokenForRead();
+      await pumpEventQueue();
+
+      /// A new session lands (also expired) while the old refresh is out.
+      await authBox().put(
+        YouTubeAuth.kBoxKey,
+        YouTubeAuth(
+          accessToken: 'access-new',
+          refreshToken: 'refresh-2',
+          expiresAtMs: 0,
+          scopes: kYouTubeChatScopes,
+        ),
+      );
+      authService
+        ..refreshGate = null
+        ..refreshedAccessToken = 'access-new-2';
+      final fresh = await store.accessTokenForRead();
+
+      expect(fresh, 'access-new-2');
+      expect(authService.refreshCalls, 2);
+      expect(authService.lastRefreshToken, 'refresh-2');
+
+      gate.complete();
+      expect(await stale, isNull);
+      expect(authBox().get(YouTubeAuth.kBoxKey)!.accessToken, 'access-new-2');
+    });
+  });
+
   group('channels from settings', () {
     test('parses ids out of raw values, skips unparseable entries', () async {
       configure();

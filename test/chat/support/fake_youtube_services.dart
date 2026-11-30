@@ -75,10 +75,32 @@ class FakeYouTubeAuthService extends YouTubeAuthService {
   /// items)
   bool noChannel = false;
 
+  int refreshCalls = 0;
+  String? lastRefreshToken;
+
+  /// Access token a successful refresh hands out.
+  String refreshedAccessToken = 'access-1';
+
+  /// Holds [refreshToken] open until completed (a sign-out / new sign-in
+  /// can land while a refresh is out). The outcome is decided at call
+  /// time, like a request already on the wire.
+  Completer<void>? refreshGate;
+
   @override
   Future<YouTubeToken> refreshToken(String refreshToken) async {
-    if (this.failRefreshWith != null) throw this.failRefreshWith!;
-    return FakeYouTubeAuthService.token(scope: this.tokenScopes);
+    this.refreshCalls++;
+    this.lastRefreshToken = refreshToken;
+    final failure = this.failRefreshWith;
+    final accessToken = this.refreshedAccessToken;
+    final gate = this.refreshGate;
+    if (gate != null) await gate.future;
+    if (failure != null) throw failure;
+    return YouTubeToken(
+      accessToken: accessToken,
+      refreshToken: 'refresh-1',
+      expiresIn: 3600,
+      scope: this.tokenScopes,
+    );
   }
 
   @override

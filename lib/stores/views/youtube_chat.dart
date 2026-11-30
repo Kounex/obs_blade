@@ -806,6 +806,10 @@ abstract class _YouTubeChatStore with Store {
 
     try {
       await this._validAccessToken();
+    } on _StaleYouTubeSession {
+      /// Signed out / signed in again while the refresh was out: that
+      /// flow already set the state.
+      return;
     } on YouTubeAuthException catch (e) {
       /// Wipe the stored session only on a definitive auth failure — a
       /// 400 (`invalid_grant`) / 401 / 403 on refresh means the refresh
@@ -2509,20 +2513,54 @@ abstract class _YouTubeChatStore with Store {
     }
   }
 
+  /// The refresh out for [_refreshInFlightAuth]'s session - concurrent
+  /// callers of the same session share it (one refresh per session).
+  Future<String>? _refreshInFlight;
+  YouTubeAuth? _refreshInFlightAuth;
+
   Future<String> _validAccessToken() async {
     final auth = this._authBox.get(YouTubeAuth.kBoxKey);
     if (auth == null) throw const YouTubeAuthException('Not signed in');
-
-    if (auth.expiresWithin(kRefreshWindow)) {
-      final token = await this._authService.refreshToken(auth.refreshToken);
-      auth
-        ..accessToken = token.accessToken
-        ..refreshToken = token.refreshToken ?? auth.refreshToken
-        ..expiresAtMs =
-            DateTime.now().millisecondsSinceEpoch + token.expiresIn * 1000;
-      if (token.scope.isNotEmpty) auth.scopes = token.scope;
-      await auth.save();
+    if (!auth.expiresWithin(kRefreshWindow)) return auth.accessToken;
+    final inFlight = this._refreshInFlight;
+    if (inFlight != null && identical(this._refreshInFlightAuth, auth)) {
+      return inFlight;
     }
+    late final Future<String> refresh;
+    refresh = this._refreshAuth(auth).whenComplete(() {
+      if (identical(this._refreshInFlight, refresh)) {
+        this._refreshInFlight = null;
+        this._refreshInFlightAuth = null;
+      }
+    });
+    this._refreshInFlight = refresh;
+    this._refreshInFlightAuth = auth;
+    return refresh;
+  }
+
+  /// Whether [auth] is still the stored session (not signed out, wiped or
+  /// replaced by a new sign-in).
+  bool _isCurrentSession(YouTubeAuth auth) =>
+      identical(this._authBox.get(YouTubeAuth.kBoxKey), auth);
+
+  Future<String> _refreshAuth(YouTubeAuth auth) async {
+    final YouTubeToken token;
+    try {
+      token = await this._authService.refreshToken(auth.refreshToken);
+    } on YouTubeAuthException {
+      /// A dead grant of a session that is already gone must not sign
+      /// out the one that replaced it.
+      if (!this._isCurrentSession(auth)) throw const _StaleYouTubeSession();
+      rethrow;
+    }
+    if (!this._isCurrentSession(auth)) throw const _StaleYouTubeSession();
+    auth
+      ..accessToken = token.accessToken
+      ..refreshToken = token.refreshToken ?? auth.refreshToken
+      ..expiresAtMs =
+          DateTime.now().millisecondsSinceEpoch + token.expiresIn * 1000;
+    if (token.scope.isNotEmpty) auth.scopes = token.scope;
+    await auth.save();
     return auth.accessToken;
   }
 
@@ -2631,4 +2669,14 @@ abstract class _YouTubeChatStore with Store {
     await this._liveMessages.close();
     await this._activityEvents.close();
   }
+}
+
+/// A token refresh whose session ended (sign-out, wipe, new sign-in)
+/// while it was out. Not a [YouTubeAuthException], so no caller signs
+/// the current session out over it.
+class _StaleYouTubeSession implements Exception {
+  const _StaleYouTubeSession();
+
+  @override
+  String toString() => 'YouTube session ended during a token refresh';
 }
