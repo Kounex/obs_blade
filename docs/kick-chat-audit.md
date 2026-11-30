@@ -81,10 +81,14 @@ in from gitignored `docs/private/kick_oauth.json`
 (`--dart-define-from-file`); the secret stays out of this public repo.
 Redirect handling is manual-paste (no deep-link infra) — see "open
 decisions" below. Since the exchange host, the app-owned client returns
-there; a BYO build (empty `KICK_OAUTH_CLIENT_ID`) still pastes, with
-`https://localhost/kick-callback` (`kickRedirectUri()` feeds authorize,
-exchange and the setup sheet; Kick matches it exactly against the app's
-registration and recommends localhost - 2026-11-30).
+there; every other build pastes, with `https://localhost/kick-callback`:
+a BYO build (empty `KICK_OAUTH_CLIENT_ID`) and a build with the client
+id **and** `KICK_OAUTH_CLIENT_SECRET` compiled in (the host doesn't know
+logins it didn't register; that app must register the localhost
+callback). `kickUsesExchangeHost()` / `kickRedirectUri()` feed authorize,
+exchange, token endpoint and the setup sheet; Kick matches the redirect
+exactly against the app's registration and recommends localhost
+(2026-11-30).
 Numeric rate limits are unpublished; handle 429.
 
 ## Channel discovery (Add chat sheet) — verified 2026-10-03

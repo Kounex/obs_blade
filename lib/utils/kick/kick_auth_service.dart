@@ -54,13 +54,31 @@ const String kKickOAuthRedirectUri =
 /// registration - the setup sheet shows this value to register.
 const String kKickPasteRedirectUri = 'https://localhost/kick-callback';
 
+/// Whether this build's sign-in finishes on the exchange host: an
+/// app-owned client id compiled in **without** its secret (the host holds
+/// it). A bring-your-own app (empty id) and a build with id + secret
+/// compiled in exchange the code themselves, with the paste flow. The
+/// parameters are a test seam - the constants can't change at runtime.
+bool kickUsesExchangeHost({
+  String appClientId = kKickOAuthClientId,
+  String appClientSecret = kKickOAuthClientSecret,
+}) => appClientId.isNotEmpty && appClientSecret.isEmpty;
+
 /// The redirect this build sends in the authorize URL and the code
-/// exchange (Kick requires both to equal the app's registered callback).
-/// The app-owned client returns to the exchange host; a bring-your-own
-/// app (empty [kKickOAuthClientId]) to [kKickPasteRedirectUri].
-/// [appClientId] is a test seam - the constant can't change at runtime.
-String kickRedirectUri({String appClientId = kKickOAuthClientId}) =>
-    appClientId.isNotEmpty ? kKickOAuthRedirectUri : kKickPasteRedirectUri;
+/// exchange (Kick requires both to equal the app's registered callback):
+/// the exchange host when [kickUsesExchangeHost], else
+/// [kKickPasteRedirectUri] - the exchange host doesn't know a login it
+/// didn't register and would show its error page.
+String kickRedirectUri({
+  String appClientId = kKickOAuthClientId,
+  String appClientSecret = kKickOAuthClientSecret,
+}) =>
+    kickUsesExchangeHost(
+      appClientId: appClientId,
+      appClientSecret: appClientSecret,
+    )
+    ? kKickOAuthRedirectUri
+    : kKickPasteRedirectUri;
 
 const String _kAuthorizeUrl = 'https://id.kick.com/oauth/authorize';
 const String _kTokenUrl = 'https://id.kick.com/oauth/token';
@@ -190,7 +208,7 @@ class KickAuthService {
   /// Kick's token URL when this install holds a secret. The proxy when
   /// the app client id is compiled in and the secret is not.
   Uri _tokenEndpoint() {
-    if (kKickOAuthClientId.isNotEmpty && kKickOAuthClientSecret.isEmpty) {
+    if (kickUsesExchangeHost()) {
       return Uri.parse(kKickTokenProxyUrl);
     }
     return Uri.parse(_kTokenUrl);

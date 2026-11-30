@@ -671,7 +671,7 @@ abstract class _KickChatStore with Store {
       return null;
     }
     this._pendingLogin = this._authService.beginSession();
-    if (kKickOAuthClientId.isNotEmpty && kKickOAuthClientSecret.isEmpty) {
+    if (kickUsesExchangeHost()) {
       try {
         await this._authService.registerProxyLogin(this._pendingLogin!);
       } on KickAuthException catch (e) {

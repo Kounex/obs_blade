@@ -5,11 +5,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:obs_blade/utils/kick/kick_auth_service.dart';
 
-/// The bring-your-own Kick app path (no app-owned client compiled in).
-/// The resolver tests run in every build; the build-level ones only in a
-/// BYO build:
+/// The paste-flow Kick builds: a bring-your-own app (no app-owned client
+/// compiled in) or an app client id with its secret compiled in. The
+/// resolver tests run in every build; the build-level ones only in a
+/// paste build:
 ///
 ///   dart tool/test_gate.dart --dart-define=KICK_OAUTH_CLIENT_ID= \
+///     test/chat/kick_byo_redirect_test.dart
+///   dart tool/test_gate.dart --dart-define=KICK_OAUTH_CLIENT_SECRET=x \
 ///     test/chat/kick_byo_redirect_test.dart
 void main() {
   const session = KickPkceSession(
@@ -17,19 +20,39 @@ void main() {
     state: 'state-1',
     codeChallenge: 'challenge-1',
   );
-  final byoSkip = kKickOAuthClientId.isEmpty
+
+  /// Every build that pastes: BYO (empty id) or id + secret compiled in.
+  final byoSkip = !kickUsesExchangeHost()
       ? false
-      : 'app-owned Kick client compiled in (run with '
-            '--dart-define=KICK_OAUTH_CLIENT_ID=)';
+      : 'exchange-host build (run with --dart-define=KICK_OAUTH_CLIENT_ID= '
+            'or --dart-define=KICK_OAUTH_CLIENT_SECRET=<any>)';
 
   group('kickRedirectUri', () {
+    test('an app client id + compiled-in secret pastes too - the exchange '
+        'host doesn\'t know its logins', () {
+      expect(
+        kickUsesExchangeHost(appClientId: 'app', appClientSecret: 'secret'),
+        isFalse,
+      );
+      expect(
+        kickRedirectUri(appClientId: 'app', appClientSecret: 'secret'),
+        kKickPasteRedirectUri,
+      );
+    });
+
     test('the app-owned client returns to the exchange host', () {
-      expect(kickRedirectUri(appClientId: 'app-client'), kKickOAuthRedirectUri);
+      expect(
+        kickRedirectUri(appClientId: 'app-client', appClientSecret: ''),
+        kKickOAuthRedirectUri,
+      );
     });
 
     test('a bring-your-own app uses the paste redirect, which is not the '
         'exchange host', () {
-      expect(kickRedirectUri(appClientId: ''), kKickPasteRedirectUri);
+      expect(
+        kickRedirectUri(appClientId: '', appClientSecret: ''),
+        kKickPasteRedirectUri,
+      );
       expect(
         Uri.parse(kKickPasteRedirectUri).host,
         isNot(Uri.parse(kKickTokenProxyUrl).host),

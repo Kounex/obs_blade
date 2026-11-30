@@ -58,8 +58,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
   bool _pollInFlight = false;
   Timer? _poll;
 
-  bool get _usesProxy =>
-      kKickOAuthClientId.isNotEmpty && kKickOAuthClientSecret.isEmpty;
+  bool get _usesProxy => kickUsesExchangeHost();
 
   bool get _storeRegistered => GetIt.instance.isRegistered<KickChatStore>();
 
@@ -353,7 +352,20 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpacing.sm),
-                    if (appClient) ...[
+                    if (appClient && !this._usesProxy) ...[
+                      /// Client id + secret compiled in: no exchange host,
+                      /// the app's callback is the paste redirect.
+                      this._stepRow(
+                        context,
+                        '1',
+                        'Open the Kick login and approve',
+                      ),
+                      this._stepRow(
+                        context,
+                        '2',
+                        'Paste the URL your browser lands on (it won\'t load - that\'s expected)',
+                      ),
+                    ] else if (appClient) ...[
                       this._stepRow(
                         context,
                         '1',
@@ -509,7 +521,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                       label: 'Open Kick login',
                       onTap: this._openingBrowser ? null : this._openLogin,
                     ),
-                    if (!appClient &&
+                    if (!this._usesProxy &&
                         (store.authState == KickAuthState.awaitingRedirect ||
                             store.authState == KickAuthState.signingIn ||
                             store.authState == KickAuthState.error)) ...[
@@ -547,7 +559,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
               'Native Kick chat is not available in this build state.',
               style: Theme.of(context).textTheme.bodyMedium,
             ),
-          if (!this._usesProxy) ...[
+          if (kKickOAuthClientId.isEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             this._pillButton(
               context,
