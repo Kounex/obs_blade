@@ -853,6 +853,31 @@ void main() {
       await store.dispose();
     });
 
+    test('a second focus jump onto YouTube (a mention tap from the focused '
+        'Kick view) resumes its polling', () async {
+      store.bindToChatType();
+      await settingsBox().put(
+        SettingsKeys.SelectedChatType.name,
+        ChatType.Combined,
+      );
+      await until(() => kick.selectedChannelSlug == 'kicker');
+      await until(
+        () => youTube.chatConnection != YouTubeChatConnectionState.idle,
+      );
+
+      store.focus(ChatType.Kick);
+      await until(() => youTube.pollingPaused);
+      expect(youTube.pollingPaused, isTrue);
+
+      store.focus(ChatType.YouTube);
+      await until(() => !youTube.pollingPaused);
+
+      expect(store.focusedPlatform, ChatType.YouTube);
+      expect(store.active, isTrue);
+      expect(youTube.pollingPaused, isFalse);
+      await store.dispose();
+    });
+
     test('a real type switch after a focus jump still restores', () async {
       store.bindToChatType();
       await settingsBox().put(

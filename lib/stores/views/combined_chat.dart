@@ -814,8 +814,16 @@ abstract class _CombinedChatStore with Store {
   /// YouTube polls on quota — pause it while the user looks at another
   /// platform. Twitch / Kick connections cost nothing and keep running,
   /// so the combined timeline stays complete for the way back.
+  ///
+  /// A focus jump onto YouTube resumes it: it may have been paused by an
+  /// earlier jump to another platform (the mentions sheet focuses from a
+  /// focused view, not only from Combined). Twitch / Kick are never
+  /// paused.
   void _pauseBackground({ChatType? except}) {
-    if (except == ChatType.YouTube) return;
+    if (except == ChatType.YouTube) {
+      this._youTube().resumePolling();
+      return;
+    }
     if (this.activeSources.any((s) => s.platform == ChatType.YouTube)) {
       this._youTube().pausePolling();
     }
