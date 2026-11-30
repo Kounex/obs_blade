@@ -56,6 +56,8 @@ import 'utils/renewing_http_client.dart';
 import 'utils/youtube/youtube_quota_meter.dart';
 import 'utils/stream_info/twitch_raid_backend.dart';
 import 'utils/stream_info/twitch_raid_controller.dart';
+import 'utils/stream_info/twitch_poll_backend.dart';
+import 'utils/stream_info/twitch_poll_controller.dart';
 
 class LifecycleWatcher extends StatefulWidget {
   final Widget app;
@@ -210,6 +212,17 @@ void _initializeStores() {
     ),
     dispose: (controller) => controller.dispose(),
   );
+
+  /// A running poll shows in the chat (banner) and the poll sheet, and
+  /// outlives the sheet - app-lived like the raid. Created by the
+  /// banner of the own Twitch chat / the sheet - the Twitch store is
+  /// already up then.
+  GetIt.instance.registerLazySingleton<TwitchPollController>(
+    () => TwitchPollController(
+      LiveTwitchPollBackend(GetIt.instance<TwitchChatStore>()),
+    ),
+    dispose: (controller) => controller.dispose(),
+  );
   GetIt.instance.registerLazySingleton<YouTubeChatStore>(
     /// Fire-and-forget [init] — cold-start session pickup must not
     /// block store creation.
@@ -224,6 +237,7 @@ void _initializeStores() {
     dispose: (store) => store.dispose(),
     onCreated: (_) => notifyChatStoreCreated(),
   );
+
   /// Mentions & highlights across every room the chat stores buffer
   /// (the chat bar's @ button). Follows the platform stores that exist -
   /// never creates one ([notifyChatStoreCreated]).

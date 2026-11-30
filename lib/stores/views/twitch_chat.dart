@@ -19,6 +19,7 @@ import 'package:obs_blade/types/classes/twitch/eventsub/automod_events.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_moderate_event.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/channel_poll_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_raid_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_banned_user.dart';
@@ -27,6 +28,7 @@ import 'package:obs_blade/types/classes/twitch/twitch_drop_reason.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_pinned_message.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_token.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_user.dart';
+import 'package:obs_blade/types/classes/twitch/twitch_poll.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_warning.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
@@ -877,9 +879,8 @@ abstract class _TwitchChatStore with Store {
             ..tokenProvider = this._validAccessToken
             ..onActivity = this._onActivity
             ..activityTypes = this.activityEventSubTypes
-            ..onOutgoingRaid = this.canManageRaids
-                ? this._onOutgoingRaid
-                : null;
+            ..onOutgoingRaid = this.canManageRaids ? this._onOutgoingRaid : null
+            ..onPollEvent = this.canManagePolls ? this._onPollEvent : null;
       await this._eventSub!.connect(
         accessToken: token,
         userId: this.user!.id,
@@ -2275,6 +2276,21 @@ abstract class _TwitchChatStore with Store {
     this._outgoingRaids.add(event);
   }
 
+  /// The own channel's polls as EventSub reports them (`channel.poll.*`),
+  /// subscribed only for a token with `channel:manage:polls` - the poll
+  /// controller follows them.
+  final StreamController<TwitchPoll> _pollEvents = StreamController.broadcast();
+
+  Stream<TwitchPoll> get pollEvents => this._pollEvents.stream;
+
+  void _onPollEvent(ChannelPollEvent event) {
+    if (this._pollEvents.isClosed ||
+        event.poll.broadcasterId != this.user?.id) {
+      return;
+    }
+    this._pollEvents.add(event.poll);
+  }
+
   /// Activity scopes the token lacks (empty once signed in after the
   /// activity upgrade) - the feed offers a new sign-in for them.
   List<String> get missingActivityScopes {
@@ -3272,6 +3288,7 @@ abstract class _TwitchChatStore with Store {
     await this._liveMessages.close();
     await this._activityEvents.close();
     await this._outgoingRaids.close();
+    await this._pollEvents.close();
   }
 }
 
