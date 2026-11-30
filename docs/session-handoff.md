@@ -30,6 +30,15 @@ instead of Start OBS for a pre-0.4.2 PC (`1c4eba6d`, `8c1b524b`,
 changelog 2026-11-26, device check list there). MacBook clone
 pulled 2026-11-26 (up to `c51873ba`), nothing installed on a phone.
 
+**On master since the 4.3.1 build (2026-11-30):** YouTube "Mention
+@handle" in the YouTube and combined chat (`ca2e5cb6`, `5821f65f`;
+changelog 2026-11-30) - not on the dogfood device (MacBook unreachable
+that day). Device check: does a live YouTube payload carry `@handle`
+display names (else Mention never shows), Mention in both views, combined
+"Discard draft?" with a Kick / Twitch draft and with a reply, focus after
+the dialog. `/code-review high` not run on it yet. Native chat backlog +
+defect batch: Threadwell 7c2ea5db (decision in its close).
+
 **Watch (4.3.0 = first public remote access):** crash reports + reviews;
 relay traffic (`tool/remote_relay/relay-report.sh`; NAS timer
 `relay-report-2026-11-27` pushes it at 13:00). First external bridge
