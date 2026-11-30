@@ -271,6 +271,7 @@ _Items are appended as agents report._
   the user card's history. Search for a message that mentions you on each
   platform - the row is washed like in the chat. Twitch: with search
   open, a mod deletes a matching message - the result dims with the
-  marker; an @mention in search and in a combined sub / announcement
-  notice shows the chatter's color and opens their card.
+  marker; an @mention in search shows the chatter's color; in a
+  combined sub / announcement notice it shows the color and tapping it
+  opens their card.
 
