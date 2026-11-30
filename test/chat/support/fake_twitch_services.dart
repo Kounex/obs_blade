@@ -1051,7 +1051,12 @@ class FakeTwitchUserService extends TwitchUserService {
     required String accessToken,
     required String broadcasterId,
     required String userId,
-  }) async => this.followResult;
+  }) async {
+    this.followerCalls++;
+    return this.followResult;
+  }
+
+  int followerCalls = 0;
 
   @override
   Future<DateTime?> selfFollowedAt({

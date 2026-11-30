@@ -127,6 +127,13 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
 
   bool get _isSelf => this._store.user?.id == this.widget.userId;
 
+  /// The effective channel is the user's own or one they moderate.
+  bool get _modOrOwnChannel {
+    final selected = this._store.selectedChannelId;
+    return selected == null ||
+        this._store.moderatedChannelIds.contains(selected);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -163,7 +170,10 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
             broadcasterId: broadcasterId,
           );
         } else if (!this._isSelf &&
+            this._modOrOwnChannel &&
             scopes.contains('moderator:read:followers')) {
+          /// Helix answers 401 for `user_id` unless the token user is
+          /// the broadcaster or one of its mods - not worth a log line.
           followFuture = service.followerSince(
             accessToken: accessToken,
             broadcasterId: broadcasterId,

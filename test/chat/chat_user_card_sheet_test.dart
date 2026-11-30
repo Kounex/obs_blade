@@ -216,6 +216,24 @@ void main() {
     expect(find.textContaining('Nameviewer-1: hello'), findsOneWidget);
   });
 
+  testWidgets('follower lookup runs in the own channel', (tester) async {
+    await openCard(tester, userId: 'viewer-1');
+    await tester.pump();
+
+    expect(userService.followerCalls, 1);
+  });
+
+  testWidgets('no follower lookup in a channel the user doesn\'t moderate '
+      '(Helix 401s it)', (tester) async {
+    store.selectedChannelId = 'chan-other';
+
+    await openCard(tester, userId: 'viewer-1');
+    await tester.pump();
+
+    expect(userService.followerCalls, 0);
+    expect(userService.fetchUserCalls, 1);
+  });
+
   testWidgets('the own card checks the subscription for the own user id', (
     tester,
   ) async {
