@@ -4,6 +4,87 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - C2: configurable timeout presets
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch C,
+C2. Code `98978771` (model + sheets), `97412a1c` (editor), `17e15869`
+(shots).
+
+- **What changed:** one timeout preset list for every native mod sheet
+  (Twitch, Kick, YouTube, combined chat), saved as comma-separated
+  seconds in the new `ChatTimeoutPresets` setting. Unset / unreadable =
+  the eight presets the Twitch and Kick sheets had built in (1, 5, 10,
+  30 min, 1, 12, 24 h, 1 week). Helper `lib/utils/chat_timeout_presets.dart`
+  (format, parse, per-platform limits, add validation, reorder, Hive
+  read / write / reset with `logFailure`); editor
+  `stream_chat/timeout_presets_editor.dart`, reached from options → All
+  chats → Timeout presets.
+- **Editor:** rows with a drag handle, the label and where the row is
+  hidden ("Not on Kick (over 1 week) or YouTube (over 24 hours)"), remove
+  (the last one can't go); "Add a duration" = amount (digits) + unit
+  segment (seconds / minutes / hours / days), a live preview ("Adds "45
+  seconds" - not on Kick (whole minutes only)"), refused adds say why
+  (empty, already in the list, over 2 weeks, more than 12). Reset in the
+  header deletes the key. Note under it: each YouTube timeout uses 200
+  quota units.
+- **Labels** come from the duration: the largest unit that divides it
+  ("90 minutes", "2 days", "2 weeks"), except a day stays "24 hours" so
+  the existing labels don't change (taste call).
+- **Facts** (fetched 2026-11-30): Twitch Ban User `duration` 1 -
+  1,209,600 s (optional; omitted = ban). Kick `POST
+  /public/v1/moderation/bans` `duration` in minutes, 1 - 10080 (omitted
+  = ban), scope `moderation:ban`. YouTube `liveChatBans.insert`
+  `banDurationSeconds`: no documented minimum / maximum, default 300 -
+  the brief's "fixed 300 s only" is the Studio UI, not the API (the app
+  has sent 60 s - 24 h since the native engine shipped). Quota table:
+  `liveChatBans.insert` / `delete` 200 units each.
+- **Per platform:** a preset the platform can't take is hidden there,
+  never rounded (the confirm says "for <label>", so that's what goes
+  out). Twitch 1 s - 2 weeks (the editor's range). Kick whole minutes,
+  1 min - 1 week (sends `seconds ~/ 60`, exact). YouTube up to 24 h -
+  the app's cap, not Google's (longest value sent so far; a refused
+  call still costs 200 units). A Timeout step with nothing left says
+  "None of your timeout presets work on Kick (whole minutes, 1 minute
+  to 1 week). Change them in the chat options under Timeout presets."
+- **Behaviour change / deviation:** YouTube's sheet had its own five
+  presets; it now reads the shared list, so it also offers 30 minutes
+  and 12 hours (1 week stays hidden by the cap). Twitch and Kick see
+  exactly what they had.
+- `NativeChatTextField` passes `keyboardType` / `inputFormatters`
+  through.
+- Tests: `chat_timeout_presets_test` (format incl. the default labels,
+  parse junk / repeats / range / count, per-platform limits at both
+  edges, hints, add errors, reorder, Hive read / write / reset, box
+  closed, wrong type), `timeout_presets_editor_test` (fresh install,
+  add + preview, refused adds incl. an overflow-sized amount, remove +
+  last one stays, drag reorder, options entry + Reset),
+  `timeout_presets_mod_sheets_test` (Kick / YouTube: defaults, custom
+  list hides + sends minutes / seconds, nothing fits),
+  `mod_action_sheet_test` (Twitch: saved order, 2 weeks in seconds).
+  Gate over the touched chat files: 157 passed. Shots:
+  `timeout_presets_shots_test` (editor phone / 320 pt / tablet + add
+  preview + refused add, Kick Timeout step phone / 320 pt / tablet +
+  nothing fits) - looked at, deleted.
+- Not done here: no fresh-context review agent (no background agents on
+  this run). No checklist "miss" row - new feature; the native chat
+  options row and a Timeout presets row were added to
+  `docs/chat-journey-checklist.md`.
+- **Device check:**
+  - Fresh install / update: every platform's Timeout… shows the same
+    list as before (YouTube: plus 30 min and 12 h).
+  - Options → Timeout presets: add 45 seconds, 90 minutes, 3 days;
+    drag to reorder; remove; Reset. Keyboard is numeric; the sheet
+    scrolls with the keyboard up (phone, tablet).
+  - Twitch: time out with a custom preset (e.g. 90 s, 2 weeks) - the
+    tombstone / ban list shows that length.
+  - Kick: 45 s and 2 weeks are hidden; a 90-minute timeout lands as 90
+    minutes.
+  - YouTube: 30 min and 12 h timeouts land (in-stream `userBannedEvent`
+    duration); whether Google accepts more than 24 h (try once from a
+    debug build) decides if the cap can go.
+  - Combined chat: each platform's message sheet shows its own filtered
+    list.
+
 ## 2026-11-30 - C1: own-channel YouTube discovery over liveBroadcasts.list
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch C,

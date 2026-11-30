@@ -68,7 +68,7 @@ Chatterino forks, bots, overlays all ride it; tolerated ecosystem):
 |---|---|---|
 | Send message (as user, incl. replies) | `POST /chat` (`type:"user"`, `broadcaster_user_id`, `reply_to_message_id?`) | `chat:write` |
 | Delete message | `DELETE /chat/{message_id}` | `moderation:chat_message:manage` |
-| Timeout (1–10080 min) / ban | `POST /moderation/bans` (`duration?`) | `moderation:ban` |
+| Timeout (1–10080 min; shared presets that aren't whole minutes or exceed a week are hidden on Kick) / ban | `POST /moderation/bans` (`duration?`) | `moderation:ban` |
 | Unban / remove timeout | `DELETE /moderation/bans` | `moderation:ban` |
 
 **Auth reality:** OAuth 2.1 auth-code + PKCE (S256 mandatory) at

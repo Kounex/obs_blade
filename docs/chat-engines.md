@@ -20,7 +20,10 @@ WebView; availability seam: `nativeChatAvailableFor` in
 sessions get a read-only lock strip). **Multi-chat** lets users add other
 channels (search / moderated / followed), switch via the chat-bar dropdown
 (connect-on-switch, per-channel history), and run delete/timeout/ban in
-modded channels (local reconcile + EventSub echo dedup). Room-level mod
+modded channels (local reconcile + EventSub echo dedup). Timeout durations
+come from one preset list shared by every engine (options → All chats →
+Timeout presets, `lib/utils/chat_timeout_presets.dart`), each platform
+hiding what its API can't take. Room-level mod
 actions (`ChannelModSheet` — clear, chat modes, shield, announce) ship via
 the chat-bar shield button and native options sheet when moderating. Role badges +
 per-category toggles ship via `TwitchBadgeStore` + the native chat options

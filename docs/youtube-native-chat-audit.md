@@ -221,7 +221,7 @@ measurements in § Quota reality).
 |---|---|---|
 | Text timeline + history | `list` first page = recent history | ✅ parity |
 | Send (with read-only lock strip pre-auth) | `insert` | ✅ parity |
-| Delete / timeout / ban | `delete`, `liveChatBans` + in-stream echo | ✅ parity (no durations picker beyond seconds) |
+| Delete / timeout / ban | `delete`, `liveChatBans` + in-stream echo | ✅ parity - timeouts from the shared presets (options → Timeout presets), capped at 24 h by the app: Google documents no limit for `banDurationSeconds` (default 300), 24 h is the longest sent so far; 200 units each |
 | Super Chat | amount/currency/tier; tier→color fixed & derivable | ✅ |
 | Super Sticker | amount/tier/stickerId/altText; **no image URL** (CSV mapping only) | ✅ alt-text rendering |
 | Memberships / milestones / gifting | full detail incl. received-gift | ✅ |

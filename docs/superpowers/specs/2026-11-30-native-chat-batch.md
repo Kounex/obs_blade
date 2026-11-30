@@ -192,7 +192,19 @@ the chat reads as a viewer; a waiting-room chat no longer connects on
 worded "can't go live yet", logged once. ~40 units/h while "You" waits
 on screen. Not switched: the own activity poller (no token refresh
 path outside the store; ~30-120 units/h). Changelog 2026-11-30 "C1".
-C2, C3 pending.
+C2 done: `98978771`, `97412a1c`,
+`17e15869` - one saved list (`ChatTimeoutPresets`, seconds; unset = the
+eight built-in presets), editor under options → All chats → Timeout
+presets (drag reorder, remove, add amount + unit with a live "Adds … /
+not on Kick" preview, Reset, YouTube 200-unit note). Labels from the
+duration, a day stays "24 hours" (taste call). Per platform hidden, not
+rounded: Twitch 1 s - 2 weeks, Kick whole minutes 1 min - 1 week,
+YouTube <= 24 h. Deviation: the brief's "YouTube fixed 300 s only" is
+Studio's UI - the API documents no limit (default 300); the 24 h cap is
+the app's (longest sent so far). YouTube now also offers 30 min / 12 h
+(shared list). Device checks: changelog 2026-11-30 "C2" (YouTube > 24 h
+acceptance, 30 min / 12 h landing, Kick minutes, Twitch custom lengths,
+editor with the keyboard). C3 pending.
 
 ## Batch D - medium features
 
