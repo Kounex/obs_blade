@@ -4,6 +4,114 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E2 (2/2): Twitch predictions
+
+Brief: as E2 (1/2). Code `29f6b8ec` (service, controller,
+`channel.prediction.*`), `1b0e5299` (sheet, banner, entry rows, shots
+spec), plus this docs commit.
+
+- **Facts** (dev.twitch.tv `docs/api/reference/predictions`, "Running a
+  Prediction", EventSub `reference/prediction`, fetched 2026-12-01):
+  broadcaster token only, `channel:manage:predictions` covers create /
+  end / get; "partners and affiliates only". Create: title <= 45, 2-10
+  outcomes <= 25, **`prediction_window` 1-1800 s** (the brief said
+  30-1800; the reference says minimum 1 - the check accepts 1-1800, the
+  form offers 30 s, 1, 2, 5, 10, 30 min); one at a time until resolved or
+  canceled (a LOCKED one blocks). 400s: field list, too long, AutoMod,
+  **"The broadcaster must have Channel Points enabled."**, one already
+  running; 401; **429 listed without text**; **no 403 documented** (a
+  non-Affiliate presumably gets the Channel Points 400 - worded for
+  Affiliates / Partners; device check). End (PATCH): RESOLVED (requires
+  `winning_outcome_id`), CANCELED (refund), LOCKED; 400 "...current status
+  must be ACTIVE or LOCKED" / "...must be ACTIVE" (lock); 403 another
+  broadcaster's; 404 prediction or outcome. Not resolved in 24 h: Twitch
+  refunds. Helix: upper-case status / colors (BLUE / PINK - two outcomes
+  blue + pink, more all blue), `winning_outcome_id` null unless RESOLVED,
+  `created_at` + `prediction_window`. EventSub begin / progress / lock /
+  end v1: condition `broadcaster_user_id`, `channel:read:predictions` or
+  `channel:manage:predictions`, cost 0; begin has no counts; begin /
+  progress `locks_at`, lock `locked_at` (its totals may miss the last
+  predictions - end has the final ones); end status lower case
+  `resolved` / `canceled`, `winning_outcome_id` **""** on a cancel;
+  `top_predictors[].channel_points_won` null until resolved.
+- **UX:** channel mod sheet on the own channel: "Polls & predictions" with
+  Poll… and Prediction… (each names the running one). Sheet: same access
+  states as polls (old token -> "Sign in again for predictions"; not
+  Affiliate -> explanation, no form); form: question (45), 2-10 outcomes
+  (25 each; with two, a blue / pink dot like Twitch), "Open for
+  predictions" chips, a line on how it works; running: outcome bars in
+  Twitch's colors with "65% · 182,400 pts · 48", "79 predictors · 278,650
+  points · locks in 1:24", Pick the winner (outcomes turn into buttons, a
+  confirm "\"X\" won? Twitch pays the Channel Points out ... can't be
+  undone"), Lock (active only, no confirm - nothing is lost), Cancel and
+  refund (confirm); locked: "locked - pick the winner or cancel (Twitch
+  refunds after 24 h)". Chat banner under the poll's, both above the pins:
+  "Prediction <question> 1:24", locked "pick the winner", then
+  "Prediction ended <winner> won · N points" / "Cancelled - points
+  refunded" with ✕; expanded: bars + Cancel / Lock / Pick the winner.
+  Taste calls: Lock without a confirm; Resolve offered while active too
+  (Twitch allows it); percentages by points (by users when no points
+  were spent).
+- **Code:** `TwitchPrediction` (`types/classes/twitch/`),
+  `eventsub/channel_prediction_event.dart`, `TwitchPredictionService`,
+  `TwitchPredictionBackend` / `LiveTwitchPredictionBackend`,
+  `TwitchPredictionController` + `TwitchPredictionDraft` on the E2 (1/2)
+  base; EventSub `onPredictionEvent` (four own-channel subs on the vote
+  list), store `predictionEvents` (only with the scope); GetIt lazy
+  singleton; `TwitchVoteBannerStack` takes both controllers;
+  `dialogs/twitch_vote_entry_rows.dart` replaces the poll-only row.
+- **Tests:** `twitch_prediction_service_test` (requests, the reference's
+  answers verbatim, create / end 400 variants, 403, 404, 429; real store:
+  scope gate, refresh + retry, Channel Points 400 not retried, only own
+  events forwarded), `twitch_prediction_eventsub_test` (the four payloads
+  parsed + dispatched, "" winner on cancel, malformed / non-final end
+  dropped, merge order, subscription bodies, channel switch, dispose),
+  `twitch_prediction_controller_test` (access, LOCKED from a read, event
+  sequence, overdue lock, start / lock / resolve / cancel bodies, late
+  lock re-reads, Channel Points text, stale resolve),
+  `twitch_prediction_draft_test`, `twitch_prediction_ui_test` (no form
+  for old token / non-Affiliate, limits, 10 outcomes, start, locked ->
+  pick -> confirm pays out, cancel confirm, poll + prediction stacked two
+  steps above the pins, lock clock, locked line, result + ✕): 39 passed. Shots
+  `tool/widget_shots/twitch_prediction_shots_test.dart` (form, limits,
+  running, locked + pick, result; poll + prediction + pin, expanded,
+  locked, result at phone / 320 pt / tablet) - looked at, deleted; the
+  banner's buttons stacked one per line (Wrap with full-width buttons)
+  and the Start pill spanned the sheet - fixed.
+- **Review fixes** (advisor pass, `b14f4ed2`): the banner stack always
+  returns its Stack (a vote starting / ending swapped the root and
+  remounted the timeline - scroll, pin tuck, row fades); both sheets tick
+  their running clock (the controller doesn't notify on time); the first
+  session sync and the sheet's read run after the frame (they notify at
+  once - the closing mod sheet's rows were marked dirty mid-build, caught
+  by the new mod sheet test); a poll read back as ARCHIVED says "ended"
+  (Twitch archives every poll shortly after it ends); an expanded
+  prediction banner stays open when it locks; the Start pill sizes to its
+  label. New tests: live wiring on the real store (pre-bundle sign-in,
+  sign-in again with the bundle -> poll subscriptions + the open
+  controller ready after the reconnect), mod sheet rows on the own channel
+  only + Poll… opens the sheet, the Twitch view's banner on the own
+  channel only, a stable timeline mount, the sheet clock.
+- **Deviations / not done:** no fresh-context review agent (no background
+  agents on this run); an advisor pass instead. Gate `test/chat` after
+  the fixes: 2176 passed, 7 skipped, 0 failures, CLEAN (load-flake
+  retries only). Analyze: 0 new issues. No stream info sheet entry (taste: that sheet is
+  title / category / marker / raid). Top predictors are parsed but not
+  shown.
+- **Device check:**
+  - Pre-update session: Prediction… -> "Sign in again for predictions".
+  - Non-Affiliate: the explanation, no form; if a form shows anyway
+    (the type read failed), note Twitch's real answer to the create.
+  - Affiliate: start (2 outcomes: blue / pink; 3+: all blue), viewers
+    predict -> bars and the lock clock; let it lock on its own -> "pick
+    the winner"; Lock early from the banner; Pick the winner -> payout on
+    twitch.tv; Cancel and refund -> refunds on twitch.tv.
+  - Start one on twitch.tv -> banner appears; leave one LOCKED, kill and
+    reopen the app -> the banner still asks for a winner; try a new one
+    while locked -> "already running".
+  - A poll and a prediction at once: both banners above the pin, phone,
+    320 pt, tablet; Combined with the own Twitch source.
+
 ## 2026-12-01 - E2 (1/2): Twitch polls
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch E,

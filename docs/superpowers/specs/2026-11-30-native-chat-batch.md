@@ -321,6 +321,31 @@ channel mod sheet; a compact live banner in the chat while one runs
 (pattern: pinned banner). Ship polls as one commit set, predictions as a
 second.
 
+Status: E2 done: polls `705d8c47` (service, shared `TwitchVoteController`,
+`channel.poll.*`), `0c856cbb` (sheet, banner), `153be1ed` (docs);
+predictions `29f6b8ec` (service, controller, `channel.prediction.*`),
+`1b0e5299` (sheet, banner, entry rows), `b14f4ed2` (advisor review
+fixes: stable timeline mount, sheet clocks, first sync after the frame),
+plus the docs commit. Broadcaster only: "Polls & predictions" (Poll… /
+Prediction…) in the channel mod sheet on the own channel (standalone and
+Combined's Twitch tab); sheets with Twitch's limits checked as typed,
+old token -> sign-in-again row, not Affiliate / Partner (`GET /users`
+`broadcaster_type`, or Create Poll's 403) -> explanation, no form. One-line
+glass banners (poll, then prediction) over the own Twitch timeline and
+Combined's own Twitch source, stacked above the pins (`CombinedPinStack`
+got a `topOffset`): live shares, clock, End / Remove, Lock / Pick the winner
+/ Cancel and refund, then the result with a ✕. State in app-lived GetIt
+controllers (reads at session start, every EventSub reconnect and once
+past the deadline; merge by id and stage; results only for votes seen
+running). Deviations: the reference's prediction window minimum is 1 s
+(brief: 30) - the check takes 1-1800, the form offers 30 s up; no 403
+documented for predictions (non-Affiliate presumably gets the Channel
+Points 400) and no 429 for polls (generic Helix-bucket wording); no
+stream info sheet entry (taste); no fresh-context review agent. Not
+done: top predictors parsed, not shown. Gate `test/chat`: 2176 passed, 7 skipped, 0 failures, CLEAN (load-flake retries
+only; an earlier run with files edited mid-run doesn't count).
+Changelog 2026-12-01 "E2 (1/2)" and "E2 (2/2)".
+
 **E3 Search upgrade + chatters list.** Over `ChatHistoryStore`
 (`lib/stores/views/chat_history.dart`): operators `from:`, `has:link`,
 `is:first-msg`, `is:deleted`, plain text; **bounded query and lazy
@@ -451,3 +476,20 @@ _Items are appended as agents report._
   asks "Open in native chat?" (Cancel stays); a 320 pt phone: channel
   names readable, mentions count on the options tile, its row at the top
   of the options.
+- **E2 polls:** pre-update Twitch session: Poll… -> "Sign in again for
+  polls", then the form without reopening the chat; a non-Affiliate: the
+  explanation, no form; Affiliate: start (2 / 5 choices, 15 s / 30 min,
+  extra votes) - shows on twitch.tv, the banner's clock and shares move as
+  viewers vote; End -> "Poll ended …", Remove -> gone on twitch.tv; one
+  started on twitch.tv -> banner + "already running"; kill + reopen
+  mid-poll -> banner back; Channel Points off / AutoMod: note Twitch's
+  real 400 wording; Combined with the own Twitch source: banner above the
+  pins; another channel: no banner, no row; phone, 320 pt, tablet.
+- **E2 predictions:** pre-update session -> "Sign in again for
+  predictions"; non-Affiliate: explanation (if a form shows, note
+  Twitch's real create answer - no 403 is documented); start (2 outcomes
+  blue / pink, 3+ blue), lock on its own -> "pick the winner", Lock early,
+  Pick the winner -> payout on twitch.tv, Cancel and refund -> refunds;
+  leave one LOCKED, kill + reopen -> still asks for a winner; a poll and a
+  prediction at once: both banners above the pin.
+

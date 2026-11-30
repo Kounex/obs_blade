@@ -88,7 +88,15 @@ the own Twitch timeline (and Combined's own Twitch source) stacked above
 the pins (`TwitchVoteBannerStack`, `twitch_poll_banner.dart`) with the
 leading share, the clock, End / Remove, then the result until dismissed.
 A channel that isn't Affiliate / Partner (`GET /users` `broadcaster_type`,
-or Create Poll's 403) gets an explanation and no form. Chat is
+or Create Poll's 403) gets an explanation and no form. **Predictions**
+(E2, "Prediction…" next to Poll…, `dialogs/twitch_prediction_sheet.dart`,
+`TwitchPredictionController` on the same base): `POST / PATCH / GET
+/helix/predictions` (2-10 outcomes, title <= 45, outcome <= 25, window
+1-1800 s documented - the form offers 30 s up; LOCKED / RESOLVED with
+`winning_outcome_id` / CANCELED), live through own-channel
+`channel.prediction.begin/progress/lock/end`; a locked one stays in the
+banner ("pick the winner") until resolved or cancelled (Twitch refunds
+after 24 h); its banner sits under the poll's. Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the
