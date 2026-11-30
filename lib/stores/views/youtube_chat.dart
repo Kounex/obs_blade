@@ -2547,9 +2547,10 @@ abstract class _YouTubeChatStore with Store {
     final YouTubeToken token;
     try {
       token = await this._authService.refreshToken(auth.refreshToken);
-    } on YouTubeAuthException {
-      /// A dead grant of a session that is already gone must not sign
-      /// out the one that replaced it.
+    } catch (_) {
+      /// A dead grant (or an offline failure) of a session that is
+      /// already gone must not sign out - or be reported against - the
+      /// one that replaced it.
       if (!this._isCurrentSession(auth)) throw const _StaleYouTubeSession();
       rethrow;
     }
