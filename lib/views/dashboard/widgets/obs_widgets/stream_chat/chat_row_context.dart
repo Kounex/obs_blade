@@ -14,7 +14,9 @@ import '../../../../../stores/views/youtube_chat.dart';
 ///
 /// Built in one place per platform ([ChatRowContext.twitch] /
 /// [ChatRowContext.kick] / [ChatRowContext.youTube], or
-/// [ChatRowContext.forPlatform] from the registered store) and handed to
+/// [ChatRowContext.forPlatform] from the registered store) - for the
+/// selected room, or with a channel argument for another room the store
+/// still buffers (the mentions view) - and handed to
 /// the row as `room` - every surface that renders a platform's rows (the
 /// platform's timeline, the combined chat, chat search) gets the same
 /// facts instead of assembling them per call site (2026-11-30: search
@@ -74,47 +76,72 @@ class ChatRowContext {
     this.mentionHexFor,
   });
 
-  factory ChatRowContext.twitch(TwitchChatStore store) {
-    final channel = store.selectedChannelId ?? store.user?.id;
+  /// [channel]: a room the store holds rows for other than the selected
+  /// one ([TwitchChatStore.bufferedRooms] - a broadcaster id); null = the
+  /// selected room. Another room's rows get no mod sheet (the store's mod
+  /// actions act on the selected room) and no chatter colors (the store
+  /// keeps the selected room's only).
+  factory ChatRowContext.twitch(TwitchChatStore store, {String? channel}) {
+    final selected = store.selectedChannelId ?? store.user?.id;
+    final room = channel ?? selected;
+    final isSelected = room == selected;
     return ChatRowContext(
       platform: ChatType.Twitch,
-      sourceChannel: channel,
-      broadcasterId: channel,
+      sourceChannel: room,
+      broadcasterId: room,
       selfDisplayNames: [store.user?.login, store.user?.displayName],
       lifecycleVersion: store.lifecycleVersion,
-      canModerate: store.canModerateSelectedChannel,
-      mentionHexFor: store.chatterColor,
+      canModerate: isSelected && store.canModerateSelectedChannel,
+      mentionHexFor: isSelected ? store.chatterColor : null,
     );
   }
 
-  factory ChatRowContext.kick(KickChatStore store) => ChatRowContext(
-    platform: ChatType.Kick,
-    sourceChannel: store.selectedChannelSlug,
-    broadcasterId: store.channelInfo?.userId?.toString(),
-    selfDisplayNames: [store.selfUsername],
-    canModerate: store.canWrite,
-  );
+  /// [slug]: another buffered channel than the selected one - its own
+  /// resolved owner id ([KickChatStore.channelInfoFor]) keys its 7TV
+  /// emotes; no mod sheet there (mod actions act on the selected channel).
+  factory ChatRowContext.kick(KickChatStore store, {String? slug}) {
+    final selected = store.selectedChannelSlug;
+    final room = slug ?? selected;
+    return ChatRowContext(
+      platform: ChatType.Kick,
+      sourceChannel: room,
+      broadcasterId: room == null
+          ? null
+          : store.channelInfoFor(room)?.userId?.toString(),
+      selfDisplayNames: [store.selfUsername],
+      canModerate: room == selected && store.canWrite,
+    );
+  }
 
-  factory ChatRowContext.youTube(YouTubeChatStore store) => ChatRowContext(
-    platform: ChatType.YouTube,
-    sourceChannel: store.selectedChannelLabel,
-    selfDisplayNames: [store.selfChannelTitle],
-    canModerate: store.canWrite,
-  );
+  /// [label]: another buffered channel entry than the selected one; no mod
+  /// sheet there (mod actions act on the selected entry's chat).
+  factory ChatRowContext.youTube(YouTubeChatStore store, {String? label}) {
+    final selected = store.selectedChannelLabel;
+    final room = label ?? selected;
+    return ChatRowContext(
+      platform: ChatType.YouTube,
+      sourceChannel: room,
+      selfDisplayNames: [store.selfChannelTitle],
+      canModerate: room == selected && store.canWrite,
+    );
+  }
 
   /// The room of [platform]'s registered store - null when the store
   /// isn't registered or [platform] has no native rows. For surfaces
   /// that aren't one platform's timeline (search, combined chat, a
-  /// cross-platform list).
-  static ChatRowContext? forPlatform(ChatType platform) {
+  /// cross-platform list). [channel]: one of the store's other buffered
+  /// rooms (its own key: Twitch broadcaster id, Kick slug, YouTube entry
+  /// label) instead of the selected one. Creates the store if it wasn't
+  /// yet - call it only for a platform that has rows.
+  static ChatRowContext? forPlatform(ChatType platform, {String? channel}) {
     final getIt = GetIt.instance;
     return switch (platform) {
       ChatType.Twitch when getIt.isRegistered<TwitchChatStore>() =>
-        ChatRowContext.twitch(getIt<TwitchChatStore>()),
+        ChatRowContext.twitch(getIt<TwitchChatStore>(), channel: channel),
       ChatType.Kick when getIt.isRegistered<KickChatStore>() =>
-        ChatRowContext.kick(getIt<KickChatStore>()),
+        ChatRowContext.kick(getIt<KickChatStore>(), slug: channel),
       ChatType.YouTube when getIt.isRegistered<YouTubeChatStore>() =>
-        ChatRowContext.youTube(getIt<YouTubeChatStore>()),
+        ChatRowContext.youTube(getIt<YouTubeChatStore>(), label: channel),
       _ => null,
     };
   }

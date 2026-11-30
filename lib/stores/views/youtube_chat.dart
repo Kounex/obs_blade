@@ -760,6 +760,29 @@ abstract class _YouTubeChatStore with Store {
           ? 'a Google account without a YouTube channel'
           : 'your YouTube channel');
 
+  /// Every room this store holds rows for, keyed by channel entry label:
+  /// the selected entry's live [messages] and the snapshots of the entries
+  /// switched away from. Read-only, for surfaces across rooms (the
+  /// mentions view); plain read, not observable.
+  Map<String, List<YouTubeChatMessage>> bufferedRooms() {
+    final current = this.selectedChannelLabel;
+    return {
+      for (final MapEntry(:key, :value) in this._channelBuffers.entries)
+        if (key != current) key: List.unmodifiable(value.messages),
+      if (current != null) current: UnmodifiableListView(this.messages),
+    };
+  }
+
+  /// What the pickers call the entry [label] ([YouTubeChatChannel.
+  /// displayName]: the own channel's title for "You"); null when it isn't
+  /// listed any more.
+  String? channelDisplayName(String label) {
+    for (final channel in this.nativeChannels) {
+      if (channel.label == label) return channel.displayName;
+    }
+    return null;
+  }
+
   /// Title of the signed-in channel (display only).
   String? get selfChannelTitle =>
       this._authBox.get(YouTubeAuth.kBoxKey)?.channelTitle;

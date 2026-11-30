@@ -110,7 +110,30 @@ class UserCardMessage<T> {
   const UserCardMessage(this.message, {this.tombstoneSnapshot});
 }
 
-typedef _AuthorKey = ({ChatHistoryPlatform platform, String channel, String author});
+/// Hears the buffers lose rows the way [ChatHistoryStore] does: a cap
+/// eviction ([onBufferEvicted] - every eviction a platform store records),
+/// a channel leaving the user's list ([onBufferChannelCleared]) and a
+/// platform's session wipe ([onBufferPlatformCleared]). For surfaces that
+/// follow the live buffers across rooms (the mentions view) - the one
+/// place the stores already report what leaves a buffer, also for the
+/// snapshots of rooms not on screen.
+abstract interface class ChatBufferEvictionListener {
+  void onBufferEvicted(
+    ChatHistoryPlatform platform,
+    String channelKey,
+    Object message,
+  );
+
+  void onBufferChannelCleared(ChatHistoryPlatform platform, String channelKey);
+
+  void onBufferPlatformCleared(ChatHistoryPlatform platform);
+}
+
+typedef _AuthorKey = ({
+  ChatHistoryPlatform platform,
+  String channel,
+  String author,
+});
 
 /// The global FIFO queue plus a per-(platform, channel, author) index of
 /// append-only chronological queues, so `historyFor` is an index lookup
@@ -123,6 +146,16 @@ class ChatHistoryStore {
       <_AuthorKey, Queue<ChatHistoryEntry>>{};
 
   int _cap;
+
+  final List<ChatBufferEvictionListener> _listeners = [];
+
+  /// [listener] hears every eviction / erase from now on.
+  void addEvictionListener(ChatBufferEvictionListener listener) {
+    if (!this._listeners.contains(listener)) this._listeners.add(listener);
+  }
+
+  void removeEvictionListener(ChatBufferEvictionListener listener) =>
+      this._listeners.remove(listener);
 
   /// [cap] is the test seam: passed verbatim (NOT clamped) so tests can
   /// exercise eviction with small numbers. Production passes nothing —
@@ -178,6 +211,9 @@ class ChatHistoryStore {
     final key = (platform: platform, channel: channelKey, author: authorKey);
     this._byAuthor.putIfAbsent(key, Queue<ChatHistoryEntry>.new).addLast(entry);
     this._trimToCap();
+    for (final listener in List.of(this._listeners)) {
+      listener.onBufferEvicted(platform, channelKey, message);
+    }
   }
 
   /// Drops the oldest entries (global FIFO) until within [cap] — one
@@ -203,11 +239,12 @@ class ChatHistoryStore {
     required String channelKey,
     required String authorKey,
   }) {
-    final list = this._byAuthor[(
-      platform: platform,
-      channel: channelKey,
-      author: authorKey,
-    )];
+    final list =
+        this._byAuthor[(
+          platform: platform,
+          channel: channelKey,
+          author: authorKey,
+        )];
     return list == null ? const [] : list.toList(growable: false);
   }
 
@@ -218,11 +255,13 @@ class ChatHistoryStore {
     required String channelKey,
     required String authorKey,
   }) =>
-      this._byAuthor[(
+      this
+          ._byAuthor[(
             platform: platform,
             channel: channelKey,
             author: authorKey,
-          )]?.length ??
+          )]
+          ?.length ??
       0;
 
   /// A channel leaving the user's list: retaining its rows would defeat
@@ -234,6 +273,9 @@ class ChatHistoryStore {
     this._global.removeWhere(
       (entry) => entry.platform == platform && entry.channelKey == channelKey,
     );
+    for (final listener in List.of(this._listeners)) {
+      listener.onBufferChannelCleared(platform, channelKey);
+    }
   }
 
   /// Logout / invalid auth / session reset wipes the platform's buffers —
@@ -241,6 +283,9 @@ class ChatHistoryStore {
   void clearPlatform(ChatHistoryPlatform platform) {
     this._byAuthor.removeWhere((key, _) => key.platform == platform);
     this._global.removeWhere((entry) => entry.platform == platform);
+    for (final listener in List.of(this._listeners)) {
+      listener.onBufferPlatformCleared(platform);
+    }
   }
 
   void clearAll() {

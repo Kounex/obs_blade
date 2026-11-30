@@ -83,6 +83,26 @@ void main() {
       expect(room.lifecycleVersion, 4);
     });
 
+    test('another buffered room: its own id, no mod sheet, no chatter '
+        'colors (they are the selected room\'s)', () {
+      final store = TwitchChatStore(
+        ircSidecarFactory: (_) => FakeSilentIrcSidecar(),
+      );
+      store.user = FakeTwitchAuthService.user;
+
+      final room = ChatRowContext.twitch(store, channel: 'other-9');
+
+      expect(room.sourceChannel, 'other-9');
+      expect(room.broadcasterId, 'other-9');
+      expect(room.selfDisplayNames, ['kounex', 'Kounex']);
+      expect(room.canModerate, isFalse);
+      expect(room.mentionHexFor, isNull);
+
+      /// The selected room passed explicitly is the selected room
+      final own = ChatRowContext.twitch(store, channel: 'user-1');
+      expect(own.mentionHexFor, isNotNull);
+    });
+
     test('signed out: no room, no self names', () {
       final store = TwitchChatStore(
         ircSidecarFactory: (_) => FakeSilentIrcSidecar(),
@@ -133,6 +153,24 @@ void main() {
       expect(room.lifecycleVersion, 0);
       expect(room.mentionHexFor, isNull);
     });
+  });
+
+  test('Kick: another channel keys its emotes by that channel\'s owner '
+      '(none until it resolved) and gets no mod sheet', () {
+    final store = KickChatStore();
+    store.selectedChannelSlug = 'streamer';
+    store.channelInfo = const KickChannelInfo(
+      id: 5,
+      userId: 1101,
+      slug: 'streamer',
+      chatroom: KickChatroom(id: 42),
+    );
+
+    expect(ChatRowContext.kick(store, slug: 'streamer').broadcasterId, '1101');
+    final other = ChatRowContext.kick(store, slug: 'never-opened');
+    expect(other.sourceChannel, 'never-opened');
+    expect(other.broadcasterId, isNull);
+    expect(other.canModerate, isFalse);
   });
 
   group('YouTube', () {

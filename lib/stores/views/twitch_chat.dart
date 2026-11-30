@@ -2866,6 +2866,40 @@ abstract class _TwitchChatStore with Store {
   void appendChatNotificationForTest(ChatNotificationEvent event) =>
       this._appendNotification(event);
 
+  /// Every room this store holds rows for, keyed like the rows' own room
+  /// ([ChatMessageEvent.broadcasterUserId]): the selected room's live
+  /// [messages] and the snapshots of the rooms switched away from. While
+  /// a switch runs only the snapshots - the live list still holds the
+  /// room being left. Read-only, for surfaces across rooms (the mentions
+  /// view); plain read, not observable.
+  Map<String, List<ChatMessageEvent>> bufferedRooms() {
+    final current = this._channelSwitchInProgress
+        ? null
+        : this.effectiveBroadcasterIdSafe;
+    return {
+      for (final MapEntry(:key, :value) in this._channelBuffers.entries)
+        if (key != current) key: List.unmodifiable(value.messages),
+      if (current != null && current.isNotEmpty)
+        current: UnmodifiableListView(this.messages),
+    };
+  }
+
+  /// [messageId]'s tombstone in [broadcasterId]'s room: [tombstoneInfo]
+  /// for the selected room, the snapshot's record for one switched away
+  /// from (rows drawn outside the timeline, e.g. the mentions view).
+  ChatTombstoneInfo? tombstoneInfoIn(String broadcasterId, String messageId) {
+    if (!this._channelSwitchInProgress &&
+        broadcasterId == this.effectiveBroadcasterIdSafe) {
+      return this.tombstoneInfo(messageId);
+    }
+    final buffer = this._channelBuffers[broadcasterId];
+    if (buffer == null || !buffer.deletedMessageIds.contains(messageId)) {
+      return null;
+    }
+    return buffer.tombstoneInfos[messageId] ??
+        const ChatTombstoneInfo.deleted();
+  }
+
   /// Whether [messageId] is tombstoned — plain read (reactivity rides
   /// [lifecycleVersion]).
   bool isMessageDeleted(String messageId) =>

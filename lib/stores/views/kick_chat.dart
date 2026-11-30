@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:hive_ce/hive.dart';
 import 'package:mobx/mobx.dart';
@@ -416,6 +417,26 @@ abstract class _KickChatStore with Store {
     return kKickStreamToolsScopes.every(requested.contains) &&
         !kKickStreamToolsScopes.every(auth.scopes.contains);
   }
+
+  /// Every room this store holds rows for, keyed by slug: the selected
+  /// channel's live [messages] and the snapshots of the channels switched
+  /// away from. Read-only, for surfaces across rooms (the mentions view);
+  /// plain read, not observable.
+  Map<String, List<KickChatMessage>> bufferedRooms() {
+    final current = this.selectedChannelSlug;
+    return {
+      for (final MapEntry(:key, :value) in this._channelBuffers.entries)
+        if (key != current) key: List.unmodifiable(value.messages),
+      if (current != null) current: UnmodifiableListView(this.messages),
+    };
+  }
+
+  /// [slug]'s resolved channel: [channelInfo] for the selected channel,
+  /// the buffer's for one switched away from (null until it resolved).
+  KickChannelInfo? channelInfoFor(String slug) =>
+      slug == this.selectedChannelSlug
+      ? this.channelInfo
+      : this._channelBuffers[slug]?.channelInfo;
 
   /// Kick user id of the signed-in account (echo-dedup marker).
   int? get selfUserId => this._authBox.get(KickAuth.kBoxKey)?.userId;
