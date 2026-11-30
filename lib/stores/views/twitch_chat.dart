@@ -19,6 +19,7 @@ import 'package:obs_blade/types/classes/twitch/eventsub/automod_events.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_moderate_event.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/channel_raid_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_banned_user.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_channel_ref.dart';
@@ -875,7 +876,10 @@ abstract class _TwitchChatStore with Store {
             ..onStreamStatus = this._onStreamStatus
             ..tokenProvider = this._validAccessToken
             ..onActivity = this._onActivity
-            ..activityTypes = this.activityEventSubTypes;
+            ..activityTypes = this.activityEventSubTypes
+            ..onOutgoingRaid = this.canManageRaids
+                ? this._onOutgoingRaid
+                : null;
       await this._eventSub!.connect(
         accessToken: token,
         userId: this.user!.id,
@@ -2254,6 +2258,23 @@ abstract class _TwitchChatStore with Store {
 
   Stream<ActivityEvent> get activityEvents => this._activityEvents.stream;
 
+  /// The user's own raids as they go out (`channel.raid` with
+  /// `from_broadcaster_user_id`), subscribed only for a token with
+  /// `channel:manage:raids` - the raid controller confirms a pending
+  /// raid with it.
+  final StreamController<ChannelRaidEvent> _outgoingRaids =
+      StreamController.broadcast();
+
+  Stream<ChannelRaidEvent> get outgoingRaids => this._outgoingRaids.stream;
+
+  void _onOutgoingRaid(ChannelRaidEvent event) {
+    if (this._outgoingRaids.isClosed ||
+        event.fromBroadcasterId != this.user?.id) {
+      return;
+    }
+    this._outgoingRaids.add(event);
+  }
+
   /// Activity scopes the token lacks (empty once signed in after the
   /// activity upgrade) - the feed offers a new sign-in for them.
   List<String> get missingActivityScopes {
@@ -3216,6 +3237,7 @@ abstract class _TwitchChatStore with Store {
     await this._disconnectChat();
     await this._liveMessages.close();
     await this._activityEvents.close();
+    await this._outgoingRaids.close();
   }
 }
 

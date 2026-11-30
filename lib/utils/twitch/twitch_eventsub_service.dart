@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:obs_blade/types/classes/twitch/eventsub/automod_events.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/channel_raid_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_moderate_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/eventsub_envelope.dart';
@@ -103,6 +104,9 @@ class TwitchEventSubService {
   };
   static const String _kNotificationType = 'channel.chat.notification';
 
+  /// Outgoing raids - see [onOutgoingRaid].
+  static const String _kRaidType = 'channel.raid';
+
   final http.Client _client;
   final WebSocketChannel Function(Uri) _channelFactory;
   final Future<void> Function(Duration) _sleep;
@@ -156,6 +160,13 @@ class TwitchEventSubService {
   /// its token has scopes for).
   Set<String> activityTypes = const <String>{};
 
+  /// `channel.raid` v1 for the user's OWN outgoing raids (condition
+  /// `from_broadcaster_user_id` only - both slots fail the request; no
+  /// authorization required, cost 0 for the token's own user). Null
+  /// skips the subscription; settable like [onStreamStatus]. Never
+  /// follows [switchChannel].
+  void Function(ChannelRaidEvent event)? onOutgoingRaid;
+
   final void Function(TwitchEventSubState state) onStateChanged;
 
   /// Subscription revoked by Twitch (e.g. `authorization_revoked`) or
@@ -203,6 +214,10 @@ class TwitchEventSubService {
   /// is viewed (the channel-scoped one covers the own channel otherwise;
   /// a second sub with the same condition is a 409).
   String? _ownNotificationSubscriptionId;
+
+  /// Own outgoing `channel.raid` - like the moderate sub, untouched by
+  /// [switchChannel].
+  String? _outgoingRaidSubscriptionId;
   int _reconnectAttempts = 0;
   bool _disposed = false;
 
@@ -446,6 +461,14 @@ class TwitchEventSubService {
             envelope.metadata.messageId,
             envelope.metadata.messageTimestamp ?? DateTime.now(),
           );
+        case _kRaidType:
+          final event = envelope.payload['event'];
+          final raid = event is Map
+              ? ChannelRaidEvent.tryParse(Map<String, Object?>.from(event))
+              : null;
+          if (raid != null && raid.fromBroadcasterId == this._userId) {
+            this.onOutgoingRaid?.call(raid);
+          }
         case 'stream.online':
           this.onStreamStatus?.call(true);
         case 'stream.offline':
@@ -605,6 +628,14 @@ class TwitchEventSubService {
       this._ownNotificationSubscriptionId = null;
       this._activitySubscriptionIds = await this._createActivitySubscriptions();
       if (subscribed) await this._ensureOwnNotificationSubscription();
+    }
+    final userId = this._userId;
+    if (this.onOutgoingRaid != null && userId != null) {
+      this._outgoingRaidSubscriptionId = await this._subscribe(
+        _kRaidType,
+        '1',
+        {'from_broadcaster_user_id': userId},
+      );
     }
   }
 
@@ -963,12 +994,14 @@ class TwitchEventSubService {
       ?this._moderateSubscriptionId,
       ...this._activitySubscriptionIds,
       ?this._ownNotificationSubscriptionId,
+      ?this._outgoingRaidSubscriptionId,
     ];
     final token = this._accessToken;
     this._subscriptionIds = <String>[];
     this._moderateSubscriptionId = null;
     this._activitySubscriptionIds = <String>[];
     this._ownNotificationSubscriptionId = null;
+    this._outgoingRaidSubscriptionId = null;
     if (token != null) {
       for (final id in subscriptionIds) {
         try {
