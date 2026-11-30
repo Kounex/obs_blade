@@ -69,13 +69,16 @@ scope test).
   every new getter off; full scopes: all on), `twitch_channel_ref_test`
   (bundle exact + in the sign-in), `mod_action_sheet_test` (send + toast,
   in flight ignores taps and Ban, 429 per-target copy, CTA starts the
-  device flow, no row on your own message), `chat_user_card_sheet_test`
+  device flow, a pre-bundle session turning into Shoutout after a sign-in
+  with the sheet open, the CTA re-checking on tap, no row on your own
+  message), `chat_user_card_sheet_test`
   (send from the card, CTA, no row on own card / watched channel /
   broadcaster's card). Gate `test/chat`: 1878 passed, 7 skipped, 0 failures. Shots
   `tool/widget_shots/shoutout_shots_test.dart` (mod sheet available /
   CTA at phone, 320 pt, tablet; in flight; card available / CTA) - looked
   at, deleted. A 25-char login ellipsizes on 320 pt like the other
   name rows.
+  Combined chat: same store room and sheets, no own test - device check.
 - **Deviations / not done:** no fresh-context review agent (no
   background agents on this run). No local cooldown timer ("try again in
   1:20") - Twitch gives no time; possible later from

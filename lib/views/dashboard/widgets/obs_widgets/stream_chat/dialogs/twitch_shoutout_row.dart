@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../../../../../stores/views/twitch_chat.dart';
@@ -86,14 +87,29 @@ class _TwitchShoutoutRowState extends State<TwitchShoutoutRow> {
     );
   }
 
+  /// The sign-in-again row: re-checks the scope on tap, so a sheet left
+  /// open through a sign-in sends instead of asking again
+  void _signInOrSend() =>
+      this._store.canShoutout ? this._send() : startTwitchLogin(this.context);
+
+  /// Rebuilds on sign-in state ([TwitchChatStore.authState] - the scope
+  /// getters are plain reads of the stored token, which a new sign-in
+  /// replaces while this sheet may stay open)
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Observer(
+    builder: (context) {
+      this._store.authState;
+      return this._row(context);
+    },
+  );
+
+  Widget _row(BuildContext context) {
     if (!this._store.canShoutout) {
       return chatActionRowCard(
         context,
         icon: Icons.campaign_outlined,
         label: 'Sign in again for shoutouts',
-        onTap: this.widget.enabled ? () => startTwitchLogin(context) : null,
+        onTap: this.widget.enabled ? this._signInOrSend : null,
       );
     }
     if (this._sending) {

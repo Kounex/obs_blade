@@ -793,6 +793,54 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     });
 
+    testWidgets('a session from before the bundle (today\'s scopes minus '
+        'it): the CTA; once a sign-in lands while the sheet stays open the '
+        'row turns into Shoutout and a tap sends', (tester) async {
+      final auth = Hive.box<TwitchAuth>(
+        HiveKeys.TwitchAuth.name,
+      ).get(TwitchAuth.kBoxKey)!;
+      auth.scopes = [
+        for (final scope in kTwitchChatScopes)
+          if (!kTwitchStreamToolsScopes.contains(scope)) scope,
+      ];
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+      expect(find.text('Sign in again for shoutouts'), findsOneWidget);
+
+      /// The device flow's end: new scopes stored, auth state cycles
+      grantScopes(const ['moderator:manage:shoutouts']);
+      store.authState = TwitchAuthState.loggingIn;
+      store.authState = TwitchAuthState.loggedIn;
+      await tester.pump();
+      expect(find.text('Shoutout Useru1'), findsOneWidget);
+
+      await tester.tap(find.text('Shoutout Useru1'));
+      await tester.pumpAndSettle();
+      expect(moderationService.shoutoutCalls, 1);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the CTA re-checks on tap: scopes granted meanwhile send '
+        'instead of a second sign-in', (tester) async {
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+      grantScopes(const ['moderator:manage:shoutouts']);
+      await tester.tap(find.text('Sign in again for shoutouts'));
+      await tester.pumpAndSettle();
+
+      expect(moderationService.shoutoutCalls, 1);
+      expect(find.byType(TwitchDeviceCodeDialog), findsNothing);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('no row on your own message', (tester) async {
       grantScopes(const ['moderator:manage:shoutouts']);
       final event = chatMessage('m1', 'user-1');
