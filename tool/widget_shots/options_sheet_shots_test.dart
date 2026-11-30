@@ -150,10 +150,7 @@ void main() {
       'tts_settings',
       Builder(
         builder: (context) => BaseSheetScaffold(
-          header: Text(
-            'Text to speech',
-            style: baseSheetTitleStyle(context),
-          ),
+          header: Text('Text to speech', style: baseSheetTitleStyle(context)),
           body: const ChatTtsSettingsRows(),
         ),
       ),
@@ -221,6 +218,60 @@ void main() {
       matchesGoldenFile(
         '../../build/widget_shots/search_combined_hidden_on.png',
       ),
+    );
+  });
+
+  /// Search rows wash a mention of the signed-in user like the chat does
+  /// (batch B2, 2026-11-30): Kick `kicker`, YouTube "My Channel"
+  testWidgets('combined search with self mentions', (tester) async {
+    final kick = GetIt.instance<KickChatStore>();
+    final youTube = GetIt.instance<YouTubeChatStore>();
+    youTube.messages.add(
+      YouTubeChatMessage(
+        id: 'yt-1',
+        snippet: YouTubeChatMessageSnippet(
+          type: YouTubeChatMessageType.textMessage,
+          publishedAt: DateTime.utc(2026, 10, 5, 12),
+          authorChannelId: 'chan-1',
+          displayMessage: 'gg My Channel, that was clean',
+          textMessageDetails: const YouTubeTextMessageDetails(
+            messageText: 'gg My Channel, that was clean',
+          ),
+        ),
+        authorDetails: const YouTubeChatAuthorDetails(
+          channelId: 'chan-1',
+          displayName: 'Tuber',
+        ),
+      ),
+    );
+    kick.messages.addAll([
+      KickChatMessage(
+        id: 'k-1',
+        content: 'gg kicker',
+        type: KickChatMessageType.message,
+        createdAt: DateTime.utc(2026, 10, 5, 12, 1),
+        sender: const KickChatSender(id: 5, username: 'fan'),
+      ),
+      KickChatMessage(
+        id: 'k-2',
+        content: 'gg all',
+        type: KickChatMessageType.message,
+        createdAt: DateTime.utc(2026, 10, 5, 12, 2),
+        sender: const KickChatSender(id: 6, username: 'other'),
+      ),
+    ]);
+    await harness.shot(
+      tester,
+      'search_combined_self_base',
+      ChatSearchSheet(chatType: ChatType.Combined, onBack: () {}),
+    );
+    await tester.enterText(find.byKey(const Key('chat-search-field')), 'gg');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../../build/widget_shots/search_combined_self.png'),
     );
   });
 

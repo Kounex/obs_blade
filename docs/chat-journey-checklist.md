@@ -116,6 +116,16 @@ must fit 30-char handles on a 320 pt phone.
 Rows without an author (YouTube `chatEnded`, platform notices): no mod
 sheet, no Ban / Timeout - there is no one to act on (2026-11-30).
 
+A message row drawn outside its platform's timeline (search, combined
+chat, user card, a cross-platform list) gets the same room facts the
+timeline gives it: pass the platform's `ChatRowContext` as `room`, built
+inside the `Observer` that renders the rows - not single parameters by
+hand. Hand-picked parameters drift per surface (2026-11-30: search rows
+missed Kick's broadcaster id - channel 7TV emotes as text - every
+platform's self names, Twitch mention colors, and Twitch live deletes,
+whose only trigger is `lifecycleVersion`; combined Twitch notices had
+no mention colors; the Kick user card no channel emotes).
+
 ## Copy
 
 - Names, never ids (`UC…`, numeric user ids, slugs where a title exists).

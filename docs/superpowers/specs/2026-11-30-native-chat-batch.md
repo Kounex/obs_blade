@@ -141,7 +141,13 @@ per platform.
 Only extract the shared scroll / unread widget if a later item touches
 all four views anyway.
 
-Status: _pending_
+Status: done 2026-11-30 - `05e4e136` B1 (`ChatRowContext`, rows take it
+as `room`; timelines + combined view), `4a9af9e5` B2 (search: Kick
+broadcaster id, self names on all three platforms, Twitch mention colors
+and live deletes, emote catalog pop-in), `b684f0b0` siblings (combined
+Twitch notice mention color + tap, Kick user card channel emotes);
+changelog 2026-11-30 "Native chat batch B". Scroll / unread widget not
+extracted (no later item touches all four views yet).
 
 ## Batch C - small features
 
@@ -260,4 +266,11 @@ _Items are appended as agents report._
   combo builder suggestions after the token expired (> 4 h) - results
   load. Kick build with client id + secret compiled in (app registers
   the localhost callback): paste sign-in works.
+- **B2:** in a Kick channel with 7TV channel emotes, search for a message
+  with one - it shows as the emote (standalone and combined), and so does
+  the user card's history. Search for a message that mentions you on each
+  platform - the row is washed like in the chat. Twitch: with search
+  open, a mod deletes a matching message - the result dims with the
+  marker; an @mention in search and in a combined sub / announcement
+  notice shows the chatter's color and opens their card.
 

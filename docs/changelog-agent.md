@@ -4,6 +4,50 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - Native chat batch B: shared row context, search defects
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch B
+(Threadwell 7c2ea5db). B2 and sibling tests were run against the code
+before their fix and failed there.
+
+- **B1 row context** (`05e4e136`, behaviour-identical):
+  `ChatRowContext` (`stream_chat/chat_row_context.dart`) - platform,
+  source channel (Twitch broadcaster id / Kick slug / YouTube label),
+  broadcaster id (Kick owner user id for 7TV, Twitch selected
+  broadcaster, YouTube none), self display names, Twitch
+  `lifecycleVersion`, `canModerate` (Twitch
+  `canModerateSelectedChannel`, Kick / YouTube `canWrite`), Twitch
+  `mentionHexFor`. One factory per platform (`.twitch/.kick/.youTube`
+  from the store, `forPlatform` from GetIt - for Batch E's Mentions
+  view). The three message rows take it as `room` (wins over their own
+  `broadcasterId` / `selfDisplayNames` / `mentionHexFor`, which stay
+  for user cards and tests; the Twitch row keeps keying emotes on the
+  event's broadcaster - shared chat). The three timelines and
+  `NativeCombinedChatView` pass it instead of assembling parameters.
+- **B2 search** (`4a9af9e5`): `ChatSearchSheet` builds the rooms inside
+  its `Observer`. Fixed: Kick rows without broadcaster id (channel 7TV
+  emotes as text), no self-mention wash on any platform (YouTube
+  included), Twitch rows without mention colors, standalone Twitch
+  search not observing `lifecycleVersion` (a live delete didn't dim an
+  open result), and search not tracking the emote catalog version (a
+  catalog landing while open left emotes as text). Combined search's
+  delete already rode `timeline`; a test now pins it.
+- **Siblings** (`b684f0b0`): combined Twitch notice rows had no mention
+  colors and no mention tap (the Twitch view has both); the Kick user
+  card's history rows had no broadcaster id (channel 7TV emotes as text
+  there).
+- Tests: `chat_row_context_test` (new), `chat_search_sheet_test`,
+  `native_combined_chat_view_test` (group "combined rows carry their
+  room"), `native_kick_chat_view_test` (user card emotes). Shot:
+  `options_sheet_shots_test` "combined search with self mentions".
+- Not done here: no fresh-context review agent (the coordinator asked for
+  no background agents).
+- Noticed, not fixed: the user cards' history rows get no self names
+  (no wash) and the Twitch card no mention colors - a taste call for a
+  per-user list; Twitch notice rows (both views) never wash a self
+  mention in their attached message.
+- **Device check:** see the plan file § Device check (B2).
+
 ## 2026-11-30 - Native chat defect batch A (five small defects)
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch A
