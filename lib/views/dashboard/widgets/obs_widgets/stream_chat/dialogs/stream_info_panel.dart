@@ -16,12 +16,14 @@ import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/stream_info/obs_chapter_port.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
 import '../../../../../../utils/stream_info/stream_info_controller.dart';
+import '../../../../../../utils/stream_info/twitch_raid_controller.dart';
 import '../chat_type_brand.dart';
 import '../kick_setup_sheet.dart';
 import '../native_chat_chrome.dart';
 import '../native_chat_text_field.dart';
 import '../twitch_device_code_dialog.dart';
 import 'channel_mod_chrome.dart';
+import 'stream_info_raid_section.dart';
 
 /// The "Stream info…" action row (channel mod panels, the sheet's own
 /// entry points).
@@ -35,7 +37,7 @@ class StreamInfoActionRow extends StatelessWidget {
   Widget build(BuildContext context) => ChannelModActionRow(
     icon: CupertinoIcons.pencil_outline,
     label: this.platform == ChatType.Twitch
-        ? 'Stream info: title, category, markers…'
+        ? 'Stream info: title, category, markers, raid…'
         : 'Stream info: title, category…',
     onTap: this.onTap,
   );
@@ -54,11 +56,15 @@ class StreamInfoPanel extends StatefulWidget {
   /// OBS for the marker's recording chapter (the live session when null)
   final ObsChapterPort? obs;
 
+  /// The app-lived raid state (Twitch only); null hides the raid part
+  final TwitchRaidController? raid;
+
   const StreamInfoPanel({
     super.key,
     required this.backend,
     this.hostContext,
     this.obs,
+    this.raid,
   });
 
   @override
@@ -208,8 +214,8 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
         ChannelModNote(
           this._platform == ChatType.Twitch
               ? 'Your Twitch sign-in is from before stream info. Sign in '
-                    'again to change the title and category and set '
-                    'markers.'
+                    'again to change the title and category, set markers '
+                    'and raid.'
               : 'Your Kick sign-in is from before stream info. Sign in '
                     'again to see and change the title and category.',
         ),
@@ -337,6 +343,18 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       if (controller.canEdit) ...this._saveSection(context),
       if (this.widget.backend.supportsMarkers && controller.canEdit)
         ...this._markerSection(context, info),
+
+      /// Same scope bundle as the title / marker: a token without it
+      /// gets the sign-in-again row at the top, not a second one here
+      if (this.widget.raid case final raid?
+          when this._platform == ChatType.Twitch && controller.canEdit)
+        StreamInfoRaidSection(
+          controller: raid,
+          live: info.isLive,
+          checkingLive: controller.checkingLive,
+          onCheckLive: controller.refreshLive,
+          onSignIn: () => this._signIn(signedIn: true),
+        ),
     ];
   }
 

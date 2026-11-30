@@ -550,7 +550,8 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
     };
   }
 
-  /// "Stream info" (title, category, Twitch markers of the own channel):
+  /// "Stream info" (title, category, Twitch markers + raids of the own
+  /// channel):
   /// signed in on [platform] - in Combined, when the combo has the own
   /// channel there. Follows a sign-in / sign-out with the sheet open.
   Widget _streamInfoRow(BuildContext context, ChatType platform) => Observer(
@@ -563,7 +564,7 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
         key: Key('options-stream-info-${platform.name}'),
         label: 'Stream info',
         subtitle: platform == ChatType.Twitch
-            ? 'Your title, category and stream markers'
+            ? 'Your title, category, stream markers and raids'
             : 'Your title and category',
         onTap: () => this._open(_OptionsPage.streamInfo, tab: platform),
       );

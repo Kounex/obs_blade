@@ -52,6 +52,8 @@ import 'utils/general_helper.dart';
 import 'utils/wake_lock_helper.dart';
 import 'utils/renewing_http_client.dart';
 import 'utils/youtube/youtube_quota_meter.dart';
+import 'utils/stream_info/twitch_raid_backend.dart';
+import 'utils/stream_info/twitch_raid_controller.dart';
 
 class LifecycleWatcher extends StatefulWidget {
   final Widget app;
@@ -195,6 +197,16 @@ void _initializeStores() {
     () => TwitchChatStore()..init(),
     dispose: (store) => store.dispose(),
     onCreated: (_) => _chatStoreCreated(),
+  );
+
+  /// A raid's countdown outlives the stream info sheet (Helix can't list
+  /// a pending raid), so its state is app-lived. Created on the first
+  /// Twitch stream info panel - the Twitch store is already up then.
+  GetIt.instance.registerLazySingleton<TwitchRaidController>(
+    () => TwitchRaidController(
+      LiveTwitchRaidBackend(GetIt.instance<TwitchChatStore>()),
+    ),
+    dispose: (controller) => controller.dispose(),
   );
   GetIt.instance.registerLazySingleton<YouTubeChatStore>(
     /// Fire-and-forget [init] — cold-start session pickup must not

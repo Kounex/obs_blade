@@ -109,7 +109,8 @@ class StreamInfoController extends ChangeNotifier {
       ..results = const []
       ..searchError = null
       ..markerRunning = false
-      ..markerOutcome = null;
+      ..markerOutcome = null
+      ..checkingLive = false;
     if (this.canRead) {
       this.load();
     } else {
@@ -159,6 +160,37 @@ class StreamInfoController extends ChangeNotifier {
       this._log('stream info load failed', e);
     }
     this.loading = false;
+    this._notify();
+  }
+
+  /// [refreshLive] is out
+  bool checkingLive = false;
+
+  /// Re-reads the live state only (the raid's "Check again"): title /
+  /// category drafts and the shown info stay. A failure leaves the old
+  /// state.
+  Future<void> refreshLive() async {
+    if (this.info == null || this.checkingLive) return;
+    final epoch = this._epoch;
+    final session = this.backend.sessionKey;
+    this.checkingLive = true;
+    this._notify();
+    try {
+      final snapshot = await this.backend.load();
+      if (!this._current(epoch, session)) return;
+      final info = this.info;
+      if (info != null) {
+        this.info = StreamInfoSnapshot(
+          title: info.title,
+          category: info.category,
+          isLive: snapshot.isLive,
+        );
+      }
+    } on StreamToolException catch (e) {
+      if (!this._current(epoch, session)) return;
+      this._log('live check failed', e);
+    }
+    this.checkingLive = false;
     this._notify();
   }
 

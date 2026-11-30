@@ -10,12 +10,13 @@ import '../../../../../../stores/views/twitch_chat.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/stream_info/obs_chapter_port.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
+import '../../../../../../utils/stream_info/twitch_raid_controller.dart';
 import '../native_chat_chrome.dart';
 import 'combined_channel_mod_sheet.dart' show CombinedPlatformTab;
 import 'stream_info_panel.dart';
 
 /// Platforms with a stream info sheet: title / category (+ Twitch
-/// markers). YouTube has none - `liveBroadcasts.update` overwrites every
+/// markers and raids). YouTube has none - `liveBroadcasts.update` overwrites every
 /// snippet field it isn't sent and refuses a scheduled start in the past
 /// (see `docs/youtube-native-chat-audit.md`).
 const Set<ChatType> kStreamInfoPlatforms = {ChatType.Twitch, ChatType.Kick};
@@ -69,6 +70,7 @@ Future<T?> showStreamInfoSheet<T>(
   T? back,
   Map<ChatType, StreamInfoBackend>? backends,
   ObsChapterPort? obs,
+  TwitchRaidController? raid,
 }) => ModalHandler.showBaseBottomSheet<T>(
   context: context,
   height: BaseSheetHeight.tall,
@@ -78,6 +80,7 @@ Future<T?> showStreamInfoSheet<T>(
     hostContext: context,
     backends: backends,
     obs: obs,
+    raid: raid,
     onBack: back == null ? null : () => Navigator.of(sheet).pop(back),
   ),
 );
@@ -100,6 +103,10 @@ class StreamInfoSheet extends StatefulWidget {
   /// OBS for the marker's chapter (the live session when null)
   final ObsChapterPort? obs;
 
+  /// The Twitch tab's raid state (the app's [TwitchRaidController] when
+  /// null and registered)
+  final TwitchRaidController? raid;
+
   const StreamInfoSheet({
     super.key,
     required this.platforms,
@@ -108,6 +115,7 @@ class StreamInfoSheet extends StatefulWidget {
     this.onBack,
     this.backends,
     this.obs,
+    this.raid,
   });
 
   @override
@@ -130,6 +138,12 @@ class _StreamInfoSheetState extends State<StreamInfoSheet> {
             ),
             _ => TwitchStreamInfoBackend(GetIt.instance<TwitchChatStore>()),
           };
+
+  TwitchRaidController? get _raid =>
+      this.widget.raid ??
+      (GetIt.instance.isRegistered<TwitchRaidController>()
+          ? GetIt.instance<TwitchRaidController>()
+          : null);
 
   @override
   Widget build(BuildContext context) {
@@ -193,6 +207,7 @@ class _StreamInfoSheetState extends State<StreamInfoSheet> {
                       backend: this._backendFor(platform),
                       hostContext: this.widget.hostContext,
                       obs: this.widget.obs,
+                      raid: platform == ChatType.Twitch ? this._raid : null,
                     ),
                   ),
               ],
