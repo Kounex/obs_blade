@@ -15,6 +15,7 @@ import '../../../../../../stores/views/youtube_chat.dart';
 import '../../../../../../types/enums/hive_keys.dart';
 import '../../../../../../types/enums/settings_keys.dart';
 import '../channel_mod_button.dart';
+import '../chat_mentions_button.dart';
 import '../dialogs/combined_channel_mod_sheet.dart';
 import '../dialogs/kick_channel_mod_sheet.dart';
 import '../dialogs/youtube_channel_mod_sheet.dart';
@@ -310,10 +311,10 @@ class _NativeChannelRow extends StatelessWidget {
   }
 }
 
-/// Native right cluster: optional Mod shield + options, plus the sign-in
-/// pill while signed out. Signed in there is no account chip - the
-/// account and its sign-out live in the chat header's sheet - so the
-/// shield + options (~96pt) fit any phone.
+/// Native right cluster: mentions (@, every platform), optional Mod
+/// shield + options, plus the sign-in pill while signed out. Signed in
+/// there is no account chip - the account and its sign-out live in the
+/// chat header's sheet - so the three tiles (~148pt) fit any phone.
 ///
 /// Twitch: the shield shows when moderating; should it ever not fit, Mod
 /// folds into a combined options chip
@@ -344,6 +345,7 @@ class _NativeRightCluster extends StatelessWidget {
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ...chatMentionsTile(),
               if (canMod) ...[
                 const ChannelModButton(onTap: showCombinedChannelModSheet),
                 const SizedBox(width: AppSpacing.sm),
@@ -374,6 +376,7 @@ class _NativeRightCluster extends StatelessWidget {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                ...chatMentionsTile(),
                 if (showShield) ...[
                   ChannelModButton(
                     key: Key('channel-mod-button-${this.chatType.name}'),
@@ -419,6 +422,7 @@ class _NativeRightCluster extends StatelessWidget {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                ...chatMentionsTile(),
                 if (showShield) ...[
                   const ChannelModButton(),
                   const SizedBox(width: AppSpacing.sm),

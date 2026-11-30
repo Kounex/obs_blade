@@ -796,6 +796,21 @@ abstract class _CombinedChatStore with Store {
     );
   }
 
+  /// Leave Combined for [platform]'s own chat with the platform stores
+  /// put back first ([deactivate]), then switch the chat type. A caller
+  /// that selects a channel right after (the mentions sheet's tap) lands
+  /// last - switching the type alone lets the chat-type watcher start
+  /// the restore later, which would switch the channel back.
+  @action
+  Future<void> leaveFor(ChatType platform) async {
+    this.focusedPlatform = null;
+    await this.deactivate();
+    this._writeSettings(
+      'Combined chat leave persist failed',
+      (box) => box.put(SettingsKeys.SelectedChatType.name, platform),
+    );
+  }
+
   /// YouTube polls on quota — pause it while the user looks at another
   /// platform. Twitch / Kick connections cost nothing and keep running,
   /// so the combined timeline stays complete for the way back.

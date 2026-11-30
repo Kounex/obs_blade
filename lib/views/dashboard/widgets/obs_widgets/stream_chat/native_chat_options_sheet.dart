@@ -40,13 +40,19 @@ typedef _OptionsStop = ({_OptionsPage page, ChatType? tab});
 /// Opens [NativeChatOptionsSheet] over [context] (the chat view). Each
 /// page - Search chat included - is a sheet of its own that replaces the
 /// options ([showChatSheetRun]); its back chevron brings the options back.
+/// [highlights]: open on the Highlights page (the mentions sheet's
+/// "highlighting is off" link); back goes to the options.
 Future<void> showNativeChatOptionsSheet(
   BuildContext context, {
   required ChatType chatType,
   bool modFoldedIntoOptions = false,
+  bool highlights = false,
 }) => showChatSheetRun<_OptionsStop>(
   context,
-  first: (page: _OptionsPage.root, tab: null),
+  first: (
+    page: highlights ? _OptionsPage.highlights : _OptionsPage.root,
+    tab: null,
+  ),
   open: (stop) {
     final back = (page: _OptionsPage.root, tab: stop.tab);
     if (stop.page == _OptionsPage.search) {

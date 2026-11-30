@@ -193,6 +193,16 @@ mixin _$CombinedChatStore on _CombinedChatStore, Store {
     });
   }
 
+  late final _$leaveForAsyncAction = AsyncAction(
+    '_CombinedChatStore.leaveFor',
+    context: context,
+  );
+
+  @override
+  Future<void> leaveFor(ChatType platform) {
+    return _$leaveForAsyncAction.run(() => super.leaveFor(platform));
+  }
+
   late final _$activateAsyncAction = AsyncAction(
     '_CombinedChatStore.activate',
     context: context,

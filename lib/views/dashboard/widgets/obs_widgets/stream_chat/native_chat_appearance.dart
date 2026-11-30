@@ -168,4 +168,3 @@ Widget chatAlternateRow(BuildContext context, bool tinted, Widget child) =>
     tinted
     ? ColoredBox(color: chatAlternateRowColor(context), child: child)
     : child;
-

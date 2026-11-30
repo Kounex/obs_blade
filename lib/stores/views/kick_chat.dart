@@ -427,7 +427,7 @@ abstract class _KickChatStore with Store {
     return {
       for (final MapEntry(:key, :value) in this._channelBuffers.entries)
         if (key != current) key: List.unmodifiable(value.messages),
-      if (current != null) current: UnmodifiableListView(this.messages),
+      ?current: UnmodifiableListView(this.messages),
     };
   }
 

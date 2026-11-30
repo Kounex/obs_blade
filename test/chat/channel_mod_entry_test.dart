@@ -9,6 +9,7 @@ import 'package:obs_blade/models/enums/chat_engine.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/stores/pro_store.dart';
+import 'package:obs_blade/stores/views/chat_mentions.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_user.dart';
@@ -16,6 +17,7 @@ import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/pro_purchase_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/channel_mod_button.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mentions_button.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_username_bar.dart/chat_username_bar.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/channel_mod_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_options_sheet.dart';
@@ -111,9 +113,15 @@ void main() {
     GetIt.instance.registerSingleton<ThirdPartyEmoteStore>(
       ThirdPartyEmoteStore(service: FakeThirdPartyEmoteService()),
     );
+
+    /// The bar's @ tile reads it (registered at app start)
+    GetIt.instance.registerSingleton<ChatMentionsStore>(
+      ChatMentionsStore(settingsBox: settingsBox, chatHistory: () => null),
+    );
   });
 
   tearDown(() async {
+    GetIt.instance<ChatMentionsStore>().dispose();
     store.dispose();
     proStore.dispose();
     await GetIt.instance.reset();
@@ -205,13 +213,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       final dropdown = tester.getRect(find.byType(NativeChannelDropdown));
+      final mentions = tester.getRect(find.byType(ChatMentionsButton));
       final shield = tester.getRect(find.byType(ChannelModButton));
       final options = tester.getRect(find.byType(NativeChatOptionsButton));
 
-      /// Dropdown from the left edge up to the shield (one gap), shield
-      /// then options flush right - no space left unused.
+      /// Dropdown from the left edge up to the @ tile (one gap), then the
+      /// shield and options flush right - no space left unused.
       expect(dropdown.left, 0.0, reason: 'width $width');
-      expect(shield.left - dropdown.right, AppSpacing.sm, reason: '$width');
+      expect(mentions.left - dropdown.right, AppSpacing.sm, reason: '$width');
+      expect(shield.left - mentions.right, AppSpacing.sm, reason: '$width');
       expect(options.left - shield.right, AppSpacing.sm, reason: '$width');
       expect(options.right, width, reason: 'width $width');
     }
@@ -279,9 +289,10 @@ void main() {
     expect(control(), same(before));
   });
 
-  test('Mod folds into options only below shield + options (96pt)', () {
-    expect(nativeModClusterFitsWithShield(maxWidth: 96.0), isTrue);
-    expect(nativeModClusterFitsWithShield(maxWidth: 95.0), isFalse);
+  test('Mod folds into options only below mentions + shield + options '
+      '(148pt)', () {
+    expect(nativeModClusterFitsWithShield(maxWidth: 148.0), isTrue);
+    expect(nativeModClusterFitsWithShield(maxWidth: 147.0), isFalse);
   });
 
   testWidgets(
