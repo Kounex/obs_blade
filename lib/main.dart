@@ -37,6 +37,7 @@ import 'stores/views/home.dart';
 import 'stores/views/intro.dart';
 import 'stores/views/canvas_view.dart';
 import 'stores/views/chat_history.dart';
+import 'stores/views/chat_mentions.dart';
 import 'stores/views/chat_tts.dart';
 import 'stores/views/combined_chat.dart';
 import 'stores/views/activity.dart';
@@ -222,6 +223,13 @@ void _initializeStores() {
     dispose: (store) => store.dispose(),
     onCreated: (_) => _chatStoreCreated(),
   );
+  /// Mentions & highlights across every room the chat stores buffer
+  /// (the chat bar's @ button). Follows the platform stores that exist -
+  /// never creates one ([_chatStoreCreated]).
+  GetIt.instance.registerLazySingleton<ChatMentionsStore>(
+    () => ChatMentionsStore()..chatStoreCreated(),
+    dispose: (store) => store.dispose(),
+  );
   GetIt.instance.registerLazySingleton<ChatTtsStore>(
     () => ChatTtsStore(),
     dispose: (store) => store.dispose(),
@@ -249,6 +257,9 @@ void _initializeStores() {
 /// it never creates one itself (that would start its sign-in / polling)
 void _chatStoreCreated() {
   final getIt = GetIt.instance;
+
+  /// Mentions follow every chat from its first row - created here
+  getIt<ChatMentionsStore>().chatStoreCreated();
   if (getIt.checkLazySingletonInstanceExists<ChatTtsStore>()) {
     getIt<ChatTtsStore>().chatStoreCreated();
   }
