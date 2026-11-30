@@ -36,8 +36,8 @@ const List<String> kKickChatScopes = <String>[
 
 /// Redirect registered on the OBS Blade Kick app. Kick sends the browser
 /// here after consent; the exchange host consumes the code and the app
-/// picks up the tokens. A bring-your-own app that still uses the paste
-/// flow registers `https://localhost/kick-callback` instead.
+/// picks up the tokens. A bring-your-own app uses
+/// [kKickPasteRedirectUri] instead (see [kickRedirectUri]).
 ///
 /// Both `kick-auth.obs-blade.com` and the older `kick-auth.kounex.com`
 /// callbacks are registered on the Kick app (versions in the stores send
@@ -45,6 +45,22 @@ const List<String> kKickChatScopes = <String>[
 /// whichever the browser came back to.
 const String kKickOAuthRedirectUri =
     'https://kick-auth.obs-blade.com/oauth/callback';
+
+/// Redirect of the manual-paste flow a bring-your-own Kick app uses (no
+/// app-owned client compiled in). Nothing listens there: the browser
+/// can't load the page, and the user copies its `?code=…&state=…` address
+/// back into the setup sheet. Kick recommends a localhost callback for
+/// apps without a server and matches it exactly against the app's
+/// registration - the setup sheet shows this value to register.
+const String kKickPasteRedirectUri = 'https://localhost/kick-callback';
+
+/// The redirect this build sends in the authorize URL and the code
+/// exchange (Kick requires both to equal the app's registered callback).
+/// The app-owned client returns to the exchange host; a bring-your-own
+/// app (empty [kKickOAuthClientId]) to [kKickPasteRedirectUri].
+/// [appClientId] is a test seam - the constant can't change at runtime.
+String kickRedirectUri({String appClientId = kKickOAuthClientId}) =>
+    appClientId.isNotEmpty ? kKickOAuthRedirectUri : kKickPasteRedirectUri;
 
 const String _kAuthorizeUrl = 'https://id.kick.com/oauth/authorize';
 const String _kTokenUrl = 'https://id.kick.com/oauth/token';
@@ -253,7 +269,7 @@ class KickAuthService {
         queryParameters: <String, String>{
           'response_type': 'code',
           'client_id': this.resolveClientId(),
-          'redirect_uri': kKickOAuthRedirectUri,
+          'redirect_uri': kickRedirectUri(),
           'state': session.state,
           'scope': kKickChatScopes.join(' '),
           'code_challenge': session.codeChallenge,
@@ -301,7 +317,7 @@ class KickAuthService {
         'code': code,
         'client_id': this.resolveClientId(),
         'client_secret': ?this.resolveClientSecret(),
-        'redirect_uri': kKickOAuthRedirectUri,
+        'redirect_uri': kickRedirectUri(),
         'code_verifier': session.verifier,
       },
     );

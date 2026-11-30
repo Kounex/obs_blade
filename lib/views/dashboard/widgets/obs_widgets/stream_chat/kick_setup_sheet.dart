@@ -392,7 +392,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                           haptic: true,
                           onTap: () async {
                             await Clipboard.setData(
-                              const ClipboardData(text: kKickOAuthRedirectUri),
+                              ClipboardData(text: kickRedirectUri()),
                             );
                           },
                           child: Row(
@@ -400,7 +400,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  kKickOAuthRedirectUri,
+                                  kickRedirectUri(),
                                   key: const Key('kick-setup-redirect-uri'),
                                   style: Theme.of(context).textTheme.bodySmall
                                       ?.copyWith(
