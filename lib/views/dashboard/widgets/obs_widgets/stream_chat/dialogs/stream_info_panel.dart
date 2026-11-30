@@ -273,7 +273,9 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     final info = controller.info;
     if (info == null) {
       final error = controller.loadError;
-      if (controller.loading || error == null) return [this._spinner()];
+      if (controller.loading || error == null) {
+        return [this._spinner(), ?this._raidInFlight()];
+      }
       return [
         this._errorNote(context, error),
         const SizedBox(height: AppSpacing.sm),
@@ -291,6 +293,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
             label: 'Try again',
             onTap: controller.load,
           ),
+        ?this._raidInFlight(),
       ];
     }
     final editable = controller.canEdit && !controller.saving;
@@ -344,19 +347,41 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       if (this.widget.backend.supportsMarkers && controller.canEdit)
         ...this._markerSection(context, info),
 
-      /// Same scope bundle as the title / marker: a token without it
-      /// gets the sign-in-again row at the top, not a second one here
-      if (this.widget.raid case final raid?
-          when this._platform == ChatType.Twitch && controller.canEdit)
-        StreamInfoRaidSection(
-          controller: raid,
-          live: info.isLive,
-          checkingLive: controller.checkingLive,
-          onCheckLive: controller.refreshLive,
-          onSignIn: () => this._signIn(signedIn: true),
-        ),
+      ?this._raidSection(info.isLive),
     ];
   }
+
+  /// The raid part (Twitch). Same scope bundle as the title / marker: a
+  /// token without it gets the sign-in-again row at the top, not a second
+  /// one here.
+  Widget? _raidSection(bool? live) {
+    final raid = this.widget.raid;
+    if (raid == null ||
+        this._platform != ChatType.Twitch ||
+        !this._controller.canEdit) {
+      return null;
+    }
+    return StreamInfoRaidSection(
+      controller: raid,
+      live: live,
+      checkingLive: this._controller.checkingLive,
+      onCheckLive: this._controller.info == null
+          ? null
+          : this._controller.refreshLive,
+      onSignIn: () => this._signIn(signedIn: true),
+    );
+  }
+
+  /// A raid on its way (or just ended) shows even while the info loads
+  /// or failed to - its Cancel can't wait on `GET /channels`
+  Widget? _raidInFlight() => switch (this.widget.raid?.phase) {
+    TwitchRaidPhase.starting ||
+    TwitchRaidPhase.pending ||
+    TwitchRaidPhase.sent ||
+    TwitchRaidPhase.cancelled ||
+    TwitchRaidPhase.gone => this._raidSection(null),
+    _ => null,
+  };
 
   /// What a tap on "Add marker" will do, before it's tapped
   String _markerHint(StreamInfoSnapshot info, ObsChapterState obs) {

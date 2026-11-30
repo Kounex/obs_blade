@@ -230,6 +230,17 @@ class TwitchRaidController extends ChangeNotifier {
     this._notify();
   }
 
+  /// The sheet closed on the confirm: back to the search (the live gate
+  /// is checked again on the next open). Nothing else is touched.
+  void dropConfirm() {
+    if (this.phase != TwitchRaidPhase.confirming) return;
+    this
+      ..phase = TwitchRaidPhase.idle
+      ..target = null
+      ..error = null;
+    this._notify();
+  }
+
   /// Starts the raid on the confirmed target. Never retried on its own
   /// (a timeout may have started it - the next try's 409 shows it).
   Future<void> start() async {

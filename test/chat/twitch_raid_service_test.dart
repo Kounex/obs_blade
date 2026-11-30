@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
+import 'package:obs_blade/types/classes/twitch/twitch_token.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_raid_event.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/utils/stream_info/twitch_raid_backend.dart';
@@ -277,6 +279,24 @@ void main() {
 
       await login();
       expect(backend((_) async => http.Response('', 500)).canRaid, isTrue);
+    });
+
+    test('a device-flow re-sign-in keeps the session key (a pending raid '
+        'survives it); a sign-out clears it', () async {
+      await login();
+      final b = backend((_) async => http.Response('', 500));
+      authService.pollGate = Completer<TwitchToken>();
+      final relogin = store.startLogin();
+      await pumpEventQueue();
+      expect(store.isLoggedIn, isFalse);
+      expect(b.sessionKey, 'user-1');
+      store.cancelLogin();
+      authService.pollGate!.completeError(
+        const TwitchAuthException('cancelled'),
+      );
+      await relogin;
+      await store.logout();
+      expect(b.sessionKey, isNull);
     });
 
     test('start sends the own id as from_broadcaster_id', () async {

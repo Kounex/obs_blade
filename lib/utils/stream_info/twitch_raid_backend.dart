@@ -10,7 +10,9 @@ import '../twitch/twitch_raid_service.dart';
 /// events. Every failure comes out as [TwitchRaidException].
 abstract class TwitchRaidBackend {
   /// The signed-in user's id (the raiding broadcaster), null signed out.
-  /// Reactive: reads the store's observable auth state.
+  /// Reactive: reads the store's observable user. Not `isLoggedIn`: a
+  /// device-flow re-sign-in leaves `loggedIn` for a while with the
+  /// session still stored - a pending raid must not reset on that.
   String? get sessionKey;
 
   /// Whether the token carries `channel:manage:raids` (a plain read of
@@ -44,7 +46,7 @@ class LiveTwitchRaidBackend implements TwitchRaidBackend {
        channels = channels ?? TwitchChannelService();
 
   @override
-  String? get sessionKey => this.store.isLoggedIn ? this.store.user?.id : null;
+  String? get sessionKey => this.store.user?.id;
 
   @override
   bool get canRaid => this.store.canManageRaids;

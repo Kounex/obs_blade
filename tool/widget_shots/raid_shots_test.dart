@@ -4,7 +4,6 @@ import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/shared/general/base/sheet.dart';
 import 'package:obs_blade/types/classes/chat/stream_info.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_channel_search_result.dart';
-import 'package:obs_blade/utils/stream_info/obs_chapter_port.dart';
 import 'package:obs_blade/utils/stream_info/twitch_raid_controller.dart';
 import 'package:obs_blade/utils/twitch/twitch_raid_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/stream_info_sheet.dart';

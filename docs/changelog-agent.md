@@ -82,12 +82,21 @@ docs commit.
   refusals, 409, cancel 404; offline + Check again keeps the draft;
   unknown live; pre-bundle and Kick have no raid part; raids scope
   missing; sign-out with the sheet open). Gate `test/chat`: 2013 passed, 7 skipped, 0 failures, CLEAN
-  (load-flake retries only). Analyze: 0 new issues. Shots
+  (load-flake retries only); after the advisor review fixes (below) the
+  raid + stream info files again: 89 passed, CLEAN (+2 tests). Analyze: 0 new issues. Shots
   `tool/widget_shots/raid_shots_test.dart` (search, confirm, refused,
   pending, sent, offline at phone / 320 pt / tablet; 409) - looked at,
   deleted; "Done" was centered (Align in a stretched column) - fixed.
+- **Review fixes:** a pick left on the confirm is dropped when the sheet
+  closes (the live gate is checked again on reopen); a pending / ended
+  raid shows even while the stream info is loading or failed to load (Cancel
+  can't wait on `GET /channels`); the raid session key is the store's
+  `user` id, not `isLoggedIn` (a device-flow re-sign-in leaves `loggedIn`
+  for a while and would have reset a pending raid); an unused import in
+  the shots spec.
 - **Deviations / not done:** no fresh-context review agent (no background
-  agents on this run); an advisor pass instead. No raid status in the
+  agents on this run); an advisor pass instead. The `test/chat` gate ran
+  as one background shell with nothing in parallel. No raid status in the
   chat itself (only in the sheet). The 400 wire wording is matched loosely
   with Twitch's own message as the fallback - real messages unknown.
   Whether Twitch refuses an offline raider / offline target is

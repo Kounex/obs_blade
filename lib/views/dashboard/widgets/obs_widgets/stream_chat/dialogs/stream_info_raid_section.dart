@@ -132,6 +132,10 @@ class _StreamInfoRaidSectionState extends State<StreamInfoRaidSection> {
     this._searchDebounce?.cancel();
     this._stopTicker();
     this._controller.removeListener(this._onController);
+
+    /// A raid on its way outlives the sheet; an unconfirmed pick doesn't
+    /// (the stream may be offline by the next open)
+    this._controller.dropConfirm();
     this._search.dispose();
     super.dispose();
   }

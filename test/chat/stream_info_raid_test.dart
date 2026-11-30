@@ -136,6 +136,26 @@ void main() {
     expect(find.byKey(const Key('stream-info-raid-search')), findsOneWidget);
   });
 
+  testWidgets('a pick left on the confirm doesn\'t survive the sheet; a '
+      'pending raid shows its Cancel even when the info fails to '
+      'load', (tester) async {
+    await pumpSheet(tester);
+    await searchAndPick(tester);
+    await tester.pumpWidget(wrap(const SizedBox()));
+    expect(raid.phase, TwitchRaidPhase.idle);
+
+    await pumpSheet(tester);
+    await searchAndPick(tester);
+    await tap(tester, 'stream-info-raid-start');
+    await tester.pumpWidget(wrap(const SizedBox()));
+    twitch.loadAnswer = const StreamToolException(StreamToolFailure.failed);
+    await pumpSheet(tester);
+    expect(find.byKey(const Key('stream-info-retry')), findsOneWidget);
+    expect(find.textContaining('Raiding Friend'), findsOneWidget);
+    await tap(tester, 'stream-info-raid-cancel');
+    expect(raids.cancels, 1);
+  });
+
   testWidgets('channel.raid confirms it; the countdown running out '
       'without one says it should have gone out', (tester) async {
     await pumpSheet(tester);
