@@ -9,7 +9,7 @@ import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/models/kick_auth.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/models/youtube_auth.dart';
-import 'package:obs_blade/shared/design/staggered_entrance.dart';
+import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/combined_chat.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
 import 'package:obs_blade/stores/views/kick_emotes.dart';
@@ -21,12 +21,15 @@ import 'package:obs_blade/types/classes/kick/kick_channel.dart';
 import 'package:obs_blade/types/classes/kick/kick_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
+import 'package:obs_blade/types/classes/twitch/third_party_emote.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/kick/kick_auth_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 import 'package:obs_blade/utils/youtube_target.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_search_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/combined_chat_input.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_window.dart';
@@ -889,6 +892,139 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Moderate'), findsNothing);
       expect(find.text('Ban'), findsNothing);
+    });
+  });
+
+  /// 2026-11-30 (batch B2): combined search rows get each platform's room
+  /// ([ChatRowContext]) like the combined timeline's rows.
+  group('combined rows carry their room', () {
+    ChatMessageEvent twitchText(String id, String text) =>
+        twitchMessage(id).copyWith(
+          message: ChatMessageText(
+            text: text,
+            fragments: [ChatMessageFragment(type: 'text', text: text)],
+          ),
+        );
+
+    void twitchLive() {
+      twitch.authState = TwitchAuthState.loggedIn;
+      twitch.user = FakeTwitchAuthService.user;
+      twitch.chatConnection = TwitchChatConnectionState.live;
+    }
+
+    Future<void> search(WidgetTester tester, String query) async {
+      await tester.pumpWidget(
+        wrap(const ChatSearchSheet(chatType: ChatType.Combined)),
+      );
+      await tester.enterText(find.byKey(const Key('chat-search-field')), query);
+      await tester.pump();
+    }
+
+    String rendered(WidgetTester tester) => tester
+        .widgetList<RichText>(find.byType(RichText))
+        .map((rich) => rich.text.toPlainText())
+        .join('\n');
+
+    testWidgets('Kick: a channel 7TV emote renders as an emote', (
+      tester,
+    ) async {
+      final emoteService = FakeThirdPartyEmoteService()
+        ..sevenTvKickChannel = {
+          'Kappa': const ThirdPartyEmote(
+            name: 'Kappa',
+            imageUrl: 'https://cdn.7tv.app/emote/kappa/2x.webp',
+          ),
+        };
+      final emoteStore = ThirdPartyEmoteStore(service: emoteService);
+      GetIt.instance
+        ..unregister<ThirdPartyEmoteStore>()
+        ..registerSingleton<ThirdPartyEmoteStore>(emoteStore);
+      await tester.runAsync(
+        () => emoteStore.fetch(broadcasterId: '1101', isKick: true),
+      );
+      kick.channelInfo = const KickChannelInfo(
+        id: 5,
+        userId: 1101,
+        slug: 'kicker',
+        chatroom: KickChatroom(id: 42),
+      );
+      kick.messages.add(kickMessage('k1', 'giveaway Kappa', at(1)));
+
+      await search(tester, 'giveaway');
+
+      expect(find.byType(Image), findsOneWidget);
+    });
+
+    testWidgets('a mention of the signed-in user is washed on every '
+        'platform', (tester) async {
+      twitchLive();
+      twitch.appendChatMessageForTest(twitchText('t1', 'giveaway kounex'));
+      kick.messages.add(kickMessage('k1', 'giveaway kicker', at(1)));
+      youTube.messages.add(ytMessage('y1', 'giveaway My Channel', at(2)));
+
+      await search(tester, 'giveaway');
+
+      final wash = AppStatusColors.standard.warning.withValues(alpha: 0.12);
+      expect(
+        find.byWidgetPredicate((w) => w is ColoredBox && w.color == wash),
+        findsNWidgets(3),
+      );
+    });
+
+    testWidgets('Twitch: an @mention takes the chatter\'s color', (
+      tester,
+    ) async {
+      twitchLive();
+      twitch.appendChatMessageForTest(
+        twitchText('a1', 'hi').copyWith(color: '#00FF00'),
+      );
+      twitch.appendChatMessageForTest(
+        twitchMessage('m1').copyWith(
+          message: const ChatMessageText(
+            text: 'giveaway @Alice',
+            fragments: [
+              ChatMessageFragment(type: 'text', text: 'giveaway '),
+              ChatMessageFragment(
+                type: 'mention',
+                text: '@Alice',
+                mention: ChatFragmentMention(
+                  userId: 'a1',
+                  userLogin: 'alice',
+                  userName: 'Alice',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await search(tester, 'giveaway');
+
+      Color? mentionColor;
+      for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+        rich.text.visitChildren((span) {
+          if (span is TextSpan && span.text == '@Alice') {
+            mentionColor = span.style?.color;
+          }
+          return true;
+        });
+      }
+      expect(mentionColor, const Color(0xFF00FF00));
+    });
+
+    testWidgets('Twitch: a live delete dims the open result', (tester) async {
+      twitchLive();
+      twitch.appendChatMessageForTest(twitchText('t1', 'giveaway here'));
+
+      await search(tester, 'giveaway');
+      expect(rendered(tester), isNot(contains('-Deleted')));
+
+      twitch.applyMessageDelete(
+        const ChatMessageDeleteEvent(messageId: 't1', targetUserId: 't1'),
+      );
+      await tester.pump();
+
+      expect(rendered(tester), contains('-Deleted'));
     });
   });
 }

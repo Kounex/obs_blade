@@ -9,6 +9,7 @@ import '../../../../../shared/design/design.dart';
 import '../../../../../shared/general/base/adaptive_switch.dart';
 import '../../../../../stores/views/combined_chat.dart';
 import '../../../../../stores/views/kick_chat.dart';
+import '../../../../../stores/views/third_party_emotes.dart';
 import '../../../../../stores/views/twitch_chat.dart';
 import '../../../../../stores/views/youtube_chat.dart';
 import '../../../../../types/classes/kick/kick_chat_message.dart';
@@ -17,6 +18,7 @@ import '../../../../../types/classes/youtube/youtube_chat_message.dart';
 import '../../../../../types/enums/hive_keys.dart';
 import '../../../../../utils/chat_search_helper.dart';
 import '../../../../../utils/modal_handler.dart';
+import 'chat_row_context.dart';
 import 'chat_tombstone.dart';
 import 'kick_chat_message_row.dart';
 import 'native_combined_chat_view.dart' show CombinedPlatformBadge;
@@ -48,9 +50,11 @@ Future<T?> showChatSearchSheet<T extends Object>(
 /// to every native engine: a query matches a message's author name or
 /// content, case-insensitively ([chatSearchMatches]); matches render with
 /// each engine's own message row for full-fidelity look (badges, colors,
-/// emotes) - same idiom as [AddChatSheet]'s bounded-height
-/// `SingleChildScrollView` list rather than a lazy `ListView.builder`
-/// (chat buffers are bounded, so this stays cheap).
+/// emotes) and the room the chat itself draws them with
+/// ([ChatRowContext]: Kick channel emotes, self-mention wash, Twitch
+/// mention colors and live deletes) - same idiom as [AddChatSheet]'s
+/// bounded-height `SingleChildScrollView` list rather than a lazy
+/// `ListView.builder` (chat buffers are bounded, so this stays cheap).
 class ChatSearchSheet extends StatefulWidget {
   final ChatType chatType;
 
@@ -170,6 +174,12 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
 
   Widget _buildResults(BuildContext context, Box settingsBox) {
     this._bufferedCount();
+
+    /// Rows resolve third-party emote tokens at build time - this read
+    /// redraws them when a catalog lands (same as the timelines)
+    if (GetIt.instance.isRegistered<ThirdPartyEmoteStore>()) {
+      GetIt.instance<ThirdPartyEmoteStore>().catalogVersion;
+    }
     final textColors =
         Theme.of(context).extension<AppTextColors>() ?? AppTextColors.standard;
     if (this._query.isEmpty) {
@@ -270,11 +280,14 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
   ChatFilterSettings _filters(Box settingsBox) =>
       ChatFilterSettings.of(settingsBox);
 
-  /// A Twitch row with its delete state, like the timelines draw it
+  /// A Twitch row with its delete state, like the timelines draw it.
+  /// [room] is built in the results' [Observer], so a live delete
+  /// (a [TwitchChatStore.lifecycleVersion] bump) redraws it.
   Widget _twitchRow(
     ChatMessageEvent event,
     Box settingsBox,
-    String key, {
+    String key,
+    ChatRowContext room, {
     Widget? leading,
   }) {
     final store = GetIt.instance<TwitchChatStore>();
@@ -284,6 +297,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
       event: event,
       settingsBox: settingsBox,
       leading: leading,
+      room: room,
       isDeleted: store.isMessageDeleted(event.messageId),
       deletedMarker: tombstone == null
           ? ' -Deleted'
@@ -294,6 +308,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
   List<Widget> _twitchResults(Box settingsBox) {
     if (!GetIt.instance.isRegistered<TwitchChatStore>()) return const [];
     final store = GetIt.instance<TwitchChatStore>();
+    final room = ChatRowContext.twitch(store);
     final query = this._query;
     final filters = this._filters(settingsBox);
     return [
@@ -304,7 +319,12 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
           content: event.message.text,
         ))
           ?this._shown(
-            this._twitchRow(event, settingsBox, 'search-${event.messageId}'),
+            this._twitchRow(
+              event,
+              settingsBox,
+              'search-${event.messageId}',
+              room,
+            ),
             hidden: filters.hides([
               event.chatterUserLogin,
               event.chatterUserName,
@@ -316,6 +336,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
   List<Widget> _kickResults(Box settingsBox) {
     if (!GetIt.instance.isRegistered<KickChatStore>()) return const [];
     final store = GetIt.instance<KickChatStore>();
+    final room = ChatRowContext.kick(store);
     final query = this._query;
     final filters = this._filters(settingsBox);
     return [
@@ -331,6 +352,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
               key: ValueKey('search-${message.id}'),
               message: message,
               settingsBox: settingsBox,
+              room: room,
             ),
             hidden: filters.hides([
               message.sender?.username,
@@ -343,6 +365,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
   List<Widget> _youTubeResults(Box settingsBox) {
     if (!GetIt.instance.isRegistered<YouTubeChatStore>()) return const [];
     final store = GetIt.instance<YouTubeChatStore>();
+    final room = ChatRowContext.youTube(store);
     final query = this._query;
     final filters = this._filters(settingsBox);
     return [
@@ -357,6 +380,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
               key: ValueKey('search-${message.id}'),
               message: message,
               settingsBox: settingsBox,
+              room: room,
             ),
             hidden: filters.hides([message.authorName], _youTubeText(message)),
           ),
@@ -380,6 +404,12 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
       if (row != null) rows.add(row);
     }
 
+    /// Each platform's room, built on its first row - inside the
+    /// [Observer] like the rest of the results
+    final rooms = <ChatType, ChatRowContext?>{};
+    ChatRowContext roomOf(ChatType platform) =>
+        (rooms[platform] ??= ChatRowContext.forPlatform(platform))!;
+
     for (final item in GetIt.instance<CombinedChatStore>().timeline) {
       final badge = CombinedPlatformBadge(platform: item.platform);
       switch (item.payload) {
@@ -395,6 +425,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
                 event,
                 settingsBox,
                 'search-${item.key}',
+                roomOf(ChatType.Twitch),
                 leading: badge,
               ),
               hidden: filters.hides([
@@ -416,6 +447,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
                 message: message,
                 settingsBox: settingsBox,
                 leading: badge,
+                room: roomOf(ChatType.YouTube),
               ),
               hidden: filters.hides([
                 message.authorName,
@@ -436,6 +468,7 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
                 message: message,
                 settingsBox: settingsBox,
                 leading: badge,
+                room: roomOf(ChatType.Kick),
               ),
               hidden: filters.hides([
                 message.sender?.username,
