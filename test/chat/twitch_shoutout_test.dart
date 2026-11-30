@@ -216,19 +216,8 @@ void main() {
       authService.tokenScopes = scopes ?? kTwitchChatScopes;
       store = TwitchChatStore(
         authService: authService,
-        eventSubFactory:
-            (
-              _,
-              __,
-              ___,
-              ____,
-              _____,
-              ______,
-              _______,
-              ________,
-              _________,
-              __________,
-            ) => FakeTwitchEventSubService(),
+        eventSubFactory: (_, _, _, _, _, _, _, _, _, _) =>
+            FakeTwitchEventSubService(),
         badgeStoreResolver: () =>
             TwitchBadgeStore(service: FakeTwitchBadgeService()),
         ircSidecarFactory: (_) => FakeSilentIrcSidecar(),
