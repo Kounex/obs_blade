@@ -40,6 +40,39 @@ Details in `AGENTS.md` / `changelog-agent.md`; one line each:
   surface. Pre-upgrade tokens keep working and get the re-login CTA on the
   gated rows.
 
+## Native chat review 2026-11-30 (all platforms)
+
+Threadwell 7c2ea5db (Claude, Codex, Antigravity): native chat vs
+Chatterino / DankChat / Pyre.Chat / Restream / Streamer.bot, code health,
+API features. The full reasoning and sources are in that thread's close.
+
+- **Architecture:** keep the per-platform stores (their transports and
+  lifecycles differ). Extract shared **row context** (search, timeline,
+  combined, Mentions) first, and one timeline scroll / unread widget when
+  a feature next touches the four views. No `ChatEngine` rewrite.
+- **Defect batch, before features:** (1) Twitch pins - capture
+  broadcaster / moderator / request generation before the token await
+  (fetch, pin, unpin); (2) YouTube token refresh single-flight per auth
+  session, no late `invalid_grant` wiping a new sign-in; (3) search rows -
+  Kick `broadcasterId` + `selfDisplayNames`, Twitch search observes
+  `lifecycleVersion`; (4) Twitch user card uses a refreshed token, 401s
+  logged; (5) `CombinedChatStore` persistence: `logFailure` + catch
+  rejected Hive futures; (6) Kick BYO redirect in custom native builds
+  (shipped FOSS hides native chat).
+- **Backlog, ranked (ranks 3-6 depend on the streamer / mod mix - no
+  telemetry):** 1 own-channel YouTube discovery via
+  `liveBroadcasts.list?mine=true` (replaces the `/live` read there);
+  2 cross-platform Mentions & Highlights view; 3 stream info sheet
+  (title / category, Twitch marker + OBS chapter); 4 configurable timeout
+  presets; 5 shoutout, then raid; 6 OBS-aware quick sends; 7 rewards
+  (Twitch redemption rows, Kick accept / reject); 8 Twitch polls, then
+  predictions; 9 bounded history search with operators + chatters list.
+- **Owner decision open:** the unofficial dependencies - YouTube `/live`
+  for other channels, the WebView tracker, `/live_chat` emoji learning
+  (YouTube's developer policy prohibits scraping; free WebView entries
+  and member emojis have no API replacement), Kick reads over its web
+  Pusher transport, the Twitch community backfill.
+
 ## Wave 4 — streamer actions
 
 The Pro gate shipped, so nothing blocks these anymore — pick deliberately;
