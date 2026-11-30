@@ -4,6 +4,71 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - Native chat defect batch A (five small defects)
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch A
+(Threadwell 7c2ea5db). Each defect verified in the code and by a test
+that failed before the fix.
+
+- **A1 Twitch pin race** (`af43586e`): `_fetchPinnedMessage`, `pinMessage`
+  and `unpinMessage` read the channel after the token await and wrote
+  the answer unchecked - A's pin showed in B, a pin / unpin could go to
+  the channel switched to. They now capture broadcaster + moderator up
+  front; a pin generation (bumped by every fetch, unpin, switch, reset)
+  drops stale answers.
+- **A2 YouTube refresh single-flight** (`80c9aa78`): concurrent callers
+  each refreshed, and a refresh that came back after sign-out + new
+  sign-in could sign the new session out (400) or write into the old
+  record. One refresh per session now (`identical` record check, the
+  in-flight future cleared only if it is still the same); a stale answer
+  throws a private error no sign-out path handles, and `init` returns
+  on it.
+- **A3 Twitch user card** (`2e641c41`): the brief was slightly off - the
+  service turned every non-200 into null and the sheet's `catch (_)` hid
+  the rest. The card now takes its token from the new
+  `TwitchChatStore.accessTokenForRead()` (refreshes; null + log on
+  failure); error answers are logged (status only), "no data" answers
+  aren't (empty `data`, the subscription check's 404). Also: Check User
+  Subscription requires `user_id` (Helix reference, 400 without it) -
+  the service never sent it, so the own card's sub row could never show.
+  Facts: dev.twitch.tv/docs/api/reference (users, channels,
+  subscriptions), fetched 2026-11-30.
+- **A4 CombinedChatStore persistence** (`53027e8e`): Hive writes in a sync
+  `try` (a rejected future went unhandled), `focus()` /
+  `returnToCombined()` without any `try`, load / persist failures in
+  `advLog` only. All writes go through `_writeSettings` (awaited, logged
+  per label), loads via `logFailure`; the settings box is injectable
+  for the test.
+- **A5 Kick bring-your-own redirect** (`d03181f2`): real for a build with
+  an empty `KICK_OAUTH_CLIENT_ID` (shipped store / FOSS builds aren't
+  affected: the store build uses the app client, FOSS hides native chat;
+  `tool/foss/prepare.sh` doesn't touch the Kick id). Since 517e659b every
+  build sent the exchange host's callback and the BYO sheet told users to
+  register it; the browser then landed on the host's "Kick did not
+  approve the login" page while the sheet said the page "won't load".
+  `kickRedirectUri()` now feeds authorize, exchange and the sheet:
+  `https://localhost/kick-callback` for a BYO app (Kick's docs recommend
+  localhost and require an exact match). A BYO app registered with the
+  old URL must add the localhost one. BYO-build tests:
+  `dart tool/test_gate.dart --dart-define=KICK_OAUTH_CLIENT_ID= test/chat/kick_byo_redirect_test.dart`.
+- Checklist: Copy (registered value = what the build sends) and
+  Network-facing code (stale answers after an await, store token path
+  for one-off reads, Hive write futures).
+- Not done here: no fresh-context review agent (the coordinator asked for
+  no background agents); no widget shots (no new UI state - the A5 copy
+  change is the BYO branch only, which a default build can't render).
+- **Noticed, not fixed:** Twitch's own `_refreshInFlight` has the
+  cross-session gap A2 fixed for YouTube (cleared unconditionally, a new
+  session can join the old refresh); Kick's store has no session check
+  around its (service-level single-flight) refresh either. Raw stored
+  Twitch tokens are still read by `add_chat_sheet.dart` (`_accessToken`)
+  and `combined_chat_builder_sheet.dart` (`_twitchSearch`). A build with
+  the app client id **and** a compiled-in secret can't finish a Kick
+  sign-in: no exchange-host session, no poll, no paste field.
+- **Device check:** see the plan file § Device check (A1 fast switch +
+  unpin, A2 expired token + re-sign-in, A3 card after expiry + sub row,
+  A5 BYO build sign-in).
+
 ## 2026-11-30 - YouTube chat: Mention @handle, safer long-press
 
 User: a YouTube live screenshot - Super Chats pinned at the top with a

@@ -80,7 +80,11 @@ app-owned client. The shipping path is one OBS Blade Kick app, compiled
 in from gitignored `docs/private/kick_oauth.json`
 (`--dart-define-from-file`); the secret stays out of this public repo.
 Redirect handling is manual-paste (no deep-link infra) — see "open
-decisions" below.
+decisions" below. Since the exchange host, the app-owned client returns
+there; a BYO build (empty `KICK_OAUTH_CLIENT_ID`) still pastes, with
+`https://localhost/kick-callback` (`kickRedirectUri()` feeds authorize,
+exchange and the setup sheet; Kick matches it exactly against the app's
+registration and recommends localhost - 2026-11-30).
 Numeric rate limits are unpublished; handle 429.
 
 ## Channel discovery (Add chat sheet) — verified 2026-10-03

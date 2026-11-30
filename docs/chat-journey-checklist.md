@@ -124,6 +124,11 @@ sheet, no Ban / Timeout - there is no one to act on (2026-11-30).
   settings, Twitch) are checked against the **current official docs**
   when written - consoles move (Google's consent screen is "Google Auth
   Platform" now) - with a deep link where one is stable.
+- A value the user is told to register (redirect URL, callback) is the
+  one the code sends **in that build**, and the page it lands on matches
+  what the copy says happens there (2026-11-30: the Kick bring-your-own
+  setup showed the exchange host's callback, the browser landed on its
+  "did not approve" page while the sheet said "it won't load").
 
 ## Network-facing code
 
@@ -196,6 +201,21 @@ sheet, no Ban / Timeout - there is no one to act on (2026-11-30).
 - A transient failure shown while the chat retries is worded for the
   user; the raw exception (`ClientException: … uri=…`) goes to the log
   only (2026-10-20: the YouTube live lookup showed it as the status).
+- An answer that comes back after an await belongs to the channel /
+  session it was asked for: capture channel, user and a request
+  generation before the await and drop a stale answer - a channel
+  switch, a newer fetch, a local change (unpin) or a sign-out + new
+  sign-in can land meanwhile (2026-11-30: Twitch showed A's pin in B; a
+  late YouTube `invalid_grant` from an old session could sign out the
+  new one). Token refresh: one in flight per session, never shared
+  across sessions.
+- One-off reads outside a store (user cards, pickers) get their token
+  from the store's refresh path, never the raw stored token (it 401s
+  after expiry), and log their failures - no bare `catch (_)` (2026-11-30:
+  Twitch user card).
+- Hive `put` / `delete` return futures that can reject after the
+  in-memory update: await or observe them; a sync `try` around an
+  unawaited write catches nothing (2026-11-30: combined chat settings).
 - Live smoke for new endpoints: a throwaway `flutter test` file; the
   Kick / Cloudflare user-agent notes are in the handoff § Chat
   conventions.

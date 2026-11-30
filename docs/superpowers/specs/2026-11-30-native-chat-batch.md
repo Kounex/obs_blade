@@ -112,7 +112,12 @@ id (empty `kKickOAuthClientId` path / paste flow). Verify against
 match what a BYO app registers), else note "not a defect" with the
 evidence.
 
-Status: _pending_
+Status: done 2026-11-30 - all five real, one commit each (`af43586e` A1,
+`80c9aa78` A2, `2e641c41` A3, `53027e8e` A4, `d03181f2` A5) + docs;
+changelog 2026-11-30 "Native chat defect batch A". A3 also sends the
+`user_id` Check User Subscription requires (the own card's sub row never
+showed). A5 fixed for the empty-client-id build only; the
+id + secret compiled-in config is still broken (see changelog).
 
 ## Batch B - shared row context + search defects
 
@@ -231,3 +236,16 @@ Status: _pending_
 ## Device check (collected)
 
 _Items are appended as agents report._
+
+- **A1:** as a mod, switch channels fast while the pin banner loads, and
+  unpin then switch - each channel shows only its own pin.
+- **A2:** YouTube signed in, token expired (app in the background > 1 h):
+  open the chat, send at once - one refresh, the send works; sign out and
+  back in while the old session's refresh is out - the new session stays.
+- **A3:** open a Twitch user card after the token expired (> 4 h without
+  chat open) - facts load; the own card shows the sub row in a channel
+  you subscribe to; Settings → Logs is quiet for a non-sub (404).
+- **A5:** a build with `--dart-define=KICK_OAUTH_CLIENT_ID=` and a BYO Kick
+  app registering `https://localhost/kick-callback`: sign-in via paste
+  works.
+
