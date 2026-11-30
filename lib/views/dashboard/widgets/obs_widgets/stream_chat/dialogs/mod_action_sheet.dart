@@ -206,7 +206,6 @@ class _ModActionSheetState extends State<ModActionSheet> {
   Widget build(BuildContext context) {
     final event = this.widget.event;
     final name = event.chatterUserName;
-    final maxListHeight = MediaQuery.sizeOf(context).height * 0.5;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -221,8 +220,11 @@ class _ModActionSheetState extends State<ModActionSheet> {
           baseSheetDragHandle(context),
           this._titleRow(context, name),
           const SizedBox(height: AppSpacing.sm),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxListHeight),
+
+          /// The rest of the sheet's height (the sheet body is capped at
+          /// 72 %), not half the screen: with Shoutout the Twitch list no
+          /// longer fit half a 667 pt phone and Ban sat below the cut
+          Flexible(
             child: SingleChildScrollView(
               child: this._timeoutStep
                   ? this._buildTimeoutPresets(context)

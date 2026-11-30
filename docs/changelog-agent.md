@@ -83,9 +83,15 @@ scope test).
   background agents on this run). No local cooldown timer ("try again in
   1:20") - Twitch gives no time; possible later from
   `channel.shoutout.create`. The row doesn't pre-check live state (the
-  live poll can lag 10 s; Twitch's 400 is worded instead). The
-  sheet's list is capped at half the screen, so on short phones Ban now
-  sits one scroll lower.
+  live poll can lag 10 s; Twitch's 400 is worded instead).
+- **Mod sheet height (review follow-up):** the Twitch, Kick and YouTube
+  message mod sheets capped their list at half the screen; with Shoutout
+  (+ Reply) the Twitch list is 8 rows and on a 375 x 667 phone Ban sat
+  fully below the cut with no scroll cue. The list now takes the rest of
+  the sheet (`Flexible` inside the 72 % sheet body): all 8 rows fit at
+  667 pt (test asserts Ban is on screen and tappable without scrolling;
+  fails on the old layout); a 320 x 568 phone still scrolls, the cut row
+  shows. Shots at 375 x 667 and 320 x 568 looked at, deleted.
 - **Device check:**
   - Update with an existing Twitch session: chat reads and sends, the
     Shoutout row says "Sign in again for shoutouts"; tapping it runs the

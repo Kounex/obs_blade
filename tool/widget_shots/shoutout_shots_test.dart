@@ -89,13 +89,20 @@ void main() {
       if (!kTwitchStreamToolsScopes.contains(scope)) scope,
   ];
 
+  /// As a mod sees it (Reply with write access)
   Widget sheet() => ShotsHarness.inSheet(
-    () => ModActionSheet(event: event, onFailure: (_) {}, onCopy: () {}),
+    () => ModActionSheet(
+      event: event,
+      onFailure: (_) {},
+      onCopy: () {},
+      onReply: () {},
+    ),
   );
 
   for (final (suffix, size) in [
     ('phone', kShotPhone),
-    ('narrow', const Size(320, 640)),
+    ('se', const Size(375, 667)),
+    ('narrow', const Size(320, 568)),
     ('tablet', kShotTablet),
   ]) {
     testWidgets('mod sheet, available, $suffix', (tester) async {

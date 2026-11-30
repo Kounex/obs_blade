@@ -841,6 +841,53 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('375 x 667 phone (iPhone SE / 8): every row of a mod\'s '
+        'sheet incl. Reply, Shoutout and Ban shows without scrolling', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(375, 667) * 2.0;
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      grantScopes(const ['moderator:manage:shoutouts']);
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () =>
+                      showModActionSheet(context, event, onReply: () {}),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reply'), findsOneWidget);
+      expect(find.text('Shoutout Useru1'), findsOneWidget);
+      final scroll = tester.getRect(
+        find.descendant(
+          of: find.byType(ModActionSheet),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      final ban = tester.getRect(find.text('Ban'));
+      expect(ban.bottom, lessThanOrEqualTo(scroll.bottom));
+      expect(ban.bottom, lessThanOrEqualTo(667.0));
+
+      /// Tappable where it is - no scroll first
+      await tester.tap(find.text('Ban'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ban Useru1?'), findsOneWidget);
+    });
+
     testWidgets('no row on your own message', (tester) async {
       grantScopes(const ['moderator:manage:shoutouts']);
       final event = chatMessage('m1', 'user-1');
