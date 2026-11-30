@@ -114,6 +114,29 @@ screen-reader semantics — each row collapses into one
 (raw-field label, not the rendered span tree) with `onTap`/`onLongPress`
 as the two exposed actions.
 
+**Mentions & highlights (E1, 2026-11-30):** the native chat bar's @ tile
+(every platform and Combined; hidden at 320 pt beside a signed-out
+sign-in pill) opens one cross-platform list of buffered messages that
+mention the user or match a keyword / highlighted user - the rows the
+timelines wash (`chatHighlightMatch` / `ChatHighlightRules`, own messages
+and what the chat hides left out). `ChatMentionsStore` (GetIt, follows
+the platform stores via `_chatStoreCreated`, never creates one; per-
+platform `ChatMentionSource`s) observes each live list and matches a row
+once on arrival, rescans only on rule / sign-in changes; rooms come from
+each store's `bufferedRooms()` (the selected room's live list + the
+snapshots of rooms switched away from - only the selected room receives
+rows). Rows leave with their buffer (cap / erase signals via
+`ChatBufferEvictionListener` on `ChatHistoryStore`, other removals
+checked against the buffers). Badge = live matches since the sheet was
+last opened (not backfill), in memory. Rows draw with
+`ChatRowContext.forPlatform(platform, channel: room)` (another room: its
+own Kick owner id, no mod sheet, no Twitch chatter colors). Tap:
+`showChatMentionRoom` (Combined source -> `focus`, other room ->
+`CombinedChatStore.leaveFor` then select), then a
+`ChatJumpRequest` the Twitch / Kick / YouTube timelines consume through
+`ChatMessageJump` (scroll to + flash; one helper, not a shared timeline
+widget). No new connections, quota or scopes.
+
 ## Combined chat (waves 1-3 shipped)
 
 `ChatType.Combined`

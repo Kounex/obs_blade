@@ -4,6 +4,102 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - E1: Mentions & highlights view
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch E,
+E1. Commits `29f47f5b` (shared match rule), `3b0018ff` (buffered-room
+reads, channel-aware `ChatRowContext`, eviction listener), `66a9bb71`
+(`ChatMentionsStore`), `5f6ac42c` (Kick row context fix), `9363c486`
+(timeline jump), `46cc39ee` (sheet, @ tile, tap / long press),
+`05df11f6` (320 pt pill + empty-state polish from the shots), plus docs.
+
+- **What:** an @ tile in the native chat bar (Twitch, YouTube, Kick,
+  Combined; phone and tablet) with a badge of matches since the sheet
+  was last opened. The sheet lists, newest first and across platforms,
+  every buffered message that names the user or matches a highlight
+  keyword / highlighted user - each in its platform's own row with its
+  own room's facts, under platform icon, channel name and time. Filters
+  All / Mentions / Highlights, plus a platform filter when rows come from
+  more than one platform. Empty: highlighting off (link to options →
+  Highlights), not signed in anywhere (keyword / user highlights still
+  work), nothing yet.
+- **Source:** only what the stores already buffer - no connection, quota
+  or scope. Facts from the code, not the platforms: every store is live
+  for its **selected** room only; other rooms are snapshots kept from the
+  last switch (Twitch also files EventSub rows that land mid-switch).
+  So the list covers the selected rooms live and earlier rooms as they
+  were left. Own messages and what the chat hides (ignored users, mute
+  words in hide mode) stay out; Kick system rows and authorless /
+  non-message YouTube events too.
+- **How:** `ChatHighlightRules` / `chatHighlightMatch` - one rule for the
+  rows' wash and the list (rows refactored onto it, unchanged). The store
+  observes each live `ObservableList` and matches a row once (switch-back
+  re-adds are skipped by identity); a full rescan only on attach and on
+  a highlight / filter setting or sign-in change. Removals: cap
+  evictions, removed channels and sign-out wipes come through
+  `ChatHistoryStore`'s new `ChatBufferEvictionListener` (also for the
+  snapshots); anything else leaving a live list (Kick `/clear`) is
+  checked against `bufferedRooms()` after the mutation - a switch only
+  moves rows. Badge = set of unread keys (eviction can't make it drift).
+- **Tap:** shows the room (Twitch own channel = `selectChannel(null)`);
+  in Combined a combo source **focuses** its platform (combo kept, "↩
+  Combined"), any other room leaves Combined through the new
+  `CombinedChatStore.leaveFor`, which waits for the restore - switching
+  the type alone let the async restore switch the room back after the
+  tap (test with a 40 ms EventSub move fails without it). Then the
+  timeline scrolls to the row and flashes it if it is still buffered
+  (`ChatMessageJump`: one helper used by the Twitch / Kick / YouTube
+  views - the Combined view never gets a jump, a tap always lands in a
+  platform view; walks the lazy list from the built rows, unpins and
+  holds scrollback; the request waits up to 10 s for a Twitch restore,
+  dies with its row). The global engine flips to Native if it was WebView
+  (a Combined user can have it on WebView). **Long press:** the
+  platform's mod sheet only in the room the platform shows (mod actions
+  act on the selected room), else Copy; no Reply from the list.
+- **Taste calls:** newest first; history rows listed but not counted; the
+  sheet marks read on open and close; at 320 pt signed out the tile
+  hides beside the sign-in pill (it truncated to "Connec"); no tablet
+  side pane (the same sheet).
+- **Tests:** `chat_highlight_helper_test` (match kinds),
+  `chat_row_context_test` (other-room factories), `chat_mentions_store_test`
+  (Twitch / Kick / YouTube arrivals with room facts, own / history /
+  hidden rows, settings rescan, switch away and back keeps list and badge,
+  cap eviction, removed channel, logout, Kick `/clear` drops only that
+  room, tombstone swap, jump request lifecycle; a mutation that drops rows
+  on any removal fails 5 of them), `chat_message_jump_test` (scrolls a row
+  far up into view, leaves the bottom, the next arrival doesn't pull back,
+  other room / expired requests), `chat_mentions_sheet_test` (mixed rows +
+  filters, empty states, Copy-only long press off the selected room,
+  badge count + clear, tap → other platform, Twitch own channel, Combined
+  focus and leave), `channel_mod_entry_test` (three tiles). Widget shots
+  `tool/widget_shots/mentions_shots_test.dart` (sheet, three empty
+  states, bar with badge, Kick signed out; phone / 320 / tablet) looked
+  at, PNGs deleted. Gate `test/chat`: 2045 passed, 7 skipped, 0 test failures; `youtube_emoji_ui_test` failed only to load (runner flake, 3 attempts) and passed alone (6) - 2051 passed in all.
+- **Deviations:** no fresh-context review agent (no background agents on
+  the NAS); no Reply action in the list.
+- **Device check:**
+  - Signed in on Twitch + Kick (+ YouTube): someone writes your name in
+    each → the @ badge counts them, the sheet lists them with channel
+    and time; opening clears the badge.
+  - Add a keyword: older buffered matches appear without raising the
+    badge; remove it → they go.
+  - Switch to another channel and back: list and badge unchanged. A
+    mention in a channel you switched away from opens that channel and
+    flashes the row; in a busy chat (500+ rows since) it's gone from the
+    list.
+  - Twitch own-channel mention while viewing another channel: lands on
+    "You", the mod shield behaves as on your own channel.
+  - Combined: a mention in a combo source → that platform's view on the
+    combo channel with "↩ Combined", scrolled to it; a mention from a
+    channel outside the combo → Combined is left, the chat stays on that
+    channel (not the pre-combo one).
+  - Long press: mod sheet for the channel on screen, Copy for another.
+  - Highlighting off (no self mentions, no keywords / users): "Highlighting
+    is off" → Highlight options opens the page.
+  - Kick read anonymously with a keyword set: matches listed while signed
+    out; 320 pt phone signed out: the sign-in pill keeps its text, no @.
+  - Tablet: same sheet, centered.
+
 ## 2026-11-30 - D1 follow-up: Kick stream tools scopes on demand
 
 Coordinator decision after the D1/D2 review: Kick's docs don't say

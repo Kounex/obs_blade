@@ -329,7 +329,26 @@ eviction-frozen state Codex flagged). Twitch chatters list
 (`GET /helix/chat/chatters`, paged, mod or broadcaster) from the channel
 mod sheet, tapping opens the user card.
 
-Status: _pending_
+Status: E1 done: `29f47f5b`, `3b0018ff`, `66a9bb71`, `5f6ac42c`,
+`9363c486`, `46cc39ee`, `05df11f6` - `ChatMentionsStore` (GetIt, attaches
+via `_chatStoreCreated`, never creates a store) observes each store's live
+list and matches once per row with the shared `chatHighlightMatch`
+(rows refactored onto it); rooms via each store's `bufferedRooms()`
+(selected room live, the rest snapshots); evictions / erasures through a
+new `ChatBufferEvictionListener` on `ChatHistoryStore`. Channel-aware
+factories: `ChatRowContext.twitch(store, channel:)`, `.kick(store,
+slug:)`, `.youTube(store, label:)`, `forPlatform(platform, channel:)` -
+another room gets its own Kick owner id, no mod sheet, no Twitch chatter
+colors. @ tile + badge in the chat bar (all types; hidden at 320 pt
+beside a signed-out pill), sheet in `chat_mentions_sheet.dart`. Tap:
+Combined source -> `focus`; other room -> `CombinedChatStore.leaveFor`
+(new; waits for the restore). Scroll-to: `ChatMessageJump`, one helper
+in the Twitch / Kick / YouTube views (not a shared timeline widget; the
+Combined view never needs it). Taste calls: newest first, history rows
+listed not counted, read on open + close, no tablet side pane, no Reply
+from the list, Copy-only long press off the selected room. Deviation:
+no fresh-context review agent. Gate `test/chat`: 2045 passed, 7 skipped, 0 test failures; `youtube_emoji_ui_test` failed only to load (runner flake, 3 attempts) and passed alone (6) - 2051 passed in all. Changelog
+2026-11-30 "E1".
 
 ## Device check (collected)
 
@@ -414,3 +433,13 @@ _Items are appended as agents report._
   offline target) and whether an offline raider is refused. OBS keeps
   streaming throughout. 11 starts / cancels in 10 min -> the limit text.
   Combined: Twitch tab has the Raid part, Kick's doesn't.
+- **E1:** mentions on Twitch / Kick / YouTube raise the @ badge and list
+  with channel + time; opening clears it; a new keyword lists older
+  matches without a badge; switch away and back leaves list + badge as
+  they were; a mention in another channel opens it and flashes the row
+  (gone from the list after 500+ newer rows); Twitch own-channel mention
+  from another channel lands on "You"; Combined: combo source -> focused
+  platform with "↩ Combined", outside the combo -> Combined left and the
+  chat stays on that channel; long press = mod sheet on screen, Copy
+  elsewhere; highlighting off -> link opens Highlights; Kick anonymous
+  keyword matches; 320 pt signed out keeps the pill's text; tablet.
