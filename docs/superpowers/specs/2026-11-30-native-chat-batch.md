@@ -1,0 +1,233 @@
+# Native chat: defect batch + backlog build (2026-11-30)
+
+Source: native chat review, Threadwell 7c2ea5db (decision in its close;
+`threadwell show 7c2ea5db-a50e-4a63-916c-f5414d02e50d`), summarised in
+`docs/chat-native-roadmap.md` § "Native chat review 2026-11-30".
+Owner (2026-11-30): build all six defects and backlog features 1, 2, 3, 4,
+5, 8, 9. **Not now:** 6 (OBS-aware quick sends), 7 (rewards). The
+unofficial-dependency question stays open; nothing here adds or removes a
+web read.
+
+This file is the shared brief: one agent builds one item, in the order
+below, one at a time (NAS: never in parallel). Each item ends in its own
+commit(s) on `master`; a status line under the item says what landed.
+
+## Rules for every item
+
+- Read `AGENTS.md` (repo root) and `.claude/skills/feature-work/SKILL.md`
+  first. Follow phases 1-6 of the skill; skip phase 0 (owner already
+  decided; on a taste call pick the conventional option and note it in
+  the status line) and phase 7 (the coordinator reports).
+- **Clean seams, no context stuffing:** a feature gets its own
+  service / store slice / widget files on the existing patterns
+  (`twitch_moderation_service.dart`, `ChannelModSheet`, mod sheets). Don't
+  grow the 2-3k-line stores with unrelated logic when a small
+  collaborator class does it; don't thread new parameters through five
+  widgets when a shared context object (§ B1) or GetIt store fits.
+- Facts from the platform's **official API reference** (fetch it; don't
+  rely on memory) plus `docs/*-audit.md`. Fakes under `test/chat/support/`
+  start from the awkward answers (401, 403, 404, 429, empty lists,
+  missing keys, Brand Account, not live).
+- Failures go through `GeneralHelper.logFailure`. Copy follows
+  `docs/chat-journey-checklist.md` § Copy.
+- Persistence: append Hive fields / settings keys, never renumber, safe
+  default for existing installs. MobX: run `build_runner` once after the
+  annotated edits; commit the `.g.dart`.
+- Tests: `dart tool/test_gate.dart <touched test paths>` (it retries the
+  NAS flutter_tester load flake), `flutter test -j 1` only. `dart analyze`
+  0 new issues (`tool/widget_shots/add_chat_shots_test.dart` has
+  pre-existing `kBaseSheetMaxWidth` errors - not yours).
+- New UI: a spec in `tool/widget_shots/` for each new state (phone,
+  320 pt, tablet), run `tool/widget_shots/run.sh <spec>`, look at the
+  PNGs, delete them afterwards (keep `/tmp` small).
+- Pro gating: native chat is already Pro-gated; new actions inside it
+  need no extra gate.
+- Docs per item: `docs/changelog-agent.md` entry (dated 2026-11-30 or the
+  actual date), the relevant audit / `docs/chat-engines.md` line, and a
+  row in `docs/chat-journey-checklist.md` for any new kind of miss.
+  Anything not verifiable without a live account goes into that
+  changelog entry's **Device check** list - never claim it verified.
+- Never touch `docs/private/`. Don't push (the coordinator pushes per
+  batch). Commit message trailer:
+  `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Report back tersely: commits, files, test counts, deviations from this
+  brief, device-check items, anything you found but didn't fix.
+
+## Scope bundles (decided here, used by A-batch features)
+
+New scopes go into **their own bundle constant**, requested at sign-in
+but **not** required by `isSignedIn` / `canWrite` (pattern:
+`kTwitchManageModToolingScopes`). Older tokens keep working; only the
+new rows show the existing sign-in-again CTA. Each platform's bundle
+lands **once, complete**, in the first item that needs it, so users
+re-consent once. Verify every name against the current reference.
+
+- **Twitch `kTwitchStreamToolsScopes`:** `channel:manage:broadcast`
+  (title / category, stream markers), `moderator:manage:shoutouts`,
+  `channel:manage:raids`, `channel:manage:polls`,
+  `channel:manage:predictions`, `moderator:read:chatters`. Lands with
+  C3 (shoutout) - the first user.
+- **Kick `kKickStreamToolsScopes`:** `channel:write` (PATCH channel
+  title / category). `kKickChatScopes` stays exactly as is -
+  `kick_chat.dart:360` requires all of it. Check whether the Kick app
+  registration has to enable the scope (owner action in the Kick
+  developer settings - list it, don't block on it) and that the token
+  proxy passes the scope list through untouched. Lands with D1.
+- **YouTube:** nothing new (`youtube` scope covers `liveBroadcasts.list`
+  and `liveChatBans`).
+- Test from a pre-upgrade token: chat still reads / sends, the new rows
+  show the CTA.
+
+## Batch A - small defects
+
+**A1 Twitch pin race.** `_fetchPinnedMessage`
+(`lib/stores/views/twitch_chat.dart` ~1705-1771) writes `pinnedMessage`
+after the token await with no channel / generation check; pin / unpin
+completions likewise. Capture broadcaster, moderator and a request
+generation before the await; drop stale results. Test: switch channel
+while a fetch is pending -> B never shows A's pin.
+
+**A2 YouTube refresh single-flight.** `_validAccessToken`
+(`lib/stores/views/youtube_chat.dart` ~2512) has no in-flight guard
+(Twitch and Kick do). One refresh per auth session; a late
+`invalid_grant` / failure from an older session must not sign out or
+overwrite a newer sign-in (identity check before `auth.save()` /
+sign-out). Tests: two concurrent callers -> one refresh call; sign-out +
+new sign-in while the old refresh is pending -> new session intact.
+
+**A3 Twitch user card token.** The user card reads the raw stored
+token without the refresh path, and its service swallows a 401
+(`catch (_)` -> null) without `logFailure`. Verify, then route through
+the store's valid-token path and log failures. Test with a 401 fake.
+
+**A4 CombinedChatStore persistence.** `advLog` where `logFailure`
+belongs; Hive writes whose futures can reject unobserved. Verify each
+call site, switch to `logFailure`, catch rejected futures.
+
+**A5 Kick bring-your-own-app redirect.** Shipped FOSS hides native chat;
+the defect is only in self-compiled builds with their own Kick client
+id (empty `kKickOAuthClientId` path / paste flow). Verify against
+`tool/foss/prepare.sh`, `kick_auth_service.dart` and
+`kick_setup_sheet.dart`; fix if real (the redirect / setup copy must
+match what a BYO app registers), else note "not a defect" with the
+evidence.
+
+Status: _pending_
+
+## Batch B - shared row context + search defects
+
+**B1 Row context.** Extract what a message row needs about its room
+into one object (e.g. `ChatRowContext`: platform, source channel id /
+login, broadcaster id, self display names for mention highlighting,
+lifecycle / tombstone version, mod capability). Built by each store
+(or a small factory beside it), consumed by the timeline views,
+`NativeCombinedChatView`, `ChatSearchSheet`. Pure refactor first
+(behaviour-identical, existing tests green), then:
+
+**B2 Search defects.** `chat_search_sheet.dart` (~330, ~434) builds
+`KickChatMessageRow` without `broadcasterId` (channel 7TV emotes show as
+text) and without `selfDisplayNames`; standalone Twitch search doesn't
+observe `lifecycleVersion` (live deletes don't dim). Fix via B1. Tests
+per platform.
+
+Only extract the shared scroll / unread widget if a later item touches
+all four views anyway.
+
+Status: _pending_
+
+## Batch C - small features
+
+**C1 Own-channel YouTube discovery.** `liveBroadcasts.list`
+`?part=snippet,status&mine=true&broadcastType=all` (1 unit; filter
+`lifeCycleStatus == live` / testing client-side; `mine` excludes
+`broadcastStatus`). Use it for the signed-in "You" channel instead of the
+`/live` page read (`youtube_live_resolver.dart`); other channels keep
+the current path (owner decision pending). Brand Account: `mine=true`
+returns the selected channel's broadcasts - check the audit. Several
+live broadcasts -> pick the most recently started, note it. Fakes: none
+live, one live, two, 401, 403 quota, 403 `liveStreamingNotEnabled`.
+Signed-out keeps today's behaviour.
+
+**C2 Configurable timeout presets.** Today a fixed list in
+`dialogs/mod_action_sheet.dart:97`. Settings (per-platform limits:
+Twitch 1 s-14 d, Kick minutes 1-10080, YouTube fixed 300 s only - check
+`youtube_mod_action_sheet.dart` and the audit) editable from the native
+chat options sheet: add / remove / reorder, reset to defaults, labels
+derived from duration. Persist in settings (Hive key, safe default =
+today's list). Every mod sheet reads the same presets, clamped / filtered
+per platform. Note YouTube's 200 units per ban/timeout in the editor.
+
+**C3 Twitch shoutout.** Lands `kTwitchStreamToolsScopes` (all six).
+`POST /helix/chat/shoutouts` from the Twitch user card / mod sheet,
+for broadcaster and mods. Must be live; cooldowns (2 min global,
+60 min per target) -> map Twitch's 429 / 400 answers to clear copy;
+can't shout out yourself. Pre-upgrade token -> CTA row.
+
+Status: _pending_
+
+## Batch D - medium features
+
+**D1 Stream info sheet.** Lands `kKickStreamToolsScopes`. One sheet
+(entry: the native chat options sheet + channel mod sheet header on the
+user's own channel; tablet same sheet) per platform the user owns:
+- Twitch: `GET/PATCH /helix/channels` (title, game via
+  `GET /helix/search/categories`), broadcaster only.
+- Kick: `GET /public/v1/channels`, `PATCH /public/v1/channels`
+  (`stream_title`, `category_id`; categories via
+  `GET /public/v1/categories?q=`).
+- YouTube: title edit is `liveBroadcasts.update` (50 units, needs the
+  full snippet incl. `scheduledStartTime`) - include only if it is safe
+  with the snippet round-trip; else out, noted.
+- **Marker:** `POST /helix/streams/markers` (live, VOD storage on; 
+  description <= 140). When OBS is connected and recording, also
+  `CreateRecordChapter` (obs-websocket 5.5+, Hybrid MP4 only - check
+  `docs/obs-protocol-gotchas.md` and the obs-websocket source). Report
+  each result separately ("Marker set / Chapter not supported by this
+  recording format").
+In Combined, the sheet shows a tab per owned source.
+
+**D2 Twitch raid.** `POST /helix/raids` (to_broadcaster_id via the
+existing channel search), `DELETE /helix/raids` to cancel during the
+countdown; broadcaster only, must be live. Confirm via the `channel.raid`
+EventSub event if already subscribed, else a countdown hint. Fully
+independent of OBS Stop Streaming. Entry: stream info sheet or channel
+mod sheet on own channel.
+
+Status: _pending_
+
+## Batch E - large features
+
+**E1 Mentions & Highlights view.** Cross-platform list of messages that
+mention the user or match highlight keywords / highlighted users, across
+the rooms the stores have buffered (no new connections, quota or
+scope). Phone: sheet from the chat bar with an unread badge; tablet: the
+same sheet (side pane only if it falls out cleanly). Rows use B1's
+context; tapping a row switches to that room (Combined: focus the
+platform) and scrolls to / flashes the message if still buffered, long
+press opens the platform's sheet. Read state in memory per session (no
+persistence unless trivial). Uses the shared matcher
+`chat_highlight_helper.dart`.
+
+**E2 Twitch polls, then predictions.** Broadcaster only.
+`GET/POST/PATCH /helix/polls` (2-5 choices, 15-1800 s, channel points
+voting optional) and `/helix/predictions` (2-10 outcomes, 30-1800 s
+window, lock / resolve / cancel). Live progress via EventSub
+`channel.poll.*` / `channel.prediction.*` on the existing session
+(subscribe only when the scope is present). UI: a sheet from the
+channel mod sheet; a compact live banner in the chat while one runs
+(pattern: pinned banner). Ship polls as one commit set, predictions as a
+second.
+
+**E3 Search upgrade + chatters list.** Over `ChatHistoryStore`
+(`lib/stores/views/chat_history.dart`): operators `from:`, `has:link`,
+`is:first-msg`, `is:deleted`, plain text; **bounded query and lazy
+results** (200k rows possible - page, never load all; check the
+eviction-frozen state Codex flagged). Twitch chatters list
+(`GET /helix/chat/chatters`, paged, mod or broadcaster) from the channel
+mod sheet, tapping opens the user card.
+
+Status: _pending_
+
+## Device check (collected)
+
+_Items are appended as agents report._
