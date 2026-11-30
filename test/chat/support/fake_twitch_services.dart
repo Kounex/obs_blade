@@ -34,6 +34,11 @@ class FakeTwitchAuthService extends TwitchAuthService {
   List<bool> validateResults = <bool>[];
   final List<String> validatedTokens = <String>[];
   int refreshCalls = 0;
+  String? lastRefreshToken;
+
+  /// Access token a refresh hands out (default: [token]'s), decided at
+  /// call time.
+  String? refreshedAccessToken;
 
   /// When set, [refreshToken] waits on it — lets a test overlap refreshes.
   Completer<void>? refreshGate;
@@ -110,10 +115,12 @@ class FakeTwitchAuthService extends TwitchAuthService {
   @override
   Future<TwitchToken> refreshToken(String refreshToken) async {
     this.refreshCalls++;
+    this.lastRefreshToken = refreshToken;
+    final accessToken = this.refreshedAccessToken ?? token.accessToken;
     await this.refreshGate?.future;
     if (this.failRefreshWith != null) throw this.failRefreshWith!;
     return TwitchToken(
-      accessToken: token.accessToken,
+      accessToken: accessToken,
       refreshToken: token.refreshToken,
       expiresIn: token.expiresIn,
       scope: this.tokenScopes,

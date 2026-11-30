@@ -2462,6 +2462,111 @@ void main() {
     });
   });
 
+  group('token refresh across sessions', () {
+    Future<TwitchAuth> restoreExpiring() async {
+      await authBox().put(
+        TwitchAuth.kBoxKey,
+        TwitchAuth(
+          accessToken: 'old-token',
+          refreshToken: 'refresh-old',
+          expiresAtMs: DateTime.now().millisecondsSinceEpoch + 3600 * 1000,
+          scopes: const ['user:read:chat'],
+          userId: 'user-1',
+          userLogin: 'kounex',
+        ),
+      );
+      await store.init();
+      final auth = authBox().get(TwitchAuth.kBoxKey)!;
+      auth.expiresAtMs = 0;
+      await auth.save();
+      authService.refreshCalls = 0;
+      return auth;
+    }
+
+    test('a dead refresh from a logged-out session leaves the new login '
+        'alone', () async {
+      await restoreExpiring();
+      final gate = authService.refreshGate = Completer<void>();
+      authService.failRefreshWith = const TwitchAuthException(
+        'Token refresh failed (400)',
+        statusCode: 400,
+      );
+      final stale = store.connectChat();
+      await pumpEventQueue();
+
+      authService.refreshGate = null;
+      await store.logout();
+      await store.startLogin();
+      await pumpEventQueue();
+      final fresh = authBox().get(TwitchAuth.kBoxKey);
+      expect(store.authState, TwitchAuthState.loggedIn);
+      expect(fresh, isNotNull);
+
+      gate.complete();
+      await stale;
+      await pumpEventQueue();
+
+      expect(store.authState, TwitchAuthState.loggedIn);
+      expect(store.authError, isNull);
+      expect(authBox().get(TwitchAuth.kBoxKey), same(fresh));
+    });
+
+    test('a late refresh success from a logged-out session doesn\'t '
+        'overwrite the new login', () async {
+      await restoreExpiring();
+      authService.refreshedAccessToken = 'access-old-refreshed';
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.accessTokenForRead();
+      await pumpEventQueue();
+
+      authService
+        ..refreshGate = null
+        ..refreshedAccessToken = null;
+      await store.logout();
+      await store.startLogin();
+      await pumpEventQueue();
+      final fresh = authBox().get(TwitchAuth.kBoxKey)!;
+
+      gate.complete();
+      expect(await stale, isNull);
+      await pumpEventQueue();
+
+      expect(authBox().get(TwitchAuth.kBoxKey), same(fresh));
+      expect(fresh.accessToken, 'access-1');
+    });
+
+    test('a new session does not join the old session\'s refresh', () async {
+      await restoreExpiring();
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.accessTokenForRead();
+      await pumpEventQueue();
+
+      await authBox().put(
+        TwitchAuth.kBoxKey,
+        TwitchAuth(
+          accessToken: 'new-token',
+          refreshToken: 'refresh-new',
+          expiresAtMs: 0,
+          scopes: const ['user:read:chat'],
+          userId: 'user-1',
+          userLogin: 'kounex',
+        ),
+      );
+      authService
+        ..refreshGate = null
+        ..refreshedAccessToken = 'new-refreshed';
+      final fresh = await store.accessTokenForRead();
+
+      expect(fresh, 'new-refreshed');
+      expect(authService.refreshCalls, 2);
+      expect(authService.lastRefreshToken, 'refresh-new');
+
+      gate.complete();
+      expect(await stale, isNull);
+      expect(authBox().get(TwitchAuth.kBoxKey)!.accessToken, 'new-refreshed');
+    });
+  });
+
   group('pinned messages', () {
     late FakeTwitchModerationService moderationService;
 

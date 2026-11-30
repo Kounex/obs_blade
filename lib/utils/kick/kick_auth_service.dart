@@ -152,6 +152,10 @@ class KickAuthService {
   /// refresh instead.
   Future<KickToken>? _refreshInFlight;
 
+  /// The refresh token [_refreshInFlight] runs for - a different one (a
+  /// new sign-in) never joins it and gets the old account's tokens.
+  String? _refreshInFlightToken;
+
   KickAuthService({http.Client? client, Random? random})
     : _client = client ?? RenewingHttpClient(),
       _random = random ?? Random.secure();
@@ -335,15 +339,20 @@ class KickAuthService {
 
   /// Exchange a refresh token for a new token pair. Kick rotates BOTH
   /// tokens on refresh — callers must persist both. Single-flight: a
-  /// concurrent refresh shares the in-flight one (see [_refreshInFlight]).
+  /// concurrent refresh of the same refresh token shares the in-flight
+  /// one (see [_refreshInFlight]).
   Future<KickToken> refreshToken(String refreshToken) {
     final inFlight = this._refreshInFlight;
-    if (inFlight != null) return inFlight;
+    if (inFlight != null && this._refreshInFlightToken == refreshToken) {
+      return inFlight;
+    }
     final future = this._refresh(refreshToken);
     this._refreshInFlight = future;
+    this._refreshInFlightToken = refreshToken;
     return future.whenComplete(() {
       if (identical(this._refreshInFlight, future)) {
         this._refreshInFlight = null;
+        this._refreshInFlightToken = null;
       }
     });
   }

@@ -115,8 +115,10 @@ abstract class _TwitchChatStore with Store {
   final List<String> _evictedWhileHeld = [];
   static const Duration kRefreshWindow = Duration(minutes: 5);
 
-  /// The shared refresh behind [_validAccessToken] while one is running.
+  /// The shared refresh behind [_validAccessToken] while one is running,
+  /// for [_refreshInFlightAuth]'s session only (one refresh per session).
   Future<String>? _refreshInFlight;
+  TwitchAuth? _refreshInFlightAuth;
 
   final TwitchAuthService _authService;
   final TwitchEventSubService Function(
@@ -679,6 +681,10 @@ abstract class _TwitchChatStore with Store {
           await this._validAccessToken(forceRefresh: true),
         );
       }
+    } on _StaleTwitchSession {
+      /// Logged out / in again while the refresh was out: that flow
+      /// already set the state.
+      return;
     } on TwitchAuthException catch (e) {
       if (!_TwitchChatStore._isDeadRefresh(e)) {
         GeneralHelper.logFailure('Twitch token restore failed', e);
@@ -864,6 +870,10 @@ abstract class _TwitchChatStore with Store {
       /// Live poll starts when EventSub reports connected (see
       /// [_onEventSubState]) — not here, so a failed handshake never
       /// leaves a dangling Timer in tests.
+    } on _StaleTwitchSession {
+      /// The session this connect ran for is gone - the new one connects
+      /// on its own.
+      return;
     } on TwitchAuthException catch (e) {
       // Wipe the stored session only on a definitive auth failure: a
       // 401/403 on refresh means the refresh token is dead, and a null
@@ -2056,13 +2066,39 @@ abstract class _TwitchChatStore with Store {
     if (!forceRefresh && !auth.expiresWithin(kRefreshWindow)) {
       return auth.accessToken;
     }
-    return this._refreshInFlight ??= this
-        ._refreshAuth(auth)
-        .whenComplete(() => this._refreshInFlight = null);
+    final inFlight = this._refreshInFlight;
+    if (inFlight != null && identical(this._refreshInFlightAuth, auth)) {
+      return inFlight;
+    }
+    late final Future<String> refresh;
+    refresh = this._refreshAuth(auth).whenComplete(() {
+      if (identical(this._refreshInFlight, refresh)) {
+        this._refreshInFlight = null;
+        this._refreshInFlightAuth = null;
+      }
+    });
+    this._refreshInFlight = refresh;
+    this._refreshInFlightAuth = auth;
+    return refresh;
   }
 
+  /// Whether [auth] is still the stored session (not logged out, wiped or
+  /// replaced by a new login).
+  bool _isCurrentSession(TwitchAuth auth) =>
+      identical(this._authBox.get(TwitchAuth.kBoxKey), auth);
+
   Future<String> _refreshAuth(TwitchAuth auth) async {
-    final token = await this._authService.refreshToken(auth.refreshToken);
+    final TwitchToken token;
+    try {
+      token = await this._authService.refreshToken(auth.refreshToken);
+    } catch (_) {
+      /// A dead grant (or an offline failure) of a session that is
+      /// already gone must not log out - or fail - the one that
+      /// replaced it.
+      if (!this._isCurrentSession(auth)) throw const _StaleTwitchSession();
+      rethrow;
+    }
+    if (!this._isCurrentSession(auth)) throw const _StaleTwitchSession();
     auth
       ..accessToken = token.accessToken
       ..refreshToken = token.refreshToken ?? auth.refreshToken
@@ -3071,4 +3107,14 @@ abstract class _TwitchChatStore with Store {
     await this._liveMessages.close();
     await this._activityEvents.close();
   }
+}
+
+/// A token refresh whose session ended (logout, wipe, new login) while it
+/// was out. Not a [TwitchAuthException], so no caller logs the current
+/// session out over it.
+class _StaleTwitchSession implements Exception {
+  const _StaleTwitchSession();
+
+  @override
+  String toString() => 'Twitch session ended during a token refresh';
 }

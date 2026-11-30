@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/types/classes/kick/kick_channel.dart';
 import 'package:obs_blade/types/classes/kick/kick_chat_message.dart';
 import 'package:obs_blade/types/classes/kick/kick_pusher_event.dart';
+import 'package:obs_blade/types/classes/kick/kick_token.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/kick/kick_auth_service.dart';
@@ -1063,6 +1065,78 @@ void main() {
       final stored = authBox().get(KickAuth.kBoxKey);
       expect(stored?.accessToken, 'access-new');
       expect(stored?.refreshToken, 'refresh-new');
+    });
+
+    Future<KickAuth> signInAgain() async {
+      await store.logout();
+      await store.beginLogin();
+      expect(
+        await store.completeLogin(
+          'https://localhost/kick-callback?code=code-1&state=test-state',
+        ),
+        isTrue,
+      );
+      return authBox().get(KickAuth.kBoxKey)!;
+    }
+
+    test('a dead refresh from a signed-out session leaves the new sign-in '
+        'alone', () async {
+      configure();
+      final expired = validAuth()
+        ..expiresAtMs = DateTime.now().millisecondsSinceEpoch - 1000;
+      await authBox().put(KickAuth.kBoxKey, expired);
+      authService.refreshThrows = const KickAuthException(
+        'Token refresh failed (400)',
+        statusCode: 400,
+      );
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.init();
+      await pumpEventQueue();
+
+      authService
+        ..refreshGate = null
+        ..refreshThrows = null;
+      final fresh = await signInAgain();
+      expect(store.authState, KickAuthState.signedIn);
+
+      gate.complete();
+      await stale;
+      await pumpEventQueue();
+
+      expect(store.authState, KickAuthState.signedIn);
+      expect(store.authError, isNull);
+      expect(authBox().get(KickAuth.kBoxKey), same(fresh));
+    });
+
+    test('a late refresh success from a signed-out session doesn\'t '
+        'overwrite the new sign-in', () async {
+      configure();
+      await authBox().put(KickAuth.kBoxKey, validAuth());
+      await store.init();
+      authBox().get(KickAuth.kBoxKey)!.expiresAtMs = 0;
+      authService.refreshedToken = const KickToken(
+        accessToken: 'access-old-rotated',
+        refreshToken: 'refresh-old-rotated',
+        expiresIn: 3600,
+        scope: kKickChatScopes,
+      );
+      final gate = authService.refreshGate = Completer<void>();
+      final stale = store.relayAccessToken();
+      await pumpEventQueue();
+
+      authService
+        ..refreshGate = null
+        ..refreshedToken = null;
+      final fresh = await signInAgain();
+
+      gate.complete();
+      await expectLater(stale, throwsA(isNot(isA<KickAuthException>())));
+      await pumpEventQueue();
+
+      expect(authBox().get(KickAuth.kBoxKey), same(fresh));
+      expect(fresh.accessToken, 'access-1');
+      expect(fresh.refreshToken, 'refresh-1');
+      expect(store.authState, KickAuthState.signedIn);
     });
 
     test('init wipes the session on a definitive refresh failure', () async {

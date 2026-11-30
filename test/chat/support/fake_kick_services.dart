@@ -135,6 +135,9 @@ class FakeKickAuthService extends KickAuthService {
   int refreshCalls = 0;
   String? lastRefreshToken;
 
+  /// Holds [refreshToken] open until completed.
+  Completer<void>? refreshGate;
+
   Object? fetchUserThrows;
   KickUserIdentity? identity = const KickUserIdentity(
     userId: 9001,
@@ -185,8 +188,14 @@ class FakeKickAuthService extends KickAuthService {
   Future<KickToken> refreshToken(String refreshToken) async {
     this.refreshCalls++;
     this.lastRefreshToken = refreshToken;
-    if (this.refreshThrows != null) throw this.refreshThrows!;
-    return this.refreshedToken ??
+
+    /// Outcome decided at call time, like a request already on the wire.
+    final failure = this.refreshThrows;
+    final refreshed = this.refreshedToken;
+    final gate = this.refreshGate;
+    if (gate != null) await gate.future;
+    if (failure != null) throw failure;
+    return refreshed ??
         const KickToken(
           accessToken: 'access-new',
           refreshToken: 'refresh-new',

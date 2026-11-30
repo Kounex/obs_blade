@@ -241,6 +241,34 @@ void main() {
       expect(calls, 2);
     });
 
+    test('a different refresh token (new sign-in) never joins the old '
+        'session\'s refresh', () async {
+      final sent = <String>[];
+      final gate = Completer<void>();
+      final client = MockClient((request) async {
+        final token = request.bodyFields['refresh_token']!;
+        sent.add(token);
+        if (token == 'old-refresh') await gate.future;
+        return http.Response(
+          json.encode({
+            'access_token': 'access-for-$token',
+            'refresh_token': 'rotated-$token',
+            'expires_in': 3600,
+          }),
+          200,
+        );
+      });
+      final service = serviceWith(client);
+
+      final old = service.refreshToken('old-refresh');
+      final fresh = await service.refreshToken('new-refresh');
+      gate.complete();
+
+      expect(fresh.accessToken, 'access-for-new-refresh');
+      expect((await old).accessToken, 'access-for-old-refresh');
+      expect(sent, ['old-refresh', 'new-refresh']);
+    });
+
     test('a failed refresh releases the single-flight slot', () async {
       var calls = 0;
       final client = MockClient((request) async {

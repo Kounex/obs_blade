@@ -567,6 +567,10 @@ abstract class _KickChatStore with Store {
     }
     try {
       await this._validAccessToken();
+    } on _StaleKickSession {
+      /// Signed out / in again while the refresh was out: that flow
+      /// already set the state.
+      return;
     } on KickAuthException catch (e) {
       if (e.statusCode == null ||
           e.statusCode == 400 ||
@@ -1725,7 +1729,19 @@ abstract class _KickChatStore with Store {
     if (auth == null) throw const KickAuthException('Not signed in');
 
     if (forceRefresh || auth.expiresWithin(kRefreshWindow)) {
-      final token = await this._authService.refreshToken(auth.refreshToken);
+      final KickToken token;
+      try {
+        token = await this._authService.refreshToken(auth.refreshToken);
+      } catch (_) {
+        /// A dead grant (or an offline failure) of a session that is
+        /// already gone must not sign out the one that replaced it.
+        if (!this._isCurrentSession(auth)) throw const _StaleKickSession();
+        rethrow;
+      }
+
+      /// Signed out / in again meanwhile: the rotated pair belongs to a
+      /// session nobody holds any more - don't write it anywhere.
+      if (!this._isCurrentSession(auth)) throw const _StaleKickSession();
       auth
         ..accessToken = token.accessToken
         /// Kick rotates BOTH tokens on refresh; keep the stored one only
@@ -1738,6 +1754,11 @@ abstract class _KickChatStore with Store {
     }
     return auth.accessToken;
   }
+
+  /// Whether [auth] is still the stored session (not signed out, wiped or
+  /// replaced by a new sign-in).
+  bool _isCurrentSession(KickAuth auth) =>
+      identical(this._authBox.get(KickAuth.kBoxKey), auth);
 
   /// A write whose token refresh failed definitively (400/401/403: the
   /// refresh token is dead) signs out, so the UI offers a real sign-in
@@ -2055,4 +2076,14 @@ abstract class _KickChatStore with Store {
     await this._liveMessages.close();
     await this._activityEvents.close();
   }
+}
+
+/// A token refresh whose session ended (sign-out, wipe, new sign-in)
+/// while it was out. Not a [KickAuthException], so no caller signs the
+/// current session out over it.
+class _StaleKickSession implements Exception {
+  const _StaleKickSession();
+
+  @override
+  String toString() => 'Kick session ended during a token refresh';
 }
