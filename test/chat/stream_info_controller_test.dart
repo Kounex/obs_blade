@@ -1,0 +1,252 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:obs_blade/models/enums/chat_type.dart';
+import 'package:obs_blade/types/classes/chat/stream_info.dart';
+import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
+import 'package:obs_blade/utils/stream_info/stream_info_controller.dart';
+
+import 'support/fake_stream_info.dart';
+
+void main() {
+  late FakeStreamInfoBackend backend;
+  late StreamInfoController controller;
+
+  StreamInfoController make({StreamInfoAccess? access}) {
+    if (access != null) backend.accessState.value = access;
+    return controller = StreamInfoController(backend)..syncSession();
+  }
+
+  setUp(() => backend = FakeStreamInfoBackend());
+  tearDown(() => controller.dispose());
+
+  group('load', () {
+    test('fills info and the title draft', () async {
+      make();
+      expect(controller.loading, isTrue);
+      await pumpEventQueue();
+      expect(controller.info?.title, 'Speedrun night');
+      expect(controller.titleDraft, 'Speedrun night');
+      expect(controller.isDirty, isFalse);
+      expect(controller.canSave, isFalse);
+    });
+
+    test('signed out: nothing loads; Twitch missing scope reads only; '
+        'Kick missing scope / not granted read nothing', () async {
+      make(access: StreamInfoAccess.signedOut);
+      expect(backend.loads, 0);
+      controller.dispose();
+
+      make(access: StreamInfoAccess.missingScope);
+      await pumpEventQueue();
+      expect(backend.loads, 1);
+      expect(controller.canRead, isTrue);
+      expect(controller.canEdit, isFalse);
+      expect(controller.canSave, isFalse);
+      controller.dispose();
+
+      backend = FakeStreamInfoBackend(
+        platform: ChatType.Kick,
+        readsWithoutScope: false,
+        titleMaxLength: null,
+      );
+      make(access: StreamInfoAccess.missingScope);
+      expect(controller.canRead, isFalse);
+      controller.dispose();
+      make(access: StreamInfoAccess.scopeNotGranted);
+      expect(controller.canRead, isFalse);
+      expect(backend.loads, 0);
+    });
+
+    test('a failure keeps the error (429 worded), retry loads again', () async {
+      backend.loadAnswer = const StreamToolException(
+        StreamToolFailure.rateLimited,
+      );
+      make();
+      await pumpEventQueue();
+      expect(controller.loadError?.kind, StreamToolFailure.rateLimited);
+      expect(
+        streamToolFailureText(ChatType.Twitch, controller.loadError!),
+        contains('wait a moment'),
+      );
+
+      backend.loadAnswer = const StreamInfoSnapshot(title: 'Back');
+      await controller.load();
+      expect(controller.loadError, isNull);
+      expect(controller.info?.title, 'Back');
+    });
+
+    test('a load answer from a signed-out session is dropped; the new '
+        'session loads its own', () async {
+      final gate = backend.loadGate = Completer<void>();
+      make();
+      await pumpEventQueue();
+
+      backend
+        ..signInAs('user-2')
+        ..loadGate = null
+        ..loadAnswer = const StreamInfoSnapshot(title: 'Second account');
+      controller.syncSession();
+      await pumpEventQueue();
+      expect(controller.info?.title, 'Second account');
+
+      /// The first session's answer lands late - ignored
+      gate.complete();
+      await pumpEventQueue();
+      expect(controller.info?.title, 'Second account');
+    });
+
+    test('a sign-in with the scopes (scope upgrade) resets and reloads; '
+        'the same state twice does nothing', () async {
+      make(access: StreamInfoAccess.missingScope);
+      await pumpEventQueue();
+      expect(backend.loads, 1);
+      controller.syncSession();
+      expect(backend.loads, 1);
+
+      backend.accessState.value = StreamInfoAccess.ready;
+      controller.syncSession();
+      await pumpEventQueue();
+      expect(backend.loads, 2);
+      expect(controller.canEdit, isTrue);
+    });
+  });
+
+  group('edit + save', () {
+    test('only the changed fields go out; info follows; "saved"', () async {
+      make();
+      await pumpEventQueue();
+      controller.pickCategory(
+        const StreamCategory(id: '509658', name: 'Just Chatting'),
+      );
+      expect(controller.isDirty, isTrue);
+      expect(controller.canSave, isTrue);
+
+      final saving = controller.save();
+      expect(controller.saving, isTrue);
+      expect(controller.canSave, isFalse);
+      await saving;
+
+      expect(backend.saves.single.title, isNull);
+      expect(backend.saves.single.category?.id, '509658');
+      expect(controller.info?.category?.name, 'Just Chatting');
+      expect(controller.saved, isTrue);
+      expect(controller.isDirty, isFalse);
+    });
+
+    test('title rules: not empty, <= the platform max; whitespace '
+        'trimmed', () async {
+      make();
+      await pumpEventQueue();
+      controller.setTitle('   ');
+      expect(controller.titleProblem, 'The title can\'t be empty');
+      expect(controller.canSave, isFalse);
+      controller.setTitle('x' * 141);
+      expect(controller.titleProblem, contains('140'));
+      expect(controller.canSave, isFalse);
+      controller.setTitle('  New title  ');
+      expect(controller.canSave, isTrue);
+      await controller.save();
+      expect(backend.saves.single.title, 'New title');
+      expect(controller.titleDraft, 'New title');
+    });
+
+    test('a refusal keeps the draft and says why (400 with its '
+        'message, 401 sign in again)', () async {
+      make();
+      await pumpEventQueue();
+      backend.saveAnswer = const StreamToolException(
+        StreamToolFailure.invalid,
+        detail: 'Title exceeds the 140 character limit.',
+      );
+      controller.setTitle('Edited');
+      await controller.save();
+      expect(controller.saveError?.kind, StreamToolFailure.invalid);
+      expect(controller.titleDraft, 'Edited');
+      expect(controller.info?.title, 'Speedrun night');
+      expect(
+        streamToolFailureText(ChatType.Twitch, controller.saveError!),
+        'Twitch didn\'t accept this: Title exceeds the 140 character limit.',
+      );
+      expect(
+        streamToolFailureText(
+          ChatType.Kick,
+          const StreamToolException(StreamToolFailure.signInAgain),
+        ),
+        contains('sign in to Kick again'),
+      );
+
+      /// Typing clears the error
+      controller.setTitle('Edited again');
+      expect(controller.saveError, isNull);
+    });
+
+    test('typing during a save keeps the newer text as a draft', () async {
+      make();
+      await pumpEventQueue();
+      final gate = backend.saveGate = Completer<void>();
+      controller.setTitle('First');
+      final saving = controller.save();
+      controller.setTitle('First, then more');
+      gate.complete();
+      await saving;
+      expect(controller.info?.title, 'First');
+      expect(controller.titleDraft, 'First, then more');
+      expect(controller.saved, isFalse);
+      expect(controller.isDirty, isTrue);
+    });
+
+    test('discard puts the platform\'s values back', () async {
+      make();
+      await pumpEventQueue();
+      controller
+        ..setTitle('Edited')
+        ..pickCategory(const StreamCategory(id: '2', name: 'Just Dance'))
+        ..discard();
+      expect(controller.titleDraft, 'Speedrun night');
+      expect(controller.isDirty, isFalse);
+    });
+  });
+
+  group('category search', () {
+    test('< 2 characters asks nothing; only the newest answer shows; '
+        'picking clears the search', () async {
+      make();
+      await pumpEventQueue();
+      await controller.search('j');
+      expect(backend.searches, isEmpty);
+
+      final slow = backend.searchGate = Completer<void>();
+      final first = controller.search('ju');
+      backend.searchGate = null;
+      backend.searchAnswer = const <StreamCategory>[
+        StreamCategory(id: '509658', name: 'Just Chatting'),
+      ];
+      await controller.search('just c');
+      expect(controller.results.single.name, 'Just Chatting');
+
+      /// The older query's answer (two hits) lands late - ignored
+      backend.searchAnswer = const <StreamCategory>[];
+      slow.complete();
+      await first;
+      expect(controller.results, hasLength(1));
+
+      controller.pickCategory(controller.results.single);
+      expect(controller.query, isEmpty);
+      expect(controller.results, isEmpty);
+    });
+
+    test('a failed search shows its error and no stale hits', () async {
+      make();
+      await pumpEventQueue();
+      await controller.search('ce');
+      expect(controller.results, isNotEmpty);
+      backend.searchAnswer = const StreamToolException(
+        StreamToolFailure.failed,
+      );
+      await controller.search('cel');
+      expect(controller.results, isEmpty);
+      expect(controller.searchError?.kind, StreamToolFailure.failed);
+    });
+  });
+}

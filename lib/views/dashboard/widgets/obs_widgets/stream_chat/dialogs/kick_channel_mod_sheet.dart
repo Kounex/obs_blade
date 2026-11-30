@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../../../models/enums/chat_type.dart';
 import '../../../../../../shared/design/design.dart';
 import '../../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../../stores/views/kick_chat.dart';
@@ -11,6 +12,7 @@ import '../../../../../../utils/modal_handler.dart';
 import '../native_chat_chrome.dart';
 import '../native_chat_text_field.dart';
 import 'channel_mod_chrome.dart';
+import 'stream_info_sheet.dart';
 
 /// Opens the Kick channel mod sheet on [context] (toasts land there).
 void showKickChannelModSheet(BuildContext context) =>
@@ -20,6 +22,7 @@ void showKickChannelModSheet(BuildContext context) =>
       builder: (_) => ChannelModSheetFrame(
         child: KickChannelModPanel(
           onToast: (message) => showChannelModToast(context, message),
+          hostContext: context,
         ),
       ),
     );
@@ -35,10 +38,20 @@ class KickChannelModPanel extends StatefulWidget {
   /// Title row on top (standalone); the combined sheet shows tabs instead.
   final bool showTitle;
 
+  /// The chat view - the stream info sheet opens there once this sheet
+  /// is gone
+  final BuildContext? hostContext;
+
+  /// The chat this panel moderates in ([ChatType.Combined] inside the
+  /// combined sheet) - picks the stream info sheet's tabs
+  final ChatType chatType;
+
   const KickChannelModPanel({
     super.key,
     required this.onToast,
     this.showTitle = true,
+    this.hostContext,
+    this.chatType = ChatType.Kick,
   });
 
   @override
@@ -112,6 +125,14 @@ class _KickChannelModPanelState extends State<KickChannelModPanel> {
               Text(
                 'Moderate ${this._store.selectedChannelSlug ?? 'Kick'}',
                 style: baseSheetTitleStyle(context),
+              ),
+
+            /// The own channel: its title / category
+            if (this._store.isViewingOwnChannel)
+              StreamInfoEntryRow(
+                chatType: this.widget.chatType,
+                platform: ChatType.Kick,
+                hostContext: this.widget.hostContext,
               ),
             const ChannelModSectionHeader('Chat modes'),
             if (chatroom == null)

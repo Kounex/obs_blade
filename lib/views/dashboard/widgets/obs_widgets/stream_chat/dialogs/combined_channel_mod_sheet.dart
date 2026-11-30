@@ -227,6 +227,8 @@ class _CombinedChannelModSheetState extends State<CombinedChannelModSheet> {
       key: const ValueKey('combined-mod-Twitch'),
       embedded: true,
       onFailure: this.widget.onToast,
+      hostContext: this.widget.hostContext,
+      chatType: ChatType.Combined,
     ),
     ChatType.YouTube => YouTubeChannelModPanel(
       key: const ValueKey('combined-mod-YouTube'),
@@ -237,6 +239,8 @@ class _CombinedChannelModSheetState extends State<CombinedChannelModSheet> {
       key: const ValueKey('combined-mod-Kick'),
       showTitle: false,
       onToast: this.widget.onToast,
+      hostContext: this.widget.hostContext,
+      chatType: ChatType.Combined,
     ),
     _ => const SizedBox.shrink(),
   };

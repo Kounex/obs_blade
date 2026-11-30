@@ -193,6 +193,18 @@ void main() {
     expect(find.text('troll'), findsOneWidget, reason: 'still banned');
   });
 
+  testWidgets('Kick: "Stream info" on the own channel only', (tester) async {
+    kick.selectedChannelSlug = 'kicker';
+    await tester.pumpWidget(wrap(KickChannelModPanel(onToast: toasts.add)));
+    expect(find.byKey(const Key('stream-info-entry-Kick')), findsOneWidget);
+
+    kick.selectedChannelSlug = 'friend';
+    await tester.pumpWidget(
+      wrap(KickChannelModPanel(key: UniqueKey(), onToast: toasts.add)),
+    );
+    expect(find.byKey(const Key('stream-info-entry-Kick')), findsNothing);
+  });
+
   testWidgets('YouTube: echoed bans without a ban id cannot be lifted '
       'here; moderators are owner-only', (tester) async {
     youTube.recentBans.add(
@@ -376,6 +388,36 @@ void main() {
       expect(find.text('Chat setup'), findsOneWidget);
       expect(find.text('Emotes'), findsNothing);
       expect(find.textContaining('Sign out'), findsNothing);
+    });
+
+    testWidgets('Stream info: on the own Kick source\'s tab, not on '
+        'YouTube\'s; it opens as a page with Back to the same tab', (
+      tester,
+    ) async {
+      await tester.pumpWidget(sheet());
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tapVisible(tester, find.byKey(const Key('options-tab-YouTube')));
+      expect(
+        find.byKey(const Key('options-stream-info-YouTube')),
+        findsNothing,
+      );
+      await tapVisible(tester, find.byKey(const Key('options-tab-Kick')));
+      await tapVisible(
+        tester,
+        find.byKey(const Key('options-stream-info-Kick')),
+      );
+
+      /// A token from before the bundle (chat scopes only): the CTA, no
+      /// read (Kick's GET needs channel:read)
+      expect(find.text('Stream info'), findsOneWidget);
+      expect(
+        find.byKey(const Key('stream-info-sign-in-again')),
+        findsOneWidget,
+      );
+      await tapVisible(tester, find.byIcon(CupertinoIcons.chevron_back));
+      expect(find.text('Subs, gifts, and host notices'), findsOneWidget);
     });
 
     testWidgets('YouTube\'s own sheet: the same split, setup in its section', (

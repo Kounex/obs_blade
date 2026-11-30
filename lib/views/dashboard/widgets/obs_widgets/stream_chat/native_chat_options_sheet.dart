@@ -24,6 +24,7 @@ import 'debug_chat_samples.dart';
 import 'dialogs/channel_mod_chrome.dart';
 import 'dialogs/channel_mod_sheet.dart';
 import 'dialogs/combined_channel_mod_sheet.dart' show CombinedPlatformTab;
+import 'dialogs/stream_info_sheet.dart';
 import 'native_chat_appearance.dart';
 import 'native_chat_chrome.dart';
 import 'native_chat_text_field.dart';
@@ -52,6 +53,14 @@ Future<void> showNativeChatOptionsSheet(
       return showChatSearchSheet<_OptionsStop>(
         context,
         chatType: chatType,
+        back: back,
+      );
+    }
+    if (stop.page == _OptionsPage.streamInfo) {
+      return showStreamInfoSheet<_OptionsStop>(
+        context,
+        platforms: streamInfoPlatformsFor(chatType),
+        initial: chatType == ChatType.Combined ? stop.tab : chatType,
         back: back,
       );
     }
@@ -85,7 +94,9 @@ Widget _optionsPage(
 }) {
   final isKick = platform == ChatType.Kick;
   return switch (page) {
-    _OptionsPage.root || _OptionsPage.search => const SizedBox.shrink(),
+    _OptionsPage.root ||
+    _OptionsPage.search ||
+    _OptionsPage.streamInfo => const SizedBox.shrink(),
     _OptionsPage.appearance => _AppearancePage(onBack: onBack),
     _OptionsPage.emotes => _SingleTogglePage(
       onBack: onBack,
@@ -243,6 +254,7 @@ enum _OptionsPage {
   textToSpeech,
   debugSamples,
   search,
+  streamInfo,
 }
 
 /// Options for the native chat engines. Root lists short groups; each
@@ -464,6 +476,7 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
     void open(_OptionsPage page) => this._open(page, tab: platform);
     return switch (platform) {
       ChatType.Twitch => [
+        this._streamInfoRow(context, platform),
         this._navRow(
           context,
           label: 'Emotes',
@@ -497,6 +510,7 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
           ),
       ],
       ChatType.Kick => [
+        this._streamInfoRow(context, platform),
         this._navRow(
           context,
           label: 'Emotes',
@@ -535,6 +549,26 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
       _ => const [],
     };
   }
+
+  /// "Stream info" (title, category, Twitch markers of the own channel):
+  /// signed in on [platform] - in Combined, when the combo has the own
+  /// channel there. Follows a sign-in / sign-out with the sheet open.
+  Widget _streamInfoRow(BuildContext context, ChatType platform) => Observer(
+    builder: (context) {
+      if (!streamInfoPlatformsFor(this.widget.chatType).contains(platform)) {
+        return const SizedBox.shrink();
+      }
+      return this._navRow(
+        context,
+        key: Key('options-stream-info-${platform.name}'),
+        label: 'Stream info',
+        subtitle: platform == ChatType.Twitch
+            ? 'Your title, category and stream markers'
+            : 'Your title and category',
+        onTap: () => this._open(_OptionsPage.streamInfo, tab: platform),
+      );
+    },
+  );
 
   /// Featured Mod entry when the bar shield is folded into Options.
   Widget _foldedModCard(BuildContext context) {
@@ -626,8 +660,10 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
     required String label,
     required String subtitle,
     required VoidCallback onTap,
+    Key? key,
   }) {
     return PressFlash(
+      key: key,
       onTap: onTap,
       child: ListTile(
         contentPadding: EdgeInsets.zero,

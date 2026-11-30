@@ -174,6 +174,20 @@ void main() {
       expect(moderationService.getShieldCalls, 1);
     });
 
+    testWidgets('"Stream info" on the own channel, not in a moderated one', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      expect(find.byKey(const Key('stream-info-entry-Twitch')), findsOneWidget);
+      Navigator.of(tester.element(find.text('Chat'))).pop();
+      await settle(tester);
+
+      store.moderatedChannelIds.add('chan-mod');
+      store.selectedChannelId = 'chan-mod';
+      await openSheet(tester);
+      expect(find.byKey(const Key('stream-info-entry-Twitch')), findsNothing);
+    });
+
     testWidgets('Bans & requests… opens the ban inbox sheet', (tester) async {
       await openSheet(tester);
 

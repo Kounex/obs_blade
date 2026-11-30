@@ -17,6 +17,7 @@ import '../native_chat_text_field.dart';
 import '../twitch_device_code_dialog.dart';
 import 'automod_queue_sheet.dart';
 import 'channel_bans_sheet.dart';
+import 'stream_info_sheet.dart';
 
 /// Opens the channel-level Mod actions sheet (clear / modes / shield /
 /// announce). Failures surface as a snackbar on the caller's [context].
@@ -44,7 +45,8 @@ Future<ChannelModStep?> showChannelModStepSheet(
 }) => ModalHandler.showBaseBottomSheet<ChannelModStep>(
   context: context,
   height: BaseSheetHeight.standard,
-  builder: (_) => ChannelModSheet(step: step, onFailure: onFailure),
+  builder: (_) =>
+      ChannelModSheet(step: step, onFailure: onFailure, hostContext: context),
 );
 
 /// Follower wait presets (label → minutes). Twitch max is 129600.
@@ -98,11 +100,21 @@ class ChannelModSheet extends StatefulWidget {
   /// [showChannelModSheet] / the combined mod sheet).
   final ChannelModStep step;
 
+  /// The chat view - the stream info sheet opens there once this one is
+  /// gone
+  final BuildContext? hostContext;
+
+  /// The chat this sheet moderates in ([ChatType.Combined] inside the
+  /// combined sheet) - picks the stream info sheet's tabs
+  final ChatType chatType;
+
   const ChannelModSheet({
     super.key,
     required this.onFailure,
     this.embedded = false,
     this.step = ChannelModStep.root,
+    this.hostContext,
+    this.chatType = ChatType.Twitch,
   });
 
   @override
@@ -291,6 +303,13 @@ class _ChannelModSheetState extends State<ChannelModSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        /// The own channel: its title / category / markers
+        if (this._store.isViewingOwnChannel)
+          StreamInfoEntryRow(
+            chatType: this.widget.chatType,
+            platform: ChatType.Twitch,
+            hostContext: this.widget.hostContext,
+          ),
         this._sectionHeader(context, 'Chat'),
         this._actionRow(
           context,

@@ -1,0 +1,198 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:obs_blade/models/enums/chat_type.dart';
+import 'package:obs_blade/shared/design/design.dart';
+import 'package:obs_blade/types/classes/chat/stream_info.dart';
+import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/stream_info_sheet.dart';
+
+import 'support/fake_stream_info.dart';
+
+Widget wrap(Widget child) => MaterialApp(
+  theme: ThemeData(
+    extensions: const [AppStatusColors.standard, AppTextColors.standard],
+  ),
+  home: Scaffold(body: child),
+);
+
+void main() {
+  late FakeStreamInfoBackend twitch;
+  late FakeStreamInfoBackend kick;
+
+  setUp(() {
+    twitch = FakeStreamInfoBackend();
+    kick =
+        FakeStreamInfoBackend(
+            platform: ChatType.Kick,
+            session: '9001',
+            titleMaxLength: null,
+            readsWithoutScope: false,
+          )
+          ..loadAnswer = const StreamInfoSnapshot(
+            title: 'Kick title',
+            category: StreamCategory(id: '15', name: 'Just Chatting'),
+            isLive: false,
+          );
+  });
+
+  Future<void> pumpSheet(
+    WidgetTester tester, {
+    List<ChatType> platforms = const [ChatType.Twitch],
+    ChatType? initial,
+  }) async {
+    await tester.pumpWidget(
+      wrap(
+        StreamInfoSheet(
+          platforms: platforms,
+          initial: initial,
+          backends: {ChatType.Twitch: twitch, ChatType.Kick: kick},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder field(String key) => find.descendant(
+    of: find.byKey(Key(key)),
+    matching: find.byType(TextField),
+  );
+
+  testWidgets('Twitch: title, category, LIVE; edit + save, saved note', (
+    tester,
+  ) async {
+    await pumpSheet(tester);
+    expect(find.text('Speedrun night'), findsOneWidget);
+    expect(find.text('Celeste'), findsOneWidget);
+    expect(find.text('LIVE'), findsOneWidget);
+    expect(find.text('14 / 140'), findsOneWidget);
+
+    await tester.enterText(field('stream-info-title'), 'Any% attempts');
+    await tester.pump();
+    final gate = twitch.saveGate = Completer<void>();
+    await tester.tap(find.byKey(const Key('stream-info-save')));
+    await tester.pump();
+
+    /// In flight: the field is locked, Save spins
+    expect(
+      tester.widget<TextField>(field('stream-info-title')).enabled,
+      isFalse,
+    );
+    await tester.tap(find.byKey(const Key('stream-info-save')));
+    await tester.pump();
+    expect(twitch.saves, hasLength(1), reason: 'a second tap waits');
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(twitch.saves.single.title, 'Any% attempts');
+    expect(find.byKey(const Key('stream-info-saved')), findsOneWidget);
+  });
+
+  testWidgets('a refused save says why and keeps the edit', (tester) async {
+    twitch.saveAnswer = const StreamToolException(
+      StreamToolFailure.rateLimited,
+    );
+    await pumpSheet(tester);
+    await tester.enterText(field('stream-info-title'), 'New');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('stream-info-save')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('wait a moment'), findsOneWidget);
+    expect(find.text('New'), findsOneWidget);
+  });
+
+  testWidgets('category search: debounced, pick shows "not saved", save '
+      'sends the category only', (tester) async {
+    await pumpSheet(tester);
+    await tester.enterText(field('stream-info-category-search'), 'just');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(twitch.searches, isEmpty);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(twitch.searches, ['just']);
+
+    await tester.tap(find.byKey(const Key('stream-info-category-509658')));
+    await tester.pumpAndSettle();
+    expect(find.text('not saved'), findsOneWidget);
+    expect(find.byKey(const Key('stream-info-category-509658')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('stream-info-save')));
+    await tester.pumpAndSettle();
+    expect(twitch.saves.single.title, isNull);
+    expect(twitch.saves.single.category?.name, 'Just Chatting');
+    expect(find.text('not saved'), findsNothing);
+  });
+
+  testWidgets('a token from before the bundle: read-only title + the '
+      'sign-in-again row; a sign-in with the sheet open makes it '
+      'editable', (tester) async {
+    twitch.accessState.value = StreamInfoAccess.missingScope;
+    await pumpSheet(tester);
+    expect(find.byKey(const Key('stream-info-sign-in-again')), findsOneWidget);
+    expect(find.text('Speedrun night'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(field('stream-info-title')).enabled,
+      isFalse,
+    );
+    expect(find.byKey(const Key('stream-info-save')), findsNothing);
+
+    twitch.signInAs('user-1');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stream-info-sign-in-again')), findsNothing);
+    expect(find.byKey(const Key('stream-info-save')), findsOneWidget);
+    expect(twitch.loads, 2);
+  });
+
+  testWidgets('Kick: the grant left out channel:write - explained, no '
+      'title read', (tester) async {
+    kick.accessState.value = StreamInfoAccess.scopeNotGranted;
+    await pumpSheet(tester, platforms: const [ChatType.Kick]);
+    expect(find.textContaining('without permission'), findsOneWidget);
+    expect(find.byKey(const Key('stream-info-title')), findsNothing);
+    expect(kick.loads, 0);
+  });
+
+  testWidgets('signed out: the sign-in row, nothing loads', (tester) async {
+    twitch.signInAs(null);
+    await pumpSheet(tester);
+    expect(find.byKey(const Key('stream-info-sign-in')), findsOneWidget);
+    expect(twitch.loads, 0);
+  });
+
+  testWidgets('a failed load offers Try again, which loads', (tester) async {
+    twitch.loadAnswer = const StreamToolException(StreamToolFailure.failed);
+    await pumpSheet(tester);
+    expect(find.textContaining('Couldn\'t reach Twitch'), findsOneWidget);
+    twitch.loadAnswer = const StreamInfoSnapshot(title: 'Recovered');
+    await tester.tap(find.byKey(const Key('stream-info-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('Recovered'), findsOneWidget);
+  });
+
+  testWidgets('combined: a tab per owned source; a tab switch keeps an '
+      'unsaved edit', (tester) async {
+    await pumpSheet(
+      tester,
+      platforms: const [ChatType.Twitch, ChatType.Kick, ChatType.YouTube],
+      initial: ChatType.Kick,
+    );
+    expect(find.byKey(const Key('stream-info-tab-Twitch')), findsOneWidget);
+    expect(find.byKey(const Key('stream-info-tab-Kick')), findsOneWidget);
+    expect(
+      find.byKey(const Key('stream-info-tab-YouTube')),
+      findsNothing,
+      reason: 'YouTube has no stream info sheet',
+    );
+    expect(find.text('Kick title'), findsOneWidget);
+    expect(find.text('OFFLINE'), findsOneWidget);
+
+    await tester.enterText(field('stream-info-title').hitTestable(), 'Edit');
+    await tester.tap(find.byKey(const Key('stream-info-tab-Twitch')));
+    await tester.pumpAndSettle();
+    expect(find.text('Speedrun night'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('stream-info-tab-Kick')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+  });
+}
