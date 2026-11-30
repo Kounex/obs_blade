@@ -1029,6 +1029,10 @@ class FakeTwitchUserService extends TwitchUserService {
 
   int fetchUserCalls = 0;
   String? lastUserId;
+  String? lastAccessToken;
+
+  /// Thrown by [fetchUser] - no HTTP answer at all (offline, TLS).
+  Object? fetchUserThrows;
 
   @override
   Future<TwitchUser?> fetchUser({
@@ -1037,6 +1041,8 @@ class FakeTwitchUserService extends TwitchUserService {
   }) async {
     this.fetchUserCalls++;
     this.lastUserId = userId;
+    this.lastAccessToken = accessToken;
+    if (this.fetchUserThrows != null) throw this.fetchUserThrows!;
     return this.userResult;
   }
 
@@ -1054,11 +1060,17 @@ class FakeTwitchUserService extends TwitchUserService {
     required String broadcasterId,
   }) async => this.selfFollowResult;
 
+  String? lastSubUserId;
+
   @override
   Future<TwitchSelfSubscription?> selfSubscription({
     required String accessToken,
+    required String userId,
     required String broadcasterId,
-  }) async => this.selfSubResult;
+  }) async {
+    this.lastSubUserId = userId;
+    return this.selfSubResult;
+  }
 }
 
 /// No-op IRC sidecar so widget/store tests never open a real Twitch WS

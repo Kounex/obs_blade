@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:obs_blade/types/classes/twitch/twitch_user.dart';
+import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/utils/renewing_http_client.dart';
 
@@ -14,8 +15,12 @@ class TwitchSelfSubscription {
 }
 
 /// Helix user lookups for the native chat user card — identity, follow
-/// dates, and self sub facts. Every call returns null on 4xx / missing
-/// data so the sheet can omit rows without surfacing errors.
+/// dates, and self sub facts. Every call returns null on an error answer
+/// or missing data so the sheet can omit rows without surfacing errors;
+/// an error answer (400 / 401 / 403 / 5xx) is logged via
+/// [GeneralHelper.logFailure]. "No data" answers are not errors: an empty
+/// `data` list (not found, not following) and the subscription check's
+/// 404 (not subscribed).
 ///
 /// [client] is injectable for tests — no real HTTP in unit tests.
 class TwitchUserService {
@@ -35,7 +40,9 @@ class TwitchUserService {
       ).replace(queryParameters: {'id': userId}),
       headers: TwitchAuthService.helixHeaders(accessToken),
     );
-    if (response.statusCode != 200) return null;
+    if (response.statusCode != 200) {
+      return _logError('Twitch user card: user lookup failed', response);
+    }
     final data = (json.decode(response.body) as Map<String, dynamic>)['data'];
     if (data is! List || data.isEmpty) return null;
     return TwitchUser.fromJson(data.first as Map<String, Object?>);
@@ -53,7 +60,10 @@ class TwitchUserService {
       ),
       headers: TwitchAuthService.helixHeaders(accessToken),
     );
-    return this._followedAtFromResponse(response);
+    return this._followedAtFromResponse(
+      'Twitch user card: follower lookup failed',
+      response,
+    );
   }
 
   /// When the authenticated user ([userId]) follows [broadcasterId] —
@@ -69,22 +79,30 @@ class TwitchUserService {
       ),
       headers: TwitchAuthService.helixHeaders(accessToken),
     );
-    return this._followedAtFromResponse(response);
+    return this._followedAtFromResponse(
+      'Twitch user card: own follow lookup failed',
+      response,
+    );
   }
 
-  /// Whether the token user is subscribed to [broadcasterId] —
-  /// `user:read:subscriptions`.
+  /// Whether the token user ([userId]) is subscribed to [broadcasterId] —
+  /// `user:read:subscriptions`. Helix requires `user_id` (it must match
+  /// the token's user) and answers 404 when the user isn't subscribed.
   Future<TwitchSelfSubscription?> selfSubscription({
     required String accessToken,
+    required String userId,
     required String broadcasterId,
   }) async {
     final response = await this._client.get(
-      Uri.parse(
-        '$kTwitchHelixBase/subscriptions/user',
-      ).replace(queryParameters: {'broadcaster_id': broadcasterId}),
+      Uri.parse('$kTwitchHelixBase/subscriptions/user').replace(
+        queryParameters: {'broadcaster_id': broadcasterId, 'user_id': userId},
+      ),
       headers: TwitchAuthService.helixHeaders(accessToken),
     );
-    if (response.statusCode != 200) return null;
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      return _logError('Twitch user card: subscription check failed', response);
+    }
     final data = (json.decode(response.body) as Map<String, dynamic>)['data'];
     if (data is! List || data.isEmpty) return null;
     final entry = data.first as Map<String, dynamic>;
@@ -94,8 +112,20 @@ class TwitchUserService {
     return TwitchSelfSubscription(tier: tier, months: months);
   }
 
-  DateTime? _followedAtFromResponse(http.Response response) {
-    if (response.statusCode != 200) return null;
+  /// Logs an error answer (status only, never the body) and returns null.
+  static T? _logError<T>(String what, http.Response response) {
+    GeneralHelper.logFailure(
+      what,
+      TwitchAuthException(
+        'Helix answered ${response.statusCode}',
+        statusCode: response.statusCode,
+      ),
+    );
+    return null;
+  }
+
+  DateTime? _followedAtFromResponse(String what, http.Response response) {
+    if (response.statusCode != 200) return _logError(what, response);
     final data = (json.decode(response.body) as Map<String, dynamic>)['data'];
     if (data is! List || data.isEmpty) return null;
     final followedAt = (data.first as Map<String, dynamic>)['followed_at'];

@@ -2409,6 +2409,59 @@ void main() {
     );
   });
 
+  group('accessTokenForRead (user card)', () {
+    Future<void> restore({required int expiresAtMs}) async {
+      await authBox().put(
+        TwitchAuth.kBoxKey,
+        TwitchAuth(
+          accessToken: 'old-token',
+          refreshToken: 'refresh-1',
+          expiresAtMs: expiresAtMs,
+          scopes: const ['user:read:chat'],
+          userId: 'user-1',
+          userLogin: 'kounex',
+        ),
+      );
+      await store.init();
+      authService.refreshCalls = 0;
+    }
+
+    test('a token about to expire is refreshed, not handed out raw', () async {
+      await restore(
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 3600 * 1000,
+      );
+      final auth = authBox().get(TwitchAuth.kBoxKey)!;
+      auth.expiresAtMs = DateTime.now().millisecondsSinceEpoch + 1000;
+      await auth.save();
+
+      final token = await store.accessTokenForRead();
+
+      expect(authService.refreshCalls, 1);
+      expect(token, isNot('old-token'));
+      expect(token, authBox().get(TwitchAuth.kBoxKey)!.accessToken);
+    });
+
+    test('a failed refresh returns null', () async {
+      await restore(
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 3600 * 1000,
+      );
+      final auth = authBox().get(TwitchAuth.kBoxKey)!;
+      auth.expiresAtMs = 0;
+      await auth.save();
+      authService.failRefreshWith = const TwitchAuthException(
+        'Token refresh failed (503)',
+        statusCode: 503,
+      );
+
+      expect(await store.accessTokenForRead(), isNull);
+    });
+
+    test('logged out → null, no refresh', () async {
+      expect(await store.accessTokenForRead(), isNull);
+      expect(authService.refreshCalls, 0);
+    });
+  });
+
   group('pinned messages', () {
     late FakeTwitchModerationService moderationService;
 

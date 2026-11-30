@@ -16,6 +16,7 @@ import 'package:obs_blade/types/classes/twitch/twitch_chat_badges.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_user.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_warning.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
+import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/modal_handler.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
 import 'package:obs_blade/utils/twitch/twitch_user_service.dart';
@@ -134,10 +135,13 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
 
   Future<void> _loadFacts() async {
     try {
+      /// The store's token path refreshes an expiring token (the raw
+      /// stored one 401s after ~4 h).
+      final accessToken = await this._store.accessTokenForRead();
       final auth = Hive.box<TwitchAuth>(
         HiveKeys.TwitchAuth.name,
       ).get(TwitchAuth.kBoxKey);
-      if (auth == null) return;
+      if (accessToken == null || auth == null || !mounted) return;
 
       final service = this.widget.userService;
       final broadcasterId = this._store.user == null
@@ -146,7 +150,7 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
       final scopes = auth.scopes.toSet();
 
       final userFuture = service.fetchUser(
-        accessToken: auth.accessToken,
+        accessToken: accessToken,
         userId: this.widget.userId,
       );
 
@@ -154,14 +158,14 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
       if (broadcasterId != null) {
         if (this._isSelf && scopes.contains('user:read:follows')) {
           followFuture = service.selfFollowedAt(
-            accessToken: auth.accessToken,
+            accessToken: accessToken,
             userId: this.widget.userId,
             broadcasterId: broadcasterId,
           );
         } else if (!this._isSelf &&
             scopes.contains('moderator:read:followers')) {
           followFuture = service.followerSince(
-            accessToken: auth.accessToken,
+            accessToken: accessToken,
             broadcasterId: broadcasterId,
             userId: this.widget.userId,
           );
@@ -174,7 +178,8 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
           broadcasterId != null &&
           scopes.contains('user:read:subscriptions')) {
         subFuture = service.selfSubscription(
-          accessToken: auth.accessToken,
+          accessToken: accessToken,
+          userId: this.widget.userId,
           broadcasterId: broadcasterId,
         );
       }
@@ -202,8 +207,9 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
         this._selfSub = results[2] as TwitchSelfSubscription?;
         this._warnings = results[3] as List<TwitchWarning>?;
       });
-    } catch (_) {
-      // Omit Helix rows — buffer/header still render.
+    } catch (e) {
+      /// Omit Helix rows — buffer/header still render.
+      GeneralHelper.logFailure('Twitch user card load failed', e);
     } finally {
       if (mounted) this.setState(() => this._loadingFacts = false);
     }

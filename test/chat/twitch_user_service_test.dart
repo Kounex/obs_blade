@@ -1,13 +1,30 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_user_service.dart';
 
+/// Runs [body] and returns what it printed (the app log goes through
+/// `print`).
+Future<List<String>> capturePrints(Future<void> Function() body) async {
+  final lines = <String>[];
+  await runZoned(
+    body,
+    zoneSpecification: ZoneSpecification(
+      print: (_, __, ___, line) => lines.add(line),
+    ),
+  );
+  return lines;
+}
+
 void main() {
   const token = 'token-1';
+
+  setUp(GeneralHelper.resetFailureLog);
 
   group('fetchUser', () {
     test('GETs /users?id= and parses the first entry', () async {
@@ -53,6 +70,44 @@ void main() {
       ).fetchUser(accessToken: token, userId: 'user-42');
 
       expect(user, isNull);
+    });
+
+    test('401 (token rejected) returns null and reaches the app log, '
+        'without the body', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          '{"error":"Unauthorized","status":401,"message":"Invalid OAuth token"}',
+          401,
+        ),
+      );
+      Object? user = 'unset';
+
+      final lines = await capturePrints(() async {
+        user = await TwitchUserService(
+          client: client,
+        ).fetchUser(accessToken: token, userId: 'user-42');
+      });
+
+      expect(user, isNull);
+      expect(lines, hasLength(1));
+      expect(lines.single, contains('[ON]'));
+      expect(lines.single, contains('Twitch user card: user lookup failed'));
+      expect(lines.single, contains('HTTP 401'));
+      expect(lines.single, isNot(contains('Invalid OAuth token')));
+    });
+
+    test('empty data (no such user) returns null and logs nothing', () async {
+      final client = MockClient(
+        (_) async => http.Response(json.encode({'data': []}), 200),
+      );
+
+      final lines = await capturePrints(() async {
+        await TwitchUserService(
+          client: client,
+        ).fetchUser(accessToken: token, userId: 'user-42');
+      });
+
+      expect(lines, isEmpty);
     });
   });
 
@@ -139,22 +194,60 @@ void main() {
         );
       });
 
-      final sub = await TwitchUserService(
-        client: client,
-      ).selfSubscription(accessToken: token, broadcasterId: 'broad-1');
+      final sub = await TwitchUserService(client: client).selfSubscription(
+        accessToken: token,
+        userId: 'self-1',
+        broadcasterId: 'broad-1',
+      );
 
       expect(sub?.tier, '2000');
       expect(sub?.months, 14);
     });
 
-    test('404 returns null', () async {
-      final client = MockClient((_) async => http.Response('', 404));
+    test('sends the required user_id', () async {
+      final client = MockClient((request) async {
+        expect(request.url.queryParameters['user_id'], 'self-1');
+        return http.Response(json.encode({'data': []}), 200);
+      });
 
-      final sub = await TwitchUserService(
-        client: client,
-      ).selfSubscription(accessToken: token, broadcasterId: 'broad-1');
+      await TwitchUserService(client: client).selfSubscription(
+        accessToken: token,
+        userId: 'self-1',
+        broadcasterId: 'broad-1',
+      );
+    });
+
+    test('404 (not subscribed) returns null and logs nothing', () async {
+      final client = MockClient((_) async => http.Response('', 404));
+      TwitchSelfSubscription? sub;
+
+      final lines = await capturePrints(() async {
+        sub = await TwitchUserService(client: client).selfSubscription(
+          accessToken: token,
+          userId: 'self-1',
+          broadcasterId: 'broad-1',
+        );
+      });
 
       expect(sub, isNull);
+      expect(lines, isEmpty);
+    });
+
+    test('400 (missing user_id) is logged', () async {
+      final client = MockClient((_) async => http.Response('', 400));
+
+      final lines = await capturePrints(() async {
+        await TwitchUserService(client: client).selfSubscription(
+          accessToken: token,
+          userId: 'self-1',
+          broadcasterId: 'broad-1',
+        );
+      });
+
+      expect(
+        lines.single,
+        contains('Twitch user card: subscription check failed'),
+      );
     });
   });
 }

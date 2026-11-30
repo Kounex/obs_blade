@@ -2036,6 +2036,19 @@ abstract class _TwitchChatStore with Store {
   /// due or forced. Refresh tokens of device-flow clients are single-use,
   /// so concurrent callers share one in-flight refresh: a second refresh
   /// with the same token would be rejected and read as a dead session.
+  /// A valid access token for a one-off read outside the store (the user
+  /// card's Helix lookups) - refreshed when it is about to expire. Null
+  /// when logged out or the refresh fails (logged).
+  Future<String?> accessTokenForRead() async {
+    if (!this.isLoggedIn) return null;
+    try {
+      return await this._validAccessToken();
+    } catch (e) {
+      GeneralHelper.logFailure('Twitch access token refresh failed', e);
+      return null;
+    }
+  }
+
   Future<String> _validAccessToken({bool forceRefresh = false}) async {
     final auth = this._authBox.get(TwitchAuth.kBoxKey);
     if (auth == null) throw const TwitchAuthException('Not logged in');

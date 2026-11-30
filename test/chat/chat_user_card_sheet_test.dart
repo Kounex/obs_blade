@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_user.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
+import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/chat_user_card_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/user_card_history_list.dart';
@@ -164,6 +166,64 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  testWidgets('Helix lookups use the store\'s token path', (tester) async {
+    userService.userResult = const TwitchUser(
+      id: 'viewer-1',
+      login: 'viewer',
+      displayName: 'Viewer',
+    );
+
+    await openCard(tester, userId: 'viewer-1');
+    await tester.pump();
+
+    expect(userService.fetchUserCalls, 1);
+    expect(userService.lastAccessToken, 'access-1');
+    expect(find.text('Viewer'), findsWidgets);
+  });
+
+  testWidgets('a logged-out store makes no Helix call with the raw '
+      'stored token', (tester) async {
+    store.authState = TwitchAuthState.loggedOut;
+
+    await openCard(tester, userId: 'viewer-1');
+    await tester.pump();
+
+    expect(userService.fetchUserCalls, 0);
+  });
+
+  testWidgets('a failed lookup is logged and the card still renders', (
+    tester,
+  ) async {
+    GeneralHelper.resetFailureLog();
+    userService.fetchUserThrows = Exception('offline');
+    store.appendChatMessageForTest(cardMessage('m1', 'viewer-1', 'hello'));
+    final lines = <String>[];
+
+    await runZoned(
+      () => openCard(tester, userId: 'viewer-1'),
+      zoneSpecification: ZoneSpecification(
+        print: (_, __, ___, line) => lines.add(line),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      lines.where((l) => l.contains('Twitch user card load failed')),
+      hasLength(1),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Nameviewer-1: hello'), findsOneWidget);
+  });
+
+  testWidgets('the own card checks the subscription for the own user id', (
+    tester,
+  ) async {
+    await openCard(tester, userId: 'self-1');
+    await tester.pump();
+
+    expect(userService.lastSubUserId, 'self-1');
+  });
 
   testWidgets('shows buffered messages from the store', (tester) async {
     store.appendChatMessageForTest(cardMessage('m2', 'viewer-1', 'second'));
