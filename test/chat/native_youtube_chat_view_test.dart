@@ -364,6 +364,22 @@ void main() {
       expect(find.textContaining('Mention'), findsNothing);
     });
 
+    testWidgets('no Mention while a send is in flight (its text is still '
+        'in the locked field)', (tester) async {
+      await signIn(tester);
+      store.chatConnection = YouTubeChatConnectionState.connected;
+      store.messages.add(ytMessage('m1', displayName: '@someone'));
+      store.sendingChat = true;
+
+      await tester.pumpWidget(wrap(onMention: (_) {}));
+      await tester.pump();
+      await tester.longPress(find.textContaining('text m1'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Mention'), findsNothing);
+      expect(find.text('Delete message'), findsOneWidget);
+    });
+
     testWidgets('signed out: no Mention (nothing to send with)', (
       tester,
     ) async {

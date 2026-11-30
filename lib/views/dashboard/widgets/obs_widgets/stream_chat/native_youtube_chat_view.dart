@@ -99,6 +99,10 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
         onMention:
             mention == null ||
                 handle == null ||
+                /// The field is locked while a send runs, and the sent
+                /// text is still in it - a mention would join that text
+                /// and survive the send's clear
+                this._store.sendingChat ||
                 message.authorChannelId == this._store.selfChannelId
             ? null
             : () => mention(handle),

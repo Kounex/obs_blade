@@ -208,7 +208,9 @@ measurements in § Quota reality).
 | Tombstones / ban events | `tombstone` (content-free), `userBannedEvent` | ✅ |
 | YouTube emojis (standard set + channel member emojis) | API sends only the `:code:` text; images come from the web chat page `/live_chat?v=` (quota-free, see § YouTube emojis) | ✅ 2026-10-04 (render + picker) |
 | 7TV / BTTV | not exposed | ❌ cut |
-| Pinned messages | not exposed (Innertube only) | ❌ cut |
+| Pinned messages (mod pins) | not exposed (Innertube only) | ❌ cut |
+| Super Chat ticker (the timed chips at the top) | not exposed as such; derivable from `superChatDetails.tier` + `publishedAt` | ⏸ parked - § Super Chat ticker, reactions, replies |
+| Replies / reactions on a message (👍, 💬 on Super Chats) | no parent id, no reaction count, `insert` takes text or poll only | ❌ cut - "Mention @handle" instead (2026-11-30) |
 | AutoMod queue / warn / unban requests / shield / chat modes | **no API surface at all** | ❌ cut (wave-3 Twitch features have no YouTube analog) |
 | Multi-chat (multiple videos) | per-video `liveChatId` buffers | ✅ same store pattern |
 
@@ -250,6 +252,44 @@ client (no Google API exists for those). Then run the spike per
    Native; native read needs an API key (guided BYO-key entry; app-owned key
    slot as a constant for later once quota story is proven); sign-in
    (device flow) unlocks send/mod. WebView fallback untouched.
+
+## Super Chat ticker, reactions, replies (2026-11-30)
+
+Decided in Threadwell e9cb13a1 (Claude, Codex, Antigravity). Checked
+against the live docs that day:
+
+- `liveChatMessage` has no reply / parent / thread field, no reaction or
+  like count, no pinned flag. `liveChatMessages.insert` takes only
+  `textMessageEvent` and `pollEvent`. YouTube Help (answer 9178363):
+  likes "appear in the live stream, but [are] not saved or kept".
+- The ticker: `superChatDetails.tier` sets "the amount of time that the
+  message is pinned [in] the ticker" - the duration itself is not in the
+  API, and YouTube Help (7277005) doesn't list it; under $5 never shows
+  in the ticker.
+- `superChatEvents.list` (OAuth, the authorised channel's last 30 days,
+  `messageType` = tier, `createdAt`) has **no video / liveChat id** and
+  no guaranteed id parity with `liveChatMessage.id` - a billing ledger,
+  not chat state (deleted Super Chats stay in it).
+- **Shipped:** "Mention @handle" on YouTube rows (native + combined) -
+  only when `authorDetails.displayName` already is an `@handle`. That
+  the live payload carries handles there is **unverified on device**
+  (fixtures use plain names; `chat_autocomplete.dart` assumed it since
+  2026-09-24). If it doesn't, Mention never shows; the follow-up is a
+  lazy, cached `channels.list` `snippet.customUrl` lookup on tap.
+- **Parked - Super Chat ticker** in the native YouTube view: a retained
+  list of tier ≥ 3 items per video buffer, kept apart from the 500-row
+  buffer (a busy chat evicts a 1-hour pin in minutes), reconciled on
+  tombstone / ban / filters; a chip opens the retained card (Mention /
+  Copy / mod), no scroll-to-row; zero height when empty. Combined at
+  most a `· 2 $` badge on the YouTube source chip. **Gate:** a live check
+  that tier → duration is fixed, and a real need from mods of other
+  channels (own channel: the Activity Feed's To thank queue already
+  covers every tier).
+- **Rejected:** `superChatEvents.list` catch-up (above), a ticker strip
+  in combined chat (phone streaming mode has no room; To thank is the
+  cross-platform answer), seeding from the web chat page (YouTube's
+  developer policy prohibits scraping), reply chips from `@handle`
+  guesses (false positives on ordinary mentions).
 
 ## Vapor / cut list — do not plan on these
 

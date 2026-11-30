@@ -102,7 +102,9 @@ restore; YouTube `pausePolling` meanwhile). Wave 3 (writing):
 reply's platform, else the target chip's pick (`CombinedChatSendTarget`),
 else the first writable source; the emote picker / autocomplete / accent
 follow the target. Long-press opens the row platform's own sheet (mod
-sheet where allowed, else Copy + Reply); the platform store is already on
+sheet where allowed, else Copy + Reply; YouTube has no replies - its
+sheet offers "Mention @handle", which switches the target to YouTube and
+asks before dropping a draft); the platform store is already on
 the row's channel (shared coupling), so its sheets act on the right
 channel as-is. `setReplyTarget` keeps one reply across stores.
 Channel mod sheets: Twitch (full Helix), Kick (`KickChannelModPanel`:

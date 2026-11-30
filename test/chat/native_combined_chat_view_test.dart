@@ -840,6 +840,24 @@ void main() {
       expect(controller.text, '@fan ');
     });
 
+    testWidgets('no Mention while the target is sending', (tester) async {
+      kick.authState = KickAuthState.signedIn;
+      youTube.authState = YouTubeAuthState.signedIn;
+      combined.sendTargetChoice = ChatType.Kick;
+      kick.sendingChat = true;
+      youTube.messages.add(handleMessage('y1', 'yt line'));
+      await tester.pumpWidget(view());
+      await tester.pump();
+
+      /// The send spinner never settles - pump a fixed time
+      await tester.longPress(find.textContaining('yt line'));
+      for (var k = 0; k < 10; k++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Delete message'), findsOneWidget);
+      expect(find.textContaining('Mention'), findsNothing);
+    });
+
     testWidgets('a plain display name gets no Mention row', (tester) async {
       youTube.authState = YouTubeAuthState.signedIn;
       youTube.messages.add(ytMessage('y1', 'yt line', at(1)));

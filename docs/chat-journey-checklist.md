@@ -100,6 +100,22 @@ one still waiting doesn't (2026-10-20: combined chat Save waited for
 the chats to connect - tapped again, it saved the combo twice and
 popped twice, to a black screen).
 
+Anything that writes into the shared chat input (Reply, Mention, emote
+picker, autocomplete): combined chat has **one** text field for every
+target. Changing the target with text in it either sends that text to
+the wrong platform or loses it - ask first (Cancel keeps text, target
+and reply), and never clear text the user typed after a send started
+(2026-11-30: YouTube Mention; `NativeChatInput` only clears what it
+sent).
+
+Names in mentions / labels: a YouTube `@handle` is only what the payload
+already carries as one. Never prefix a plain display name (`@Big
+Spender` tags `@Big`). Rows that carry names (`Mention @…`, `Ignore @…`)
+must fit 30-char handles on a 320 pt phone.
+
+Rows without an author (YouTube `chatEnded`, platform notices): no mod
+sheet, no Ban / Timeout - there is no one to act on (2026-11-30).
+
 ## Copy
 
 - Names, never ids (`UC…`, numeric user ids, slugs where a title exists).

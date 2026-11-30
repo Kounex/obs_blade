@@ -4,6 +4,36 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - YouTube chat: Mention @handle, safer long-press
+
+User: a YouTube live screenshot - Super Chats pinned at the top with a
+timer, 👍 and replies on them; "check how we handle it", then "go ahead
+with your recommendation" after a Threadwell round (e9cb13a1: Codex +
+Antigravity; facts in `youtube-native-chat-audit.md` § Super Chat
+ticker, reactions, replies).
+
+- **Mention** on YouTube rows, native view and combined chat
+  (`YouTubeModActionSheet.onMention`, `insertChatMention`,
+  `mentionYouTubeInCombinedInput`). Only with an `@handle` display name
+  (`YouTubeChatMessage.mentionHandle`), not on own messages, only when
+  YouTube is writable. Combined: into the draft when YouTube is the
+  target; switches when nothing is typed; else "Discard draft?". YouTube
+  @ autocomplete uses the same handle rule. Hidden while the target
+  is sending (fresh-context review: the sent text is still in the locked
+  field, a mention would join it and survive the clear).
+- `NativeChatInput` clears only the text it sent.
+- Author-less rows (`chatEnded`) never open the mod sheet; Timeout / Ban
+  need an author channel id. Combined's YouTube long-press gate matches
+  the YouTube view.
+- `chatActionRowCard` labels ellipsize (30-char handles on 320 pt).
+- Ticker parked, reactions / replies cut (no API) - see the audit.
+- Tests: `native_youtube_chat_view_test`, `native_combined_chat_view_test`
+  (YouTube Mention group), `native_chat_input_test`,
+  `youtube_mention_handle_test`, `chat_autocomplete_test`. Shots:
+  `tool/widget_shots/youtube_mention_shots_test.dart`.
+- **Device check (open):** that live YouTube payloads carry `@handle`
+  display names (else Mention never shows).
+
 ## 2026-11-26 - Maintainer-only items out of the public handoff
 
 - The RevenueCat project / entitlement IDs and one open maintainer action

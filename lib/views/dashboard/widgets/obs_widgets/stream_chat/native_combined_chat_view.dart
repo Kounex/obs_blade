@@ -187,7 +187,10 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
         mention != null &&
             handle != null &&
             message.authorChannelId != youTube.selfChannelId &&
-            this._store.writableTargets.contains(ChatType.YouTube)
+            this._store.writableTargets.contains(ChatType.YouTube) &&
+            /// Not while the current target sends: its text is still in
+            /// the (locked) field and isn't a draft to discard
+            !this._store.sendingChat
         ? () => mention(handle)
         : null;
     return this._withTarget(
