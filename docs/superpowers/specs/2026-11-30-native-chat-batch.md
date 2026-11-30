@@ -343,3 +343,9 @@ _Items are appended as agents report._
   texts (Twitch's real 429 / 400 messages decide whether they're told
   apart). Combined chat's Twitch room has the row; your own and the
   broadcaster's messages don't.
+- **C1 Android background cost (review, open):** the "You" wait loop
+  isn't stopped on Android background (only iOS suspension stops it).
+  Leave the app backgrounded on Android ~1 h while "You" waits, then
+  check the hourly `liveBroadcasts.list` count in Settings → Logs
+  (~40 units/h expected while waiting; if it keeps counting in the
+  background, pause it on `AppLifecycleState.paused`).
