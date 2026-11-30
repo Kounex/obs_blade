@@ -136,4 +136,60 @@ void main() {
       expect(c.single.label, 'Streamer');
     });
   });
+
+  group('insertChatMention', () {
+    test('an empty draft becomes exactly "@handle "', () {
+      final r = insertChatMention('', '@kou');
+      expect(r.text, '@kou ');
+      expect(r.cursor, 5);
+    });
+
+    test('unknown cursor (-1) appends with a separating space', () {
+      final r = insertChatMention('thanks', '@kou');
+      expect(r.text, 'thanks @kou ');
+      expect(r.cursor, r.text.length);
+    });
+
+    test('at the cursor, after a space: no double space', () {
+      final r = insertChatMention(
+        'hi  there',
+        '@kou',
+        selectionStart: 3,
+        selectionEnd: 3,
+      );
+      /// The second space is reused as the trailing one
+      expect(r.text, 'hi @kou there');
+      expect(r.cursor, 8);
+    });
+
+    test('a following space is reused, not doubled', () {
+      final r = insertChatMention(
+        'hi there',
+        '@kou',
+        selectionStart: 2,
+        selectionEnd: 2,
+      );
+      expect(r.text, 'hi @kou there');
+      expect(r.cursor, 8);
+    });
+
+    test('a selection is replaced; a reversed one too', () {
+      expect(
+        insertChatMention(
+          'hi you!',
+          '@kou',
+          selectionStart: 6,
+          selectionEnd: 3,
+        ).text,
+        'hi @kou !',
+      );
+    });
+
+    test('an out-of-range cursor falls back to the end', () {
+      expect(
+        insertChatMention('a', '@k', selectionStart: 9, selectionEnd: 9).text,
+        'a @k ',
+      );
+    });
+  });
 }

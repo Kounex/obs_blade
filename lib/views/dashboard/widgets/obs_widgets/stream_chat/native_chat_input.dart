@@ -110,7 +110,12 @@ class _NativeChatInputState extends State<NativeChatInput> {
     final String text = this._controller.text.trim();
     if (text.isEmpty) return;
     this.widget.onSend(text).then((sent) {
-      if (sent && this.mounted) this._controller.clear();
+      /// Only clear what was sent: the field may have changed meanwhile
+      /// (a Mention switched the combined input to another platform and
+      /// started a new message) - that text stays.
+      if (sent && this.mounted && this._controller.text.trim() == text) {
+        this._controller.clear();
+      }
     });
   }
 

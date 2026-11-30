@@ -88,6 +88,20 @@ abstract class YouTubeChatMessage with _$YouTubeChatMessage {
   /// notices) — callers gate the Copy row on this being non-empty.
   String get copyText =>
       this.snippet.textMessageDetails?.messageText ?? this.displayText ?? '';
+
+  /// The author's `@handle` for a mention - only when the payload's
+  /// display name already is one (one word starting with `@`). Never
+  /// built from a plain display name: `@Big Spender` would tag `@Big`,
+  /// and a one-word name can belong to another channel's handle.
+  String? get mentionHandle => youTubeMentionHandle(this.authorName);
+}
+
+/// [YouTubeChatMessage.mentionHandle] for a bare display name.
+String? youTubeMentionHandle(String? displayName) {
+  final name = displayName?.trim();
+  if (name == null || name.length < 2 || !name.startsWith('@')) return null;
+  if (name.contains(RegExp(r'\s'))) return null;
+  return name;
 }
 
 @Freezed(fromJson: true, toJson: false)

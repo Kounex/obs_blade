@@ -27,7 +27,11 @@ import 'youtube_chat_message_row.dart';
 /// pause chip; no notices/pin/emote layers — YouTube's API surface for
 /// those is either absent or not wired this wave.
 class NativeYouTubeChatView extends StatefulWidget {
-  const NativeYouTubeChatView({super.key});
+  /// Puts `@handle ` into the chat input (the message sheet's Mention
+  /// row). Null hides Mention - e.g. a host without an input.
+  final void Function(String handle)? onMention;
+
+  const NativeYouTubeChatView({super.key, this.onMention});
 
   @override
   State<NativeYouTubeChatView> createState() => _NativeYouTubeChatViewState();
@@ -85,9 +89,20 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
     );
     if (index < 0) return;
     final message = this._store.messages[index];
+    final handle = message.mentionHandle;
+    final mention = this.widget.onMention;
     this.setState(() => this._modTargetMessageId = messageId);
     try {
-      await showYouTubeModActionSheet(this.context, message);
+      await showYouTubeModActionSheet(
+        this.context,
+        message,
+        onMention:
+            mention == null ||
+                handle == null ||
+                message.authorChannelId == this._store.selfChannelId
+            ? null
+            : () => mention(handle),
+      );
     } finally {
       if (this.mounted) {
         this.setState(() => this._modTargetMessageId = null);
@@ -395,7 +410,9 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
                       highlighted: this._modTargetMessageId == message.id,
                       onMessageLongPress: message.isTombstoned
                           ? null
-                          : (canModerate
+                          /// Author-less rows ("Live chat has ended") have
+                          /// no one to moderate - Copy at most
+                          : (canModerate && channelId != null
                                 ? () => this._openModActions(message.id)
                                 : (message.copyText.isNotEmpty
                                       ? () => this._openReadOnlyActions(

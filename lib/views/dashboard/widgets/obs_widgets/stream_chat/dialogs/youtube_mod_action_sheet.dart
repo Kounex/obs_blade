@@ -23,10 +23,13 @@ import 'chat_user_list_actions.dart';
 /// chrome on the target message).
 /// Timeout replaces the actions as a sheet of its own
 /// ([showChatSheetRun]) - the returned future waits for the last one.
+/// [onMention] (the author has an `@handle` and the account may write
+/// here) adds a Mention row; it runs after the sheet pops.
 Future<void> showYouTubeModActionSheet(
   BuildContext context,
-  YouTubeChatMessage message,
-) => showChatSheetRun<ModActionStep>(
+  YouTubeChatMessage message, {
+  VoidCallback? onMention,
+}) => showChatSheetRun<ModActionStep>(
   context,
   first: ModActionStep.root,
   open: (step) => ModalHandler.showBaseBottomSheet<ModActionStep>(
@@ -36,6 +39,7 @@ Future<void> showYouTubeModActionSheet(
       message: message,
       step: step,
       hostContext: context,
+      onMention: onMention,
       onCopy: () => copyMessageTextAndNotify(context, message.copyText),
       onFailure: (message) => ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -69,6 +73,11 @@ class YouTubeModActionSheet extends StatefulWidget {
   /// — offered to any signed-in user, same as the moderation rows.
   final VoidCallback onCopy;
 
+  /// Puts `@handle ` into the chat input. YouTube's API has no replies,
+  /// so this is a plain mention - labelled as one, no reply strip. Null
+  /// hides the row (no handle in the payload, own message, can't write).
+  final VoidCallback? onMention;
+
   final BuildContext? hostContext;
 
   /// The page this sheet shows - another one pops this sheet with it
@@ -79,6 +88,7 @@ class YouTubeModActionSheet extends StatefulWidget {
     required this.message,
     required this.onFailure,
     required this.onCopy,
+    this.onMention,
     this.hostContext,
     this.step = ModActionStep.root,
   });
@@ -218,6 +228,21 @@ class _YouTubeModActionSheetState extends State<YouTubeModActionSheet> {
               },
             ),
           ),
+        if (this.widget.onMention case final mention?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: chatActionRowCard(
+              context,
+              icon: CupertinoIcons.at,
+              label: 'Mention ${this.widget.message.mentionHandle ?? name}',
+              onTap: this._running
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      mention();
+                    },
+            ),
+          ),
         if (this.widget.hostContext case final host?
             when this.widget.message.authorName != null)
           ChatUserListActions(
@@ -266,31 +291,36 @@ class _YouTubeModActionSheetState extends State<YouTubeModActionSheet> {
               ),
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-          child: this._actionRow(
+
+        /// Author-less rows (no channel id) have no one to time out or ban
+        if (this.widget.message.authorChannelId != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: this._actionRow(
+              context,
+              icon: CupertinoIcons.timer,
+              label: 'Timeout…',
+              onTap: () => this._go(ModActionStep.timeout),
+            ),
+          ),
+          this._actionRow(
             context,
-            icon: CupertinoIcons.timer,
-            label: 'Timeout…',
-            onTap: () => this._go(ModActionStep.timeout),
+            icon: CupertinoIcons.hand_raised,
+            label: 'Ban',
+            destructive: true,
+            onTap: () => this._confirmThenRun(
+              title: 'Ban $name?',
+              body:
+                  'Ban $name from this live chat? They won\'t be '
+                  'able to chat until unbanned.',
+              okText: 'Ban',
+              action: () => this._store.banUser(
+                this.widget.message.authorChannelId ?? '',
+              ),
+              failureText: 'Could not ban the user',
+            ),
           ),
-        ),
-        this._actionRow(
-          context,
-          icon: CupertinoIcons.hand_raised,
-          label: 'Ban',
-          destructive: true,
-          onTap: () => this._confirmThenRun(
-            title: 'Ban $name?',
-            body:
-                'Ban $name from this live chat? They won\'t be '
-                'able to chat until unbanned.',
-            okText: 'Ban',
-            action: () =>
-                this._store.banUser(this.widget.message.authorChannelId ?? ''),
-            failureText: 'Could not ban the user',
-          ),
-        ),
+        ],
       ],
     );
   }

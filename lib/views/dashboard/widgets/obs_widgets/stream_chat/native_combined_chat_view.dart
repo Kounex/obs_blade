@@ -51,7 +51,15 @@ class NativeCombinedChatView extends StatefulWidget {
   /// input (whose target chip locks to the reply's platform).
   final VoidCallback? onReplyTargetSet;
 
-  const NativeCombinedChatView({super.key, this.onReplyTargetSet});
+  /// A YouTube row's Mention (the host switches the input to YouTube
+  /// first, asking when that would drop a draft). Null hides Mention.
+  final void Function(String handle)? onYouTubeMention;
+
+  const NativeCombinedChatView({
+    super.key,
+    this.onReplyTargetSet,
+    this.onYouTubeMention,
+  });
 
   @override
   State<NativeCombinedChatView> createState() => _NativeCombinedChatViewState();
@@ -168,13 +176,28 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
   }
 
   /// YouTube: the mod sheet when signed in (a non-mod's action fails
-  /// honestly into its snackbar), else Copy. No replies on YouTube.
+  /// honestly into its snackbar), else Copy. No replies on YouTube -
+  /// Mention puts `@handle ` into the input when YouTube is writable here.
+  /// Author-less rows ("Live chat has ended") only get Copy.
   Future<void> _openYouTubeActions(String key, YouTubeChatMessage message) {
     final youTube = GetIt.instance<YouTubeChatStore>();
+    final handle = message.mentionHandle;
+    final mention = this.widget.onYouTubeMention;
+    final onMention =
+        mention != null &&
+            handle != null &&
+            message.authorChannelId != youTube.selfChannelId &&
+            this._store.writableTargets.contains(ChatType.YouTube)
+        ? () => mention(handle)
+        : null;
     return this._withTarget(
       key,
-      () => youTube.canWrite
-          ? showYouTubeModActionSheet(this.context, message)
+      () => youTube.canWrite && message.authorChannelId != null
+          ? showYouTubeModActionSheet(
+              this.context,
+              message,
+              onMention: onMention,
+            )
           : showMessageActionSheet(
               this.context,
               authorName: message.authorName ?? 'YouTube',
@@ -563,7 +586,14 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
                   fallbackName: payload.authorName,
                   fallbackAvatarUrl: payload.authorProfileImageUrl,
                 ),
-          onMessageLongPress: payload.isTombstoned || payload.copyText.isEmpty
+
+          /// Same gate as the YouTube view: the sheet for a writer when
+          /// the row has an author, else Copy when there is text
+          onMessageLongPress:
+              payload.isTombstoned ||
+                  !((GetIt.instance<YouTubeChatStore>().canWrite &&
+                          channelId != null) ||
+                      payload.copyText.isNotEmpty)
               ? null
               : () => this._openYouTubeActions(item.key, payload),
         );

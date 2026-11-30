@@ -194,3 +194,30 @@ List<ChatCompletionCandidate> chatMentionCandidates(
   }
   return out;
 }
+
+/// Puts `@handle ` into a draft at the cursor (the end when the cursor
+/// is unknown, e.g. `-1` before the field ever had focus) - the
+/// "Mention" action of a message sheet. A selection is replaced, the
+/// mention gets a space in front when it would touch a word, and the
+/// cursor lands after the trailing space. An empty draft becomes
+/// exactly `@handle `.
+({String text, int cursor}) insertChatMention(
+  String text,
+  String handle, {
+  int selectionStart = -1,
+  int selectionEnd = -1,
+}) {
+  var start = selectionStart;
+  var end = selectionEnd;
+  if (start < 0 || end < 0 || start > text.length || end > text.length) {
+    start = end = text.length;
+  }
+  if (end < start) (start, end) = (end, start);
+  final needsLead = start > 0 && text[start - 1].trim().isNotEmpty;
+  final followedBySpace = end < text.length && text[end] == ' ';
+  final insert = '${needsLead ? ' ' : ''}$handle${followedBySpace ? '' : ' '}';
+  return (
+    text: text.replaceRange(start, end, insert),
+    cursor: start + insert.length + (followedBySpace ? 1 : 0),
+  );
+}

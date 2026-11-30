@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_input.dart';
@@ -194,6 +196,26 @@ void main() {
     await tester.pump();
 
     expect(controller.text, isEmpty);
+  });
+
+  testWidgets('a send that resolves after the text changed leaves the new '
+      'text alone', (tester) async {
+    /// A Mention switched the combined input to YouTube while a Twitch
+    /// send was still in flight - the late success must not wipe it.
+    final controller = TextEditingController();
+    final pending = Completer<bool>();
+    await tester.pumpWidget(
+      wrap(buildInput(controller: controller, onSend: (_) => pending.future)),
+    );
+
+    await tester.enterText(find.byType(TextField), 'first');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pump();
+    controller.text = '@kou ';
+    pending.complete(true);
+    await tester.pump();
+
+    expect(controller.text, '@kou ');
   });
 
   testWidgets('renders the leading slot left of the field', (tester) async {

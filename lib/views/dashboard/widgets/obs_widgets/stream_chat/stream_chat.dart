@@ -292,6 +292,22 @@ class _StreamChatState extends State<StreamChat>
     });
   }
 
+  /// A YouTube row's "Mention" (YouTube view)
+  void _insertMention(String handle) => insertMentionIntoInput(
+    this._chatInputController,
+    this._chatInputFocusNode,
+    handle,
+  );
+
+  /// A YouTube row's "Mention" (Combined) - switches the target first
+  void _mentionInCombined(String handle) => mentionYouTubeInCombinedInput(
+    this.context,
+    store: GetIt.instance<CombinedChatStore>(),
+    controller: this._chatInputController,
+    focusNode: this._chatInputFocusNode,
+    handle: handle,
+  );
+
   @override
   void dispose() {
     this._chatInputController.dispose();
@@ -546,6 +562,7 @@ class _StreamChatState extends State<StreamChat>
                 : NativeCombinedChatView(
                     onReplyTargetSet: () =>
                         this._chatInputFocusNode.requestFocus(),
+                    onYouTubeMention: this._mentionInCombined,
                   ),
             input: combined.activeSources.isEmpty
                 ? null
@@ -745,6 +762,7 @@ class _StreamChatState extends State<StreamChat>
                     /// carrying a stuck/overscrolled controller
                     /// across multi-chat switches.
                     key: ValueKey(youTubeStore.selectedChannelLabel),
+                    onMention: this._insertMention,
                   )
                 : StaggeredEntrance(
                     scaleFrom: 0.985,

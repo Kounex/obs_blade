@@ -28,6 +28,7 @@ YouTubeChatMessage ytMessage(
   bool isSponsor = false,
   bool isVerified = false,
   String? profileImageUrl,
+  String? displayName,
 }) => YouTubeChatMessage(
   id: id,
   snippet: YouTubeChatMessageSnippet(
@@ -39,7 +40,7 @@ YouTubeChatMessage ytMessage(
   ),
   authorDetails: YouTubeChatAuthorDetails(
     channelId: author,
-    displayName: 'User $author',
+    displayName: displayName ?? 'User $author',
     isChatOwner: isOwner,
     isChatModerator: isModerator,
     isChatSponsor: isSponsor,
@@ -59,8 +60,23 @@ void main() {
 
   Box settingsBox() => Hive.box(HiveKeys.Settings.name);
 
-  Widget wrap() =>
-      const MaterialApp(home: Scaffold(body: NativeYouTubeChatView()));
+  Widget wrap({void Function(String handle)? onMention}) => MaterialApp(
+    home: Scaffold(body: NativeYouTubeChatView(onMention: onMention)),
+  );
+
+  /// Signed in as `own-chan` (runAsync: see the mod long-press test)
+  Future<void> signIn(WidgetTester tester) => tester.runAsync(
+    () => authBox().put(
+      YouTubeAuth.kBoxKey,
+      YouTubeAuth(
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 3600000,
+        scopes: kYouTubeChatScopes,
+        channelId: 'own-chan',
+      ),
+    ),
+  );
 
   String renderedRichText(WidgetTester tester) => tester
       .widgetList<RichText>(find.byType(RichText))
@@ -296,5 +312,91 @@ void main() {
 
     expect(find.byType(YouTubeUserCardSheet), findsOneWidget);
     expect(find.byIcon(CupertinoIcons.person_fill), findsNothing);
+  });
+
+  group('Mention (YouTube has no replies)', () {
+    testWidgets('an @handle author gets "Mention @handle", which hands the '
+        'handle to the input', (tester) async {
+      await signIn(tester);
+      store.chatConnection = YouTubeChatConnectionState.connected;
+      store.messages.add(ytMessage('m1', displayName: '@Team_Snoopy_273'));
+      final mentioned = <String>[];
+
+      await tester.pumpWidget(wrap(onMention: mentioned.add));
+      await tester.pump();
+      await tester.longPress(find.textContaining('text m1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reply'), findsNothing);
+      await tester.tap(find.text('Mention @Team_Snoopy_273'));
+      await tester.pumpAndSettle();
+      expect(mentioned, ['@Team_Snoopy_273']);
+      expect(find.text('Delete message'), findsNothing);
+    });
+
+    testWidgets('a plain display name gets no Mention - "@Big Spender" '
+        'would tag @Big', (tester) async {
+      await signIn(tester);
+      store.chatConnection = YouTubeChatConnectionState.connected;
+      store.messages.add(ytMessage('m1', displayName: 'Big Spender'));
+
+      await tester.pumpWidget(wrap(onMention: (_) {}));
+      await tester.pump();
+      await tester.longPress(find.textContaining('text m1'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Mention'), findsNothing);
+      expect(find.text('Delete message'), findsOneWidget);
+    });
+
+    testWidgets('no Mention on own messages', (tester) async {
+      await signIn(tester);
+      store.chatConnection = YouTubeChatConnectionState.connected;
+      store.messages.add(
+        ytMessage('m1', author: 'own-chan', displayName: '@me'),
+      );
+
+      await tester.pumpWidget(wrap(onMention: (_) {}));
+      await tester.pump();
+      await tester.longPress(find.textContaining('text m1'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Mention'), findsNothing);
+    });
+
+    testWidgets('signed out: no Mention (nothing to send with)', (
+      tester,
+    ) async {
+      store.chatConnection = YouTubeChatConnectionState.connected;
+      store.messages.add(ytMessage('m1', displayName: '@someone'));
+
+      await tester.pumpWidget(wrap(onMention: (_) {}));
+      await tester.pump();
+      await tester.longPress(find.textContaining('text m1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Copy message'), findsOneWidget);
+      expect(find.textContaining('Mention'), findsNothing);
+    });
+  });
+
+  testWidgets('"Live chat has ended" (no author) never opens the mod sheet '
+      'when signed in', (tester) async {
+    await signIn(tester);
+    store.chatConnection = YouTubeChatConnectionState.connected;
+    store.messages.add(
+      YouTubeChatMessage(
+        id: 'end',
+        snippet: YouTubeChatMessageSnippet(
+          type: YouTubeChatMessageType.chatEnded,
+          publishedAt: DateTime.utc(2026, 9, 3),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(wrap(onMention: (_) {}));
+    await tester.pump();
+    expect(find.text('Live chat has ended'), findsOneWidget);
+    expect(find.byType(ChatRowLongPressListener), findsNothing);
   });
 }

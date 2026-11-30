@@ -12,6 +12,7 @@ import 'package:obs_blade/models/youtube_auth.dart';
 import 'package:obs_blade/shared/design/staggered_entrance.dart';
 import 'package:obs_blade/stores/views/combined_chat.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
+import 'package:obs_blade/stores/views/kick_emotes.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
@@ -678,6 +679,198 @@ void main() {
 
       expect(find.textContaining('Copy'), findsWidgets);
       expect(find.text('Reply'), findsNothing);
+    });
+  });
+
+  group('YouTube Mention', () {
+    late TextEditingController controller;
+    late FocusNode focusNode;
+
+    YouTubeChatMessage handleMessage(String id, String text) =>
+        YouTubeChatMessage(
+          id: id,
+          snippet: YouTubeChatMessageSnippet(
+            type: YouTubeChatMessageType.textMessage,
+            publishedAt: at(1),
+            authorChannelId: 'chan-$id',
+            displayMessage: text,
+            textMessageDetails: YouTubeTextMessageDetails(messageText: text),
+          ),
+          authorDetails: YouTubeChatAuthorDetails(
+            channelId: 'chan-$id',
+            displayName: '@fan',
+          ),
+        );
+
+    Widget view() => wrap(
+      Builder(
+        builder: (context) => Column(
+          children: [
+            Expanded(
+              child: NativeCombinedChatView(
+                onYouTubeMention: (handle) => mentionYouTubeInCombinedInput(
+                  context,
+                  store: combined,
+                  controller: controller,
+                  focusNode: focusNode,
+                  handle: handle,
+                ),
+              ),
+            ),
+            CombinedChatInput(controller: controller, focusNode: focusNode),
+          ],
+        ),
+      ),
+    );
+
+    setUp(() {
+      controller = TextEditingController();
+      focusNode = FocusNode();
+
+      /// Typing with Kick as the target asks Kick's emote catalog
+      GetIt.instance.registerSingleton<KickEmoteStore>(
+        KickEmoteStore(service: FakeKickEmoteService()),
+      );
+    });
+
+    Future<void> openMention(WidgetTester tester) async {
+      await tester.longPress(find.textContaining('yt line'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reply'), findsNothing);
+    }
+
+    /// selectSendTarget persists to Hive - real I/O, so outside fake-async
+    Future<void> tapAndFlush(WidgetTester tester, Finder finder) async {
+      await tester.runAsync(() async {
+        await tester.tap(finder);
+        await Hive.box(HiveKeys.Settings.name).flush();
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('target already YouTube: the mention joins the draft', (
+      tester,
+    ) async {
+      kick.authState = KickAuthState.signedIn;
+      youTube.authState = YouTubeAuthState.signedIn;
+      youTube.messages.add(handleMessage('y1', 'yt line'));
+      await tester.pumpWidget(view());
+      await tester.pump();
+      expect(combined.sendTarget, ChatType.YouTube);
+      await tester.enterText(find.byType(TextField), 'thanks');
+
+      await openMention(tester);
+      await tester.tap(find.text('Mention @fan'));
+      await tester.pumpAndSettle();
+
+      expect(controller.text, 'thanks @fan ');
+      expect(find.text('Discard draft?'), findsNothing);
+      expect(combined.sendTarget, ChatType.YouTube);
+    });
+
+    testWidgets('target Kick, nothing typed: switches to YouTube at once', (
+      tester,
+    ) async {
+      kick.authState = KickAuthState.signedIn;
+      youTube.authState = YouTubeAuthState.signedIn;
+      combined.sendTargetChoice = ChatType.Kick;
+      youTube.messages.add(handleMessage('y1', 'yt line'));
+      await tester.pumpWidget(view());
+      await tester.pump();
+      expect(combined.sendTarget, ChatType.Kick);
+
+      await openMention(tester);
+      await tapAndFlush(tester, find.text('Mention @fan'));
+
+      expect(combined.sendTarget, ChatType.YouTube);
+      expect(controller.text, '@fan ');
+      expect(find.text('Discard draft?'), findsNothing);
+    });
+
+    testWidgets('target Kick with a draft: asks; Cancel keeps text and '
+        'target, Discard switches', (tester) async {
+      kick.authState = KickAuthState.signedIn;
+      youTube.authState = YouTubeAuthState.signedIn;
+      combined.sendTargetChoice = ChatType.Kick;
+      youTube.messages.add(handleMessage('y1', 'yt line'));
+      await tester.pumpWidget(view());
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'for kick');
+
+      await openMention(tester);
+      await tester.tap(find.text('Mention @fan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard draft?'), findsOneWidget);
+      expect(find.textContaining('message for Kick'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'for kick');
+      expect(combined.sendTarget, ChatType.Kick);
+
+      await openMention(tester);
+      await tester.tap(find.text('Mention @fan'));
+      await tester.pumpAndSettle();
+      await tapAndFlush(tester, find.text('Discard and switch'));
+
+      expect(combined.sendTarget, ChatType.YouTube);
+      expect(controller.text, '@fan ');
+    });
+
+    testWidgets('a pending Kick reply asks too, and is dropped on switch', (
+      tester,
+    ) async {
+      kick.authState = KickAuthState.signedIn;
+      youTube.authState = YouTubeAuthState.signedIn;
+      kick.messages.add(kickMessage('k1', 'kick line', at(0)));
+      youTube.messages.add(handleMessage('y1', 'yt line'));
+      kick.setReplyTarget(kick.messages.first);
+      await tester.pumpWidget(view());
+      await tester.pump();
+      expect(combined.sendTarget, ChatType.Kick);
+
+      await openMention(tester);
+      await tester.tap(find.text('Mention @fan'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('reply on Kick'), findsOneWidget);
+      await tapAndFlush(tester, find.text('Discard and switch'));
+
+      expect(kick.replyTarget, isNull);
+      expect(combined.sendTarget, ChatType.YouTube);
+      expect(controller.text, '@fan ');
+    });
+
+    testWidgets('a plain display name gets no Mention row', (tester) async {
+      youTube.authState = YouTubeAuthState.signedIn;
+      youTube.messages.add(ytMessage('y1', 'yt line', at(1)));
+      await tester.pumpWidget(view());
+      await tester.pump();
+
+      await openMention(tester);
+      expect(find.textContaining('Mention'), findsNothing);
+      expect(find.text('Delete message'), findsOneWidget);
+    });
+
+    testWidgets('"Live chat has ended" never opens the mod sheet', (
+      tester,
+    ) async {
+      youTube.authState = YouTubeAuthState.signedIn;
+      youTube.messages.add(
+        YouTubeChatMessage(
+          id: 'end',
+          snippet: YouTubeChatMessageSnippet(
+            type: YouTubeChatMessageType.chatEnded,
+            publishedAt: at(1),
+          ),
+        ),
+      );
+      await tester.pumpWidget(view());
+      await tester.pump();
+
+      await tester.longPress(find.text('Live chat has ended'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Moderate'), findsNothing);
+      expect(find.text('Ban'), findsNothing);
     });
   });
 }

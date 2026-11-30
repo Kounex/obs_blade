@@ -95,8 +95,11 @@ Iterable<ChatCompletionCandidate> youTubeChatCompletions(
 ) {
   if (kind != ChatCompletionKind.mention) return const [];
   final chat = GetIt.instance<YouTubeChatStore>();
+
+  /// Only authors whose payload name is an `@handle`: prefixing a plain
+  /// display name tags someone else (`@Big Spender` -> `@Big`)
   return chatMentionCandidates([
     for (final message in chat.messages)
-      if (message.authorName case final name?) (name, name),
+      if (message.mentionHandle case final handle?) (handle, handle),
   ], selfLogin: chat.selfChannelTitle);
 }

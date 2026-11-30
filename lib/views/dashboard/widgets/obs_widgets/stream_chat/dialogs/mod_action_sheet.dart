@@ -561,11 +561,18 @@ Widget chatActionRowCard(
         children: [
           Icon(icon, size: 18.0, color: color),
           const SizedBox(width: AppSpacing.sm),
-          Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: color),
+
+          /// Labels carry names (`Mention @handle`, `Ignore @handle`) -
+          /// up to 30 chars on YouTube, which overflow a 320 pt phone
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: color),
+            ),
           ),
         ],
       ),
