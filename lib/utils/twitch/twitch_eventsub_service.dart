@@ -6,6 +6,7 @@ import 'package:obs_blade/types/classes/twitch/eventsub/automod_events.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_poll_event.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/channel_prediction_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_raid_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_moderate_event.dart';
@@ -173,6 +174,12 @@ class TwitchEventSubService {
   /// `channel:manage:polls`; cost 0). Null skips the subscriptions;
   /// settable like [onStreamStatus]. Never follows [switchChannel].
   void Function(ChannelPollEvent event)? onPollEvent;
+
+  /// `channel.prediction.begin` / `.progress` / `.lock` / `.end` v1 for
+  /// the user's OWN channel (condition `broadcaster_user_id`;
+  /// `channel:read:predictions` or `channel:manage:predictions`; cost 0).
+  /// Null skips the subscriptions; like [onPollEvent].
+  void Function(ChannelPredictionEvent event)? onPredictionEvent;
 
   final void Function(TwitchEventSubState state) onStateChanged;
 
@@ -488,6 +495,16 @@ class TwitchEventSubService {
           if (poll != null && poll.poll.broadcasterId == this._userId) {
             this.onPollEvent?.call(poll);
           }
+        case final predictionType?
+            when ChannelPredictionEvent.types.containsKey(predictionType):
+          final prediction = ChannelPredictionEvent.tryParse(
+            predictionType,
+            envelope.payload['event'],
+          );
+          if (prediction != null &&
+              prediction.prediction.broadcasterId == this._userId) {
+            this.onPredictionEvent?.call(prediction);
+          }
         case 'stream.online':
           this.onStreamStatus?.call(true);
         case 'stream.offline':
@@ -659,7 +676,8 @@ class TwitchEventSubService {
     this._voteSubscriptionIds = await this._createVoteSubscriptions();
   }
 
-  /// Own-channel `channel.poll.*` (with [onPollEvent]) - best-effort per
+  /// Own-channel `channel.poll.*` (with [onPollEvent]) and
+  /// `channel.prediction.*` (with [onPredictionEvent]) - best-effort per
   /// type, v1, condition `broadcaster_user_id` only.
   Future<List<String>> _createVoteSubscriptions() async {
     final userId = this._userId;
@@ -667,6 +685,7 @@ class TwitchEventSubService {
     final created = <String>[];
     for (final type in [
       if (this.onPollEvent != null) ...ChannelPollEvent.types.keys,
+      if (this.onPredictionEvent != null) ...ChannelPredictionEvent.types.keys,
     ]) {
       final id = await this._subscribe(type, '1', {
         'broadcaster_user_id': userId,

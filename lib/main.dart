@@ -58,6 +58,8 @@ import 'utils/stream_info/twitch_raid_backend.dart';
 import 'utils/stream_info/twitch_raid_controller.dart';
 import 'utils/stream_info/twitch_poll_backend.dart';
 import 'utils/stream_info/twitch_poll_controller.dart';
+import 'utils/stream_info/twitch_prediction_backend.dart';
+import 'utils/stream_info/twitch_prediction_controller.dart';
 
 class LifecycleWatcher extends StatefulWidget {
   final Widget app;
@@ -213,13 +215,19 @@ void _initializeStores() {
     dispose: (controller) => controller.dispose(),
   );
 
-  /// A running poll shows in the chat (banner) and the poll sheet, and
-  /// outlives the sheet - app-lived like the raid. Created by the
+  /// A running poll / prediction shows in the chat (banner) and its sheet,
+  /// and outlives the sheet - app-lived like the raid. Created by the
   /// banner of the own Twitch chat / the sheet - the Twitch store is
   /// already up then.
   GetIt.instance.registerLazySingleton<TwitchPollController>(
     () => TwitchPollController(
       LiveTwitchPollBackend(GetIt.instance<TwitchChatStore>()),
+    ),
+    dispose: (controller) => controller.dispose(),
+  );
+  GetIt.instance.registerLazySingleton<TwitchPredictionController>(
+    () => TwitchPredictionController(
+      LiveTwitchPredictionBackend(GetIt.instance<TwitchChatStore>()),
     ),
     dispose: (controller) => controller.dispose(),
   );

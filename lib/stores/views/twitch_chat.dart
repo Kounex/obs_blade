@@ -20,6 +20,7 @@ import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dar
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_moderate_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_poll_event.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/channel_prediction_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_raid_event.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_banned_user.dart';
@@ -29,6 +30,7 @@ import 'package:obs_blade/types/classes/twitch/twitch_pinned_message.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_token.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_user.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_poll.dart';
+import 'package:obs_blade/types/classes/twitch/twitch_prediction.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_warning.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
@@ -880,7 +882,10 @@ abstract class _TwitchChatStore with Store {
             ..onActivity = this._onActivity
             ..activityTypes = this.activityEventSubTypes
             ..onOutgoingRaid = this.canManageRaids ? this._onOutgoingRaid : null
-            ..onPollEvent = this.canManagePolls ? this._onPollEvent : null;
+            ..onPollEvent = this.canManagePolls ? this._onPollEvent : null
+            ..onPredictionEvent = this.canManagePredictions
+                ? this._onPredictionEvent
+                : null;
       await this._eventSub!.connect(
         accessToken: token,
         userId: this.user!.id,
@@ -2291,6 +2296,23 @@ abstract class _TwitchChatStore with Store {
     this._pollEvents.add(event.poll);
   }
 
+  /// The own channel's predictions as EventSub reports them
+  /// (`channel.prediction.*`), subscribed only for a token with
+  /// `channel:manage:predictions` - the prediction controller follows them.
+  final StreamController<TwitchPrediction> _predictionEvents =
+      StreamController.broadcast();
+
+  Stream<TwitchPrediction> get predictionEvents =>
+      this._predictionEvents.stream;
+
+  void _onPredictionEvent(ChannelPredictionEvent event) {
+    if (this._predictionEvents.isClosed ||
+        event.prediction.broadcasterId != this.user?.id) {
+      return;
+    }
+    this._predictionEvents.add(event.prediction);
+  }
+
   /// Activity scopes the token lacks (empty once signed in after the
   /// activity upgrade) - the feed offers a new sign-in for them.
   List<String> get missingActivityScopes {
@@ -3289,6 +3311,7 @@ abstract class _TwitchChatStore with Store {
     await this._activityEvents.close();
     await this._outgoingRaids.close();
     await this._pollEvents.close();
+    await this._predictionEvents.close();
   }
 }
 

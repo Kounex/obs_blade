@@ -360,8 +360,9 @@ String twitchVoteFailureText(TwitchVoteException error, String kind) =>
             ? 'Channel Points are off for your channel - turn off extra '
                   'votes, or turn Channel Points on in your Twitch creator '
                   'dashboard.'
-            : 'Predictions use Channel Points, which are off for your '
-                  'channel - turn them on in your Twitch creator dashboard.',
+            : 'Predictions use Channel Points, which aren\'t on for your '
+                  'channel - Affiliates and Partners turn them on in the '
+                  'Twitch creator dashboard.',
       TwitchVoteFailure.alreadyRunning =>
         'A $kind is already running on your channel.',
       TwitchVoteFailure.automod =>
