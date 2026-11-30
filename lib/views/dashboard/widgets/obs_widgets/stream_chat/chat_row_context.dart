@@ -105,9 +105,10 @@ class ChatRowContext {
     return ChatRowContext(
       platform: ChatType.Kick,
       sourceChannel: room,
-      broadcasterId: room == null
-          ? null
-          : store.channelInfoFor(room)?.userId?.toString(),
+      broadcasterId:
+          (slug == null ? store.channelInfo : store.channelInfoFor(slug))
+              ?.userId
+              ?.toString(),
       selfDisplayNames: [store.selfUsername],
       canModerate: room == selected && store.canWrite,
     );
