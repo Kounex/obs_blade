@@ -305,8 +305,10 @@ mixin _$KickChatStore on _KickChatStore, Store {
   );
 
   @override
-  Future<Uri?> beginLogin() {
-    return _$beginLoginAsyncAction.run(() => super.beginLogin());
+  Future<Uri?> beginLogin({bool streamTools = false}) {
+    return _$beginLoginAsyncAction.run(
+      () => super.beginLogin(streamTools: streamTools),
+    );
   }
 
   late final _$pollProxyLoginAsyncAction = AsyncAction(

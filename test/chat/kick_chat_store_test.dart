@@ -1302,39 +1302,139 @@ void main() {
         expect(store.streamInfoScopesNotGranted, isFalse);
       });
 
-      test('a sign-in records what it asked for; a full grant edits', () async {
+      test('a plain sign-in asks Kick for the chat scopes only and records '
+          'that', () async {
         settingsBox().put(SettingsKeys.KickOAuthClientId.name, 'client-1');
-        authService.exchangeToken = const KickToken(
-          accessToken: 'access-1',
-          refreshToken: 'refresh-1',
-          expiresIn: 3600,
-          scope: kKickSignInScopes,
-        );
         await store.beginLogin();
+        expect(authService.lastAuthorizeScopes, kKickChatScopes);
         await store.completeLogin(
           'https://localhost/kick-callback?code=code-1&state=test-state',
         );
+        expect(
+          authBox().get(KickAuth.kBoxKey)?.requestedScopes,
+          kKickChatScopes,
+        );
+        expect(store.canEditStreamInfo, isFalse);
 
-        final stored = authBox().get(KickAuth.kBoxKey);
-        expect(stored?.requestedScopes, kKickSignInScopes);
-        expect(store.isSignedIn, isTrue);
-        expect(store.canEditStreamInfo, isTrue);
+        /// Never asked: the sheet offers "Allow stream tools", no
+        /// "not granted" text
         expect(store.streamInfoScopesNotGranted, isFalse);
       });
 
-      test('Kick leaving the bundle out of the grant reads as not granted '
-          '(no sign-in-again loop), chat still signs in', () async {
-        settingsBox().put(SettingsKeys.KickOAuthClientId.name, 'client-1');
+      test('stream tools on demand: asks for both bundles next to the '
+          'stored session, which stays signed in until the new tokens '
+          'land', () async {
+        configure();
+        await authBox().put(KickAuth.kBoxKey, validAuth());
+        await store.init();
+        final old = authBox().get(KickAuth.kBoxKey);
 
-        /// Default fake grant: the chat bundle only
-        await store.beginLogin();
-        await store.completeLogin(
+        final uri = await store.beginLogin(streamTools: true);
+        expect(uri, isNotNull);
+        expect(authService.lastAuthorizeScopes, kKickSignInScopes);
+        expect(store.authState, KickAuthState.signedIn);
+        expect(store.canWrite, isTrue);
+        expect(
+          store.streamToolsUpgrade.value,
+          KickStreamToolsUpgrade.awaitingRedirect,
+        );
+        expect(authBox().get(KickAuth.kBoxKey), same(old));
+
+        authService.exchangeToken = const KickToken(
+          accessToken: 'access-2',
+          refreshToken: 'refresh-2',
+          expiresIn: 3600,
+          scope: kKickSignInScopes,
+        );
+        final ok = await store.completeLogin(
           'https://localhost/kick-callback?code=code-1&state=test-state',
         );
+        expect(ok, isTrue);
+        final stored = authBox().get(KickAuth.kBoxKey);
+        expect(stored?.accessToken, 'access-2');
+        expect(stored?.requestedScopes, kKickSignInScopes);
+        expect(store.canEditStreamInfo, isTrue);
+        expect(store.streamToolsUpgrade.value, KickStreamToolsUpgrade.done);
+        expect(store.selectedChannelSlug, 'aaa', reason: 'selection kept');
+        expect(authService.revokedTokens, ['access-1']);
+      });
 
+      test(
+        'a failed stream tools sign-in leaves the session as it was',
+        () async {
+          configure();
+          await authBox().put(KickAuth.kBoxKey, validAuth());
+          await store.init();
+          final old = authBox().get(KickAuth.kBoxKey);
+          await store.beginLogin(streamTools: true);
+
+          /// Kick refused the authorize (e.g. invalid_scope on the redirect)
+          final ok = await store.completeLogin(
+            'https://localhost/kick-callback?error=invalid_scope&state=test-state',
+          );
+          expect(ok, isFalse);
+          expect(store.authState, KickAuthState.signedIn);
+          expect(store.authError, isNull);
+          expect(store.canWrite, isTrue);
+          expect(authBox().get(KickAuth.kBoxKey), same(old));
+          expect(store.streamToolsUpgrade.value, KickStreamToolsUpgrade.failed);
+          expect(
+            store.streamToolsUpgradeError.value,
+            contains('invalid_scope'),
+          );
+
+          /// The exchange failing (network, host) the same
+          await store.beginLogin(streamTools: true);
+          authService.exchangeThrows = const KickAuthException(
+            'Token exchange failed (500)',
+            statusCode: 500,
+          );
+          await store.completeLogin(
+            'https://localhost/kick-callback?code=code-1&state=test-state',
+          );
+          expect(store.authState, KickAuthState.signedIn);
+          expect(authBox().get(KickAuth.kBoxKey), same(old));
+          expect(store.canWrite, isTrue);
+        },
+      );
+
+      test('Kick dropping the stream scopes: stored (chat scopes are '
+          'there), explained as not granted, chat keeps working', () async {
+        configure();
+        await authBox().put(KickAuth.kBoxKey, validAuth());
+        await store.init();
+        await store.beginLogin(streamTools: true);
+
+        /// Default fake grant: the chat bundle only
+        final ok = await store.completeLogin(
+          'https://localhost/kick-callback?code=code-1&state=test-state',
+        );
+        expect(ok, isTrue);
         expect(store.isSignedIn, isTrue);
+        expect(store.canWrite, isTrue);
         expect(store.canEditStreamInfo, isFalse);
         expect(store.streamInfoScopesNotGranted, isTrue);
+      });
+
+      test('a grant without the chat scopes keeps the old session', () async {
+        configure();
+        await authBox().put(KickAuth.kBoxKey, validAuth());
+        await store.init();
+        final old = authBox().get(KickAuth.kBoxKey);
+        await store.beginLogin(streamTools: true);
+        authService.exchangeToken = const KickToken(
+          accessToken: 'access-odd',
+          expiresIn: 3600,
+          scope: kKickStreamToolsScopes,
+        );
+        final ok = await store.completeLogin(
+          'https://localhost/kick-callback?code=code-1&state=test-state',
+        );
+        expect(ok, isFalse);
+        expect(authBox().get(KickAuth.kBoxKey), same(old));
+        expect(store.canWrite, isTrue);
+        expect(store.streamToolsUpgrade.value, KickStreamToolsUpgrade.failed);
+        expect(authService.revokedTokens, ['access-odd']);
       });
     });
 

@@ -60,6 +60,13 @@ void main() {
       expect(uri.queryParameters['state'], 'state-1');
       expect(
         uri.queryParameters['scope'],
+        'user:read chat:write moderation:ban moderation:chat_message:manage',
+        reason: 'the everyday sign-in never asks for the stream tools scopes',
+      );
+      expect(
+        KickAuthService()
+            .authorizeUrl(session, scopes: kKickSignInScopes)
+            .queryParameters['scope'],
         'user:read chat:write moderation:ban moderation:chat_message:manage '
         'channel:read channel:write',
       );

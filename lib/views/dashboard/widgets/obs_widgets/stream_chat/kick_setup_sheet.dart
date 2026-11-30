@@ -23,12 +23,20 @@ import 'native_chat_text_field.dart';
 
 /// Opens the native Kick chat setup sheet — the single entry point for
 /// the account CTAs (account control pill, read-only input strip).
-Future<void> showKickSetupSheet(BuildContext context) =>
-    ModalHandler.showBaseBottomSheet(
-      context: context,
-      height: BaseSheetHeight.tall,
-      builder: (sheetContext) => KickSetupSheet(hostContext: context),
-    );
+///
+/// [streamTools] (the stream info sheet's "Allow stream tools", signed
+/// in): the same login steps, asking Kick for the stream tools scopes on
+/// top of the chat ones - next to the stored session, which stays signed
+/// in until the new tokens arrive.
+Future<void> showKickSetupSheet(
+  BuildContext context, {
+  bool streamTools = false,
+}) => ModalHandler.showBaseBottomSheet(
+  context: context,
+  height: BaseSheetHeight.tall,
+  builder: (sheetContext) =>
+      KickSetupSheet(hostContext: context, streamTools: streamTools),
+);
 
 /// Configuration + sign-in UX for the native Kick chat account. Reading
 /// chat is anonymous and needs nothing; sending and moderating need a
@@ -42,7 +50,14 @@ class KickSetupSheet extends StatefulWidget {
   /// sheet (its sign-in dialog needs a context that survives the sheet).
   final BuildContext hostContext;
 
-  const KickSetupSheet({super.key, required this.hostContext});
+  /// On-demand stream tools sign-in (see [showKickSetupSheet])
+  final bool streamTools;
+
+  const KickSetupSheet({
+    super.key,
+    required this.hostContext,
+    this.streamTools = false,
+  });
 
   @override
   State<KickSetupSheet> createState() => _KickSetupSheetState();
@@ -87,6 +102,16 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
   @override
   void dispose() {
     this._poll?.cancel();
+
+    /// A stream tools sign-in left half way: nothing pending stays behind
+    /// (the stored session was never touched)
+    final store = this._store;
+    if (this.widget.streamTools &&
+        store != null &&
+        store.streamToolsUpgrade.value != KickStreamToolsUpgrade.failed &&
+        store.streamToolsUpgrade.value != KickStreamToolsUpgrade.done) {
+      store.cancelLogin();
+    }
     this._clientIdController.dispose();
     this._clientSecretController.dispose();
     this._redirectController.dispose();
@@ -119,7 +144,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
     final store = this._store;
     if (store == null || this._openingBrowser) return;
     if (kKickOAuthClientId.isEmpty) this._persist();
-    final uri = await store.beginLogin();
+    final uri = await store.beginLogin(streamTools: this.widget.streamTools);
     if (uri == null || !this.mounted) return;
     this.setState(() => this._openingBrowser = true);
     try {
@@ -324,7 +349,10 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
 
     return BaseSheetScaffold(
       headerGap: AppSpacing.sm,
-      header: Text('Kick chat setup', style: baseSheetTitleStyle(context)),
+      header: Text(
+        this.widget.streamTools ? 'Allow Kick stream tools' : 'Kick chat setup',
+        style: baseSheetTitleStyle(context),
+      ),
       body: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -333,15 +361,38 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
             Observer(
               builder: (_) {
                 final store = this._store!;
-                if (store.isSignedInState) {
+                final upgrade =
+                    this.widget.streamTools && store.isSignedInState;
+                if (store.isSignedInState && !upgrade) {
                   return this._signedInSection(context, store);
                 }
+
+                /// The login steps' state: the stream tools sign-in has its
+                /// own, the stored session stays signed in meanwhile
+                final phase = store.streamToolsUpgrade.value;
+                final awaiting = upgrade
+                    ? phase == KickStreamToolsUpgrade.awaitingRedirect
+                    : store.authState == KickAuthState.awaitingRedirect;
+                final signingIn = upgrade
+                    ? phase == KickStreamToolsUpgrade.signingIn
+                    : store.authState == KickAuthState.signingIn;
+                final failed = upgrade
+                    ? phase == KickStreamToolsUpgrade.failed
+                    : store.authState == KickAuthState.error;
+                final error = upgrade
+                    ? store.streamToolsUpgradeError.value
+                    : store.authError;
                 final appClient = kKickOAuthClientId.isNotEmpty;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      appClient
+                      upgrade
+                          ? 'Stream info needs one more Kick permission: '
+                                'changing your title and category. Approve '
+                                'it once - your chat sign-in stays as it is '
+                                'until Kick says yes.'
+                          : appClient
                           ? 'Reading Kick chat needs no account. Sending '
                                 'messages and moderating sign you in with '
                                 'OBS Blade\'s Kick app.'
@@ -376,7 +427,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                         '2',
                         'Come back here. Sign-in finishes on its own.',
                       ),
-                      if (store.authState == KickAuthState.awaitingRedirect)
+                      if (awaiting)
                         Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.sm),
                           child: Text(
@@ -522,9 +573,7 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                       onTap: this._openingBrowser ? null : this._openLogin,
                     ),
                     if (!this._usesProxy &&
-                        (store.authState == KickAuthState.awaitingRedirect ||
-                            store.authState == KickAuthState.signingIn ||
-                            store.authState == KickAuthState.error)) ...[
+                        (awaiting || signingIn || failed)) ...[
                       const SizedBox(height: AppSpacing.md),
                       NativeChatTextField(
                         controller: this._redirectController,
@@ -536,19 +585,15 @@ class _KickSetupSheetState extends State<KickSetupSheet> {
                       this._pillButton(
                         context,
                         key: const Key('kick-setup-connect'),
-                        label: store.authState == KickAuthState.signingIn
-                            ? 'Connecting…'
-                            : 'Connect',
-                        onTap:
-                            this._connecting ||
-                                store.authState == KickAuthState.signingIn
+                        label: signingIn ? 'Connecting…' : 'Connect',
+                        onTap: this._connecting || signingIn
                             ? null
                             : this._connect,
                       ),
                     ],
-                    if (store.authError != null) ...[
+                    if (error != null) ...[
                       const SizedBox(height: AppSpacing.sm),
-                      this._authError(context, store.authError!),
+                      this._authError(context, error),
                     ],
                   ],
                 );

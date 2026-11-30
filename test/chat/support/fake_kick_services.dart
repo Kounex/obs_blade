@@ -160,8 +160,16 @@ class FakeKickAuthService extends KickAuthService {
     return kSession;
   }
 
+  /// Scopes the last [authorizeUrl] asked for.
+  List<String>? lastAuthorizeScopes;
+
   @override
-  Uri authorizeUrl(KickPkceSession session) => Uri.parse(
+  Uri authorizeUrl(
+    KickPkceSession session, {
+    List<String> scopes = kKickChatScopes,
+  }) => (this..lastAuthorizeScopes = scopes)._authorizeUri(session);
+
+  Uri _authorizeUri(KickPkceSession session) => Uri.parse(
     'https://id.kick.com/oauth/authorize?state=${session.state}'
     '&code_challenge=${session.codeChallenge}'
     '&redirect_uri=$kKickOAuthRedirectUri',

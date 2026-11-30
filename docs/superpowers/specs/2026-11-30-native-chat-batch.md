@@ -73,6 +73,12 @@ re-consent once. Verify every name against the current reference.
   registration has to enable the scope (owner action in the Kick
   developer settings - list it, don't block on it) and that the token
   proxy passes the scope list through untouched. Lands with D1.
+  **Requested on demand from the stream info sheet** (coordinator,
+  2026-11-30): the everyday sign-in asks for `kKickChatScopes` only;
+  "Allow stream tools" in the sheet's Kick tab runs a sign-in for
+  `kKickChatScopes` + `kKickStreamToolsScopes` next to the stored
+  session (kept until new tokens with the chat scopes arrive) - Kick's
+  docs don't say whether authorize refuses a scope the app lacks.
 - **YouTube:** nothing new (`youtube` scope covers `liveBroadcasts.list`
   and `liveChatBans`).
 - Test from a pre-upgrade token: chat still reads / sends, the new rows
@@ -264,8 +270,8 @@ overwrites unsent fields, requires a future scheduled start - audit).
 Taste calls: no confirm on Save / marker, no "remove category", marker
 on the Twitch tab only. No fresh-context review agent. **Owner action:**
 enable `channel:read` / `channel:write` on the OBS Blade Kick app if its
-registration lists scopes, before a build ships (if Kick refuses
-unregistered scopes, every Kick sign-in fails). Changelog 2026-11-30
+registration lists scopes, for "Allow stream tools" (since the
+follow-up the everyday sign-in doesn't ask for them). Changelog 2026-11-30
 "D1".
 
 D2 done: `84abda40` `TwitchRaidService` (start / cancel, 400 reasons

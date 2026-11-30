@@ -35,10 +35,11 @@ const List<String> kKickChatScopes = <String>[
 ];
 
 /// Stream tools (stream info sheet: title + category of the own
-/// channel). Requested at sign-in next to [kKickChatScopes] but never
-/// required: `isSignedIn` / writes only look at [kKickChatScopes], so a
-/// token from before this bundle keeps chatting and only the stream info
-/// sheet asks for a new sign-in. Names from api.kick.com/swagger/doc.yaml
+/// channel). Requested **on demand** - only the stream info sheet's
+/// "Allow stream tools" sign-in asks for them (next to [kKickChatScopes]);
+/// the everyday sign-in doesn't, because Kick's docs don't say whether
+/// its authorize page refuses a scope the app registration lacks. Never
+/// required: `isSignedIn` / writes only look at [kKickChatScopes]. Names from api.kick.com/swagger/doc.yaml
 /// (2026-11-30): `GET /public/v1/channels` with a user token needs
 /// `channel:read`, `PATCH /public/v1/channels` needs `channel:write`.
 const List<String> kKickStreamToolsScopes = <String>[
@@ -46,9 +47,10 @@ const List<String> kKickStreamToolsScopes = <String>[
   'channel:write',
 ];
 
-/// Everything the authorize URL asks for - persisted with the session
-/// (`KickAuth.requestedScopes`) so a scope Kick silently left out of the
-/// grant reads as "not granted", not as an older token.
+/// What the on-demand stream tools sign-in asks for - persisted with the
+/// session (`KickAuth.requestedScopes`, a plain sign-in records
+/// [kKickChatScopes]) so a scope Kick silently left out of the grant
+/// reads as "not granted", not as a sign-in that never asked.
 const List<String> kKickSignInScopes = <String>[
   ...kKickChatScopes,
   ...kKickStreamToolsScopes,
@@ -305,19 +307,23 @@ class KickAuthService {
   }
 
   /// The authorize URL the user opens in the browser (url_launcher) —
-  /// carries the PKCE challenge and anti-CSRF state of [session].
-  Uri authorizeUrl(KickPkceSession session) =>
-      Uri.parse(_kAuthorizeUrl).replace(
-        queryParameters: <String, String>{
-          'response_type': 'code',
-          'client_id': this.resolveClientId(),
-          'redirect_uri': kickRedirectUri(),
-          'state': session.state,
-          'scope': kKickSignInScopes.join(' '),
-          'code_challenge': session.codeChallenge,
-          'code_challenge_method': 'S256',
-        },
-      );
+  /// carries the PKCE challenge and anti-CSRF state of [session]. A plain
+  /// sign-in asks for [kKickChatScopes]; the stream info sheet's
+  /// on-demand sign-in passes [kKickSignInScopes].
+  Uri authorizeUrl(
+    KickPkceSession session, {
+    List<String> scopes = kKickChatScopes,
+  }) => Uri.parse(_kAuthorizeUrl).replace(
+    queryParameters: <String, String>{
+      'response_type': 'code',
+      'client_id': this.resolveClientId(),
+      'redirect_uri': kickRedirectUri(),
+      'state': session.state,
+      'scope': scopes.join(' '),
+      'code_challenge': session.codeChallenge,
+      'code_challenge_method': 'S256',
+    },
+  );
 
   /// Step 2: parse the pasted redirect URL into the authorization code.
   /// Rejects (throws [KickAuthException]) on an unparsable URL, a

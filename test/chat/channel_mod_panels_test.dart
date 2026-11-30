@@ -208,11 +208,9 @@ void main() {
     expect(find.byKey(const Key('stream-info-entry-Kick')), findsNothing);
   });
 
-  testWidgets('Kick stream info, token from before the bundle: "Sign in '
-      'again" closes the sheet and opens the setup sheet at once, while the '
-      'sign-out is still out', (tester) async {
-    /// A sign-out that hangs (revoke on a dead network) - and no Hive I/O
-    /// in the fake-async zone
+  testWidgets('Kick stream info without the stream tools scopes: "Allow '
+      'stream tools" opens the on-demand sign-in - no sign-out, the chat '
+      'session stays', (tester) async {
     final slow = _SlowLogoutKickStore();
     slow.authState = KickAuthState.signedIn;
     GetIt.instance
@@ -239,20 +237,23 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('Stream info'), findsOneWidget);
+    expect(find.text('Allow stream tools'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('stream-info-sign-in-again')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign in again').last);
-    await tester.pumpAndSettle();
 
-    expect(slow.logoutCalls, 1);
+    expect(slow.logoutCalls, 0);
+    expect(slow.isSignedInState, isTrue);
     expect(find.text('Stream info'), findsNothing);
-    expect(find.text('Kick chat setup'), findsOneWidget);
-    expect(slow.isSignedInState, isFalse);
-    Navigator.of(tester.element(find.text('Kick chat setup'))).pop();
+    expect(find.text('Allow Kick stream tools'), findsOneWidget);
+    expect(find.byKey(const Key('kick-setup-sign-out')), findsNothing);
+    expect(find.byKey(const Key('kick-setup-open-login')), findsOneWidget);
+
+    /// Left without approving: nothing pending, still signed in
+    Navigator.of(tester.element(find.text('Allow Kick stream tools'))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('open').hitTestable(), findsOneWidget);
+    expect(slow.isSignedInState, isTrue);
+    expect(slow.streamToolsUpgrade.value, KickStreamToolsUpgrade.idle);
     slow.gate.complete();
   });
 
@@ -580,7 +581,8 @@ void main() {
   });
 }
 
-/// A Kick store whose sign-out hangs (and writes nothing to Hive).
+/// A Kick store whose sign-out hangs (and writes nothing to Hive) - the
+/// stream tools flow must never call it.
 class _SlowLogoutKickStore extends KickChatStore {
   final Completer<void> gate = Completer<void>();
   int logoutCalls = 0;

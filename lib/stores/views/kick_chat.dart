@@ -59,6 +59,25 @@ enum KickAuthState {
   error,
 }
 
+/// Where an on-demand stream tools sign-in ([KickChatStore.beginLogin]
+/// with `streamTools`) stands. It runs next to a stored session, which
+/// stays signed in throughout - [KickChatStore.authState] isn't touched.
+enum KickStreamToolsUpgrade {
+  idle,
+
+  /// Browser opened - waiting for the exchange host / the pasted URL
+  awaitingRedirect,
+  signingIn,
+
+  /// Stored: the grant may still lack the scopes (Kick dropped them -
+  /// `streamInfoScopesNotGranted`)
+  done,
+
+  /// Failed or refused - the old session is untouched;
+  /// [KickChatStore.streamToolsUpgradeError] says why
+  failed,
+}
+
 /// Send refusal before the channel resolved — cleared once it does.
 const String _kSendNotResolvedText =
     'Chat is still connecting - try again in a moment';
@@ -141,6 +160,20 @@ abstract class _KickChatStore with Store {
   /// Pending PKCE login between "Open Kick login" and the pasted redirect
   /// URL. In-memory only — a dismissed login simply drops it.
   KickPkceSession? _pendingLogin;
+
+  /// The scopes the pending login asked for - recorded with the session
+  /// it stores ([KickAuth.requestedScopes])
+  List<String> _pendingScopes = kKickChatScopes;
+
+  /// The pending login is an on-demand stream tools sign-in next to a
+  /// stored session (see [KickStreamToolsUpgrade])
+  bool _pendingUpgrade = false;
+
+  /// State of the on-demand stream tools sign-in - plain MobX observables
+  /// (no codegen), read by the setup sheet and the stream info panel.
+  final Observable<KickStreamToolsUpgrade> streamToolsUpgrade =
+      Observable<KickStreamToolsUpgrade>(KickStreamToolsUpgrade.idle);
+  final Observable<String?> streamToolsUpgradeError = Observable<String?>(null);
 
   /// Ids of messages we sent (the `POST /chat` response). There is no
   /// optimistic append — the Pusher echo is the only render path — so the
@@ -680,15 +713,47 @@ abstract class _KickChatStore with Store {
     }
   }
 
+  /// A login step failed: an on-demand stream tools sign-in reports it on
+  /// its own state and leaves the stored session signed in; a plain
+  /// sign-in sets [authState] / [authError] as before.
+  void _loginFailed(String message) {
+    if (this._pendingUpgrade) {
+      runInAction(() {
+        this.streamToolsUpgrade.value = KickStreamToolsUpgrade.failed;
+        this.streamToolsUpgradeError.value = message;
+      });
+      return;
+    }
+    this.authState = KickAuthState.error;
+    this.authError = message;
+  }
+
   /// Step 1 of login: create the PKCE session, register it with the
   /// exchange host when this build uses the app-owned client, and return
   /// the authorize URL. Null (with [authError] set) when no client id is
   /// configured or the host rejects the registration.
+  ///
+  /// A plain sign-in asks for [kKickChatScopes] only. [streamTools] (the
+  /// stream info sheet's "Allow stream tools", signed in) asks for
+  /// [kKickSignInScopes] on demand - Kick's docs don't say whether its
+  /// authorize page refuses a scope the app registration lacks, so the
+  /// everyday sign-in never risks it. That sign-in runs next to the
+  /// stored session: it stays signed in (and chatting) until new tokens
+  /// with the chat scopes arrive, and a failure only sets
+  /// [streamToolsUpgrade] / [streamToolsUpgradeError].
   @action
-  Future<Uri?> beginLogin() async {
+  Future<Uri?> beginLogin({bool streamTools = false}) async {
+    final upgrade = streamTools && this.isSignedInState;
+    this._pendingUpgrade = upgrade;
+    this._pendingScopes = upgrade ? kKickSignInScopes : kKickChatScopes;
+    if (upgrade) {
+      runInAction(() {
+        this.streamToolsUpgrade.value = KickStreamToolsUpgrade.idle;
+        this.streamToolsUpgradeError.value = null;
+      });
+    }
     if (!this.isConfigured) {
-      this.authState = KickAuthState.error;
-      this.authError = 'Add your Kick app\'s client id below first';
+      this._loginFailed('Add your Kick app\'s client id below first');
       return null;
     }
     this._pendingLogin = this._authService.beginSession();
@@ -697,14 +762,23 @@ abstract class _KickChatStore with Store {
         await this._authService.registerProxyLogin(this._pendingLogin!);
       } on KickAuthException catch (e) {
         this._pendingLogin = null;
-        this.authState = KickAuthState.error;
-        this.authError = e.message;
+        this._loginFailed(e.message);
         return null;
       }
     }
-    this.authError = null;
-    this.authState = KickAuthState.awaitingRedirect;
-    return this._authService.authorizeUrl(this._pendingLogin!);
+    if (upgrade) {
+      runInAction(
+        () => this.streamToolsUpgrade.value =
+            KickStreamToolsUpgrade.awaitingRedirect,
+      );
+    } else {
+      this.authError = null;
+      this.authState = KickAuthState.awaitingRedirect;
+    }
+    return this._authService.authorizeUrl(
+      this._pendingLogin!,
+      scopes: this._pendingScopes,
+    );
   }
 
   /// While the browser is approving: null means still waiting, true means
@@ -720,8 +794,7 @@ abstract class _KickChatStore with Store {
       if (polled == null) return null;
       token = polled;
     } on KickAuthException catch (e) {
-      this.authState = KickAuthState.error;
-      this.authError = e.message;
+      this._loginFailed(e.message);
       return false;
     }
     return this._storeToken(token);
@@ -746,12 +819,17 @@ abstract class _KickChatStore with Store {
         expectedState: session.state,
       );
     } on KickAuthException catch (e) {
-      this.authState = KickAuthState.error;
-      this.authError = e.message;
+      this._loginFailed(e.message);
       return false;
     }
 
-    this.authState = KickAuthState.signingIn;
+    if (this._pendingUpgrade) {
+      runInAction(
+        () => this.streamToolsUpgrade.value = KickStreamToolsUpgrade.signingIn,
+      );
+    } else {
+      this.authState = KickAuthState.signingIn;
+    }
     try {
       final token = await this._authService.exchangeCode(
         code: code,
@@ -759,13 +837,11 @@ abstract class _KickChatStore with Store {
       );
       return await this._storeToken(token);
     } on KickAuthException catch (e) {
-      this.authState = KickAuthState.error;
-      this.authError = e.message;
+      this._loginFailed(e.message);
       return false;
     } catch (e) {
       GeneralHelper.logFailure('Kick login failed unexpectedly', e);
-      this.authState = KickAuthState.error;
-      this.authError = 'Unexpected login error';
+      this._loginFailed('Unexpected login error');
       return false;
     }
   }
@@ -773,6 +849,22 @@ abstract class _KickChatStore with Store {
   /// Persist [token] and the account identity. Shared by the paste path
   /// and the exchange-host poll.
   Future<bool> _storeToken(KickToken token) async {
+    final upgrade = this._pendingUpgrade;
+    final previous = this._authBox.get(KickAuth.kBoxKey);
+
+    /// A stream tools sign-in that came back without the chat scopes would
+    /// end chatting - keep the session that works instead
+    if (upgrade && !kKickChatScopes.every(token.scope.contains)) {
+      this._pendingLogin = null;
+      this._loginFailed(
+        'Kick didn\'t grant the permissions chat needs - your sign-in stays '
+        'as it was.',
+      );
+      this._pendingUpgrade = false;
+      unawaited(this._authService.revoke(token.accessToken));
+      return false;
+    }
+
     /// Identity feeds the account chip and the echo-dedup marker — a
     /// fetch failure must not fail the sign-in.
     KickUserIdentity? identity;
@@ -799,12 +891,24 @@ abstract class _KickChatStore with Store {
         username: identity?.name,
         profilePicture: identity?.profilePicture,
         channelSlug: ownSlug,
-        requestedScopes: kKickSignInScopes,
+        requestedScopes: this._pendingScopes,
       ),
     );
     this._pendingLogin = null;
+    this._pendingUpgrade = false;
     this.authError = null;
     this.authState = KickAuthState.signedIn;
+    if (upgrade) {
+      runInAction(() {
+        this.streamToolsUpgrade.value = KickStreamToolsUpgrade.done;
+        this.streamToolsUpgradeError.value = null;
+      });
+
+      /// The replaced pair stays valid until it expires - revoke it
+      if (previous != null && previous.accessToken != token.accessToken) {
+        unawaited(this._authService.revoke(previous.accessToken));
+      }
+    }
     this._syncOwnChannel();
 
     /// Signing in with nothing selected lands on the own chat — the same
@@ -820,6 +924,12 @@ abstract class _KickChatStore with Store {
   @action
   void cancelLogin() {
     this._pendingLogin = null;
+    if (this._pendingUpgrade) {
+      this._pendingUpgrade = false;
+      if (this.streamToolsUpgrade.value != KickStreamToolsUpgrade.failed) {
+        this.streamToolsUpgrade.value = KickStreamToolsUpgrade.idle;
+      }
+    }
     if (this.authState != KickAuthState.signedIn) {
       this.authState = this._authBox.get(KickAuth.kBoxKey) != null
           ? KickAuthState.signedIn
@@ -832,6 +942,9 @@ abstract class _KickChatStore with Store {
   @action
   Future<void> logout() async {
     this._pendingLogin = null;
+    this._pendingUpgrade = false;
+    this.streamToolsUpgrade.value = KickStreamToolsUpgrade.idle;
+    this.streamToolsUpgradeError.value = null;
     this.replyTarget = null;
     this.sendingChat = false;
     this.sendChatError = null;

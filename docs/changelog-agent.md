@@ -4,6 +4,53 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - D1 follow-up: Kick stream tools scopes on demand
+
+Coordinator decision after the D1/D2 review: Kick's docs don't say
+whether its authorize page refuses a scope the app registration lacks -
+if it does, requesting `kKickStreamToolsScopes` in every sign-in would
+break every new Kick sign-in (store users until the owner enables them,
+bring-your-own apps for good).
+
+- **Change:** the everyday Kick sign-in asks for `kKickChatScopes` only
+  again (records it in `requestedScopes`). The stream info sheet's Kick
+  tab offers **"Allow stream tools"** (no sign-out any more): it opens
+  the setup sheet in a stream tools mode ("Allow Kick stream tools") whose
+  sign-in asks for both bundles next to the stored session -
+  `authState` stays signed in, chat keeps working, the selected channel
+  ("You" included) stays. Failure (Kick's `?error=`, exchange / host
+  failure, a grant without the chat scopes): the old session is kept, the
+  setup sheet shows the reason, the stream info sheet says "Allowing
+  stream tools didn't finish: … You're still signed in and chat works as
+  before." A grant with the chat scopes but without the stream ones is
+  stored and explained ("Kick approved the sign-in but left out changing
+  your stream info …", then "Allow stream tools again"). Replacing the
+  session revokes the old access token. Leaving the setup sheet half way
+  clears the pending state.
+- **Code:** `KickAuthService.authorizeUrl(session, {scopes})`,
+  `KickChatStore.beginLogin({streamTools})` + `streamToolsUpgrade` /
+  `streamToolsUpgradeError` (plain MobX `Observable`s, no codegen; the
+  `beginLogin` wrapper in `kick_chat.g.dart` edited by hand to the
+  generator's shape - no build_runner run on the NAS),
+  `showKickSetupSheet(context, {streamTools})`, stream info panel copy.
+  Fixes D1's noted issue: "You" no longer moves to another channel.
+- **Tests:** `kick_auth_service_test` (plain URL has no stream scopes,
+  the on-demand URL has them), `kick_chat_store_test` (plain sign-in asks
+  / records chat scopes only; on-demand: asks for both, session kept
+  while out, replaced + old token revoked, selection kept; Kick
+  `?error=invalid_scope` and a failed exchange keep the session and
+  chat; dropped stream scopes stored + not granted, chat works; a grant
+  without chat scopes keeps the old session), `channel_mod_panels_test`
+  ("Allow stream tools" opens the setup sheet's stream tools mode, never
+  signs out, leaving it clears the pending state), `stream_info_sheet_test`
+  copy. Gate `test/chat` + Kick auth persistence: 2025 passed, 7 skipped, 0 failures.
+- **Device check (replaces D1's Kick sign-in items):** a fresh Kick
+  sign-in works and asks Kick for the chat permissions only; Stream info
+  → "Allow stream tools" → approve: title / category load, chat never
+  signed out, "You" still selected; with the app registration lacking the
+  scopes: either Kick's error page (sheet says it didn't finish, chat
+  works) or the "left out" text; cancel half way: nothing changes.
+
 ## 2026-11-30 - D2: Twitch raid (stream info sheet)
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch D,
@@ -207,8 +254,8 @@ docs / shots commit.
 - **Owner action (before a build with this ships):** check the OBS Blade
   Kick app at kick.com/settings/developer - if it lists scopes, enable
   `channel:read` and `channel:write`, then do one fresh Kick sign-in.
-  If Kick refuses unregistered scopes, **every** Kick sign-in fails until
-  then.
+  (Since the follow-up above only the stream info sheet's "Allow stream
+  tools" sign-in depends on it.)
 - **Device check:**
   - Kick: a fresh sign-in works (Kick doesn't refuse the new scopes) and
     the Stream info sheet loads (no "without permission" text). A session from before

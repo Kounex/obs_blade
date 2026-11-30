@@ -153,7 +153,7 @@ void main() {
       'title read', (tester) async {
     kick.accessState.value = StreamInfoAccess.scopeNotGranted;
     await pumpSheet(tester, platforms: const [ChatType.Kick]);
-    expect(find.textContaining('without permission'), findsOneWidget);
+    expect(find.textContaining('left out changing your'), findsOneWidget);
     expect(find.byKey(const Key('stream-info-title')), findsNothing);
     expect(kick.loads, 0);
   });

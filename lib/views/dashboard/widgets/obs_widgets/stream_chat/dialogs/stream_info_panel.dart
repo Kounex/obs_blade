@@ -8,11 +8,9 @@ import 'package:mobx/mobx.dart';
 
 import '../../../../../../models/enums/chat_type.dart';
 import '../../../../../../shared/design/design.dart';
-import '../../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../../stores/views/kick_chat.dart';
 import '../../../../../../types/classes/chat/stream_info.dart';
 import '../../../../../../utils/kick/kick_auth_service.dart';
-import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/stream_info/obs_chapter_port.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
 import '../../../../../../utils/stream_info/stream_info_controller.dart';
@@ -140,44 +138,34 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   }
 
   /// Twitch: the device flow (works while signed in). Kick: its setup
-  /// sheet - after a sign-out when signed in (Kick has no re-consent while
-  /// a session is stored), asked first.
+  /// sheet - signed in, as the on-demand stream tools sign-in (asks for
+  /// the extra scopes; the chat session stays signed in until new tokens
+  /// with the chat scopes arrive), else the plain sign-in.
   void _signIn({required bool signedIn}) {
     if (this._platform == ChatType.Twitch) {
       startTwitchLogin(this.context);
       return;
     }
     final host = this.widget.hostContext ?? this.context;
-    void openSetup() {
-      Navigator.of(this.context).pop();
-      showKickSetupSheet(host);
-    }
+    Navigator.of(this.context).pop();
+    showKickSetupSheet(host, streamTools: signedIn);
+  }
 
-    if (!signedIn) {
-      openSetup();
-      return;
+  /// Kick: why the last "Allow stream tools" didn't finish (the session
+  /// is unchanged) - null when there's nothing to say
+  String? get _kickUpgradeError {
+    if (this._platform != ChatType.Kick ||
+        !GetIt.instance.isRegistered<KickChatStore>()) {
+      return null;
     }
-    ModalHandler.showBaseDialog(
-      context: this.context,
-      dialogWidget: ConfirmationDialog(
-        title: 'Sign in to Kick again?',
-        body:
-            'Kick asks for the new permission when you sign in. You\'ll be '
-            'signed out first - reading chat keeps working meanwhile.',
-        okText: 'Sign in again',
-        noText: 'Cancel',
-
-        /// The dialog is already gone here: close the sheet, sign out (its
-        /// revoke runs on in the background - never a wait before the
-        /// pop) and open the setup sheet signed out
-        onOk: (_) {
-          if (!this.mounted) return;
-          Navigator.of(this.context).pop();
-          unawaited(GetIt.instance<KickChatStore>().logout());
-          showKickSetupSheet(host);
-        },
-      ),
-    );
+    final store = GetIt.instance<KickChatStore>();
+    if (store.streamToolsUpgrade.value != KickStreamToolsUpgrade.failed) {
+      return null;
+    }
+    final reason = store.streamToolsUpgradeError.value;
+    return 'Allowing stream tools didn\'t finish'
+        '${reason == null ? '' : ': $reason'}. You\'re still signed in and '
+        'chat works as before.';
   }
 
   @override
@@ -216,32 +204,36 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
               ? 'Your Twitch sign-in is from before stream info. Sign in '
                     'again to change the title and category, set markers '
                     'and raid.'
-              : 'Your Kick sign-in is from before stream info. Sign in '
-                    'again to see and change the title and category.',
+              : 'Kick asks once before OBS Blade may see and change your '
+                    'title and category. Your chat sign-in stays as it is.',
         ),
+        if (this._kickUpgradeError case final error?) ChannelModNote(error),
         ChannelModActionRow(
           key: const Key('stream-info-sign-in-again'),
           icon: CupertinoIcons.arrow_right_circle,
-          label: 'Sign in again for stream info',
+          label: this._platform == ChatType.Twitch
+              ? 'Sign in again for stream info'
+              : 'Allow stream tools',
           onTap: () => this._signIn(signedIn: true),
         ),
       ],
       StreamInfoAccess.scopeNotGranted => [
         ChannelModNote(
           kKickOAuthClientId.isNotEmpty && kickUsesExchangeHost()
-              ? 'Kick signed you in without permission to change your '
+              ? 'Kick approved the sign-in but left out changing your '
                     'stream info (channel:read, channel:write) - OBS '
-                    'Blade\'s Kick app doesn\'t have it yet. Chat works as '
-                    'before; try again after an app update.'
-              : 'Kick signed you in without permission to change your '
+                    'Blade\'s Kick app doesn\'t have that permission yet. '
+                    'Chat works as before; try again after an app update.'
+              : 'Kick approved the sign-in but left out changing your '
                     'stream info. Turn on channel:read and channel:write '
-                    'for your app at kick.com/settings/developer, then '
-                    'sign in again.',
+                    'for your app at kick.com/settings/developer, then try '
+                    'again. Chat works as before.',
         ),
+        if (this._kickUpgradeError case final error?) ChannelModNote(error),
         ChannelModActionRow(
           key: const Key('stream-info-sign-in-again'),
           icon: CupertinoIcons.arrow_right_circle,
-          label: 'Sign in again',
+          label: 'Allow stream tools again',
           onTap: () => this._signIn(signedIn: true),
         ),
       ],

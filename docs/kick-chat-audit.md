@@ -75,20 +75,26 @@ Chatterino forks, bots, overlays all ride it; tolerated ecosystem):
 | Category search | `GET /categories?q=` (deprecated 2026-01-15, "removed in due time"); successor `GET /public/v2/categories?name=` (3-100 chars, partial match undocumented) | any token |
 
 **Stream tools bundle (2026-11-30, D1):** `kKickStreamToolsScopes` =
-`channel:read` + `channel:write`, requested in the authorize URL next to
-`kKickChatScopes` (unchanged - `isSignedIn` still requires exactly it).
-The exchange host (`tool/kick_auth_proxy/proxy.py`) never sees the
-scope list: the browser sends it to `id.kick.com`, the host only adds the
-secret to the code exchange and returns Kick's token JSON verbatim
-(`scope` included). The session stores what it asked for
-(`KickAuth.requestedScopes`, HiveField 8): asked-but-missing reads as
-"Kick didn't grant it" (`streamInfoScopesNotGranted`), not as an older
-token. **Unverified** (docs say nothing): whether a Kick app must have
-the scopes enabled in its registration, and whether the authorize page
-then refuses (`invalid_scope` - every sign-in would fail) or silently
-grants less. Kick has no re-consent for a stored session (the setup
-sheet only signs out while signed in), so the sheet's "Sign in again"
-signs out behind a confirm first. Not live-probed: the GET / PATCH /
+`channel:read` + `channel:write`, **requested on demand from the stream
+info sheet**: the everyday sign-in asks for `kKickChatScopes` only
+(unchanged - `isSignedIn` requires exactly it); the sheet's "Allow stream
+tools" opens the setup sheet in a stream tools mode whose authorize URL
+asks for both bundles (`beginLogin(streamTools: true)`). That sign-in runs
+next to the stored session: `authState` stays signed in, its own state is
+`streamToolsUpgrade` / `streamToolsUpgradeError`; a refusal, a failed
+exchange or a grant without the chat scopes keeps the old session; a
+grant with the chat scopes replaces it (the old access token is revoked,
+the channel selection stays). The exchange host
+(`tool/kick_auth_proxy/proxy.py`) never sees the scope list: the browser
+sends it to `id.kick.com`, the host only adds the secret to the code
+exchange and returns Kick's token JSON verbatim (`scope` included). The
+session stores what it asked for (`KickAuth.requestedScopes`, HiveField
+8): asked-but-missing reads as "Kick left it out"
+(`streamInfoScopesNotGranted`), not as a sign-in that never asked.
+**Unverified** (docs say nothing): whether a Kick app must have the
+scopes enabled in its registration, and whether the authorize page then
+refuses (`invalid_scope`) or silently grants less - either way only the
+stream tools sign-in is affected. Not live-probed: the GET / PATCH /
 categories answers (device check).
 
 **Auth reality:** OAuth 2.1 auth-code + PKCE (S256 mandatory) at
@@ -189,8 +195,9 @@ app-owned client is compiled in from gitignored
 `docs/private/kick_oauth.json` via `--dart-define-from-file`, and a build
 without it falls back to BYO client id/secret in the setup sheet, scope
 bundle `user:read chat:write
-moderation:ban moderation:chat_message:manage` (+ the never-required
-stream tools bundle `channel:read channel:write` since D1), tokens in the `KickAuth` box,
+moderation:ban moderation:chat_message:manage` (+ `channel:read
+channel:write` since D1, asked only by the stream info sheet's "Allow
+stream tools"), tokens in the `KickAuth` box,
 refresh rotates BOTH tokens — single-flight in `KickAuthService`).
 `KickApiService` sends/replies/deletes/bans/timeouts/unbans with typed
 statusCode errors + 401→refresh-once→retry-once; no optimistic append (the
