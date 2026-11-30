@@ -160,9 +160,15 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
             'signed out first - reading chat keeps working meanwhile.',
         okText: 'Sign in again',
         noText: 'Cancel',
-        onOk: (_) async {
-          await GetIt.instance<KickChatStore>().logout();
-          if (this.mounted) openSetup();
+
+        /// The dialog is already gone here: close the sheet, sign out (its
+        /// revoke runs on in the background - never a wait before the
+        /// pop) and open the setup sheet signed out
+        onOk: (_) {
+          if (!this.mounted) return;
+          Navigator.of(this.context).pop();
+          unawaited(GetIt.instance<KickChatStore>().logout());
+          showKickSetupSheet(host);
         },
       ),
     );

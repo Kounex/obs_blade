@@ -189,7 +189,8 @@ app-owned client is compiled in from gitignored
 `docs/private/kick_oauth.json` via `--dart-define-from-file`, and a build
 without it falls back to BYO client id/secret in the setup sheet, scope
 bundle `user:read chat:write
-moderation:ban moderation:chat_message:manage`, tokens in the `KickAuth` box,
+moderation:ban moderation:chat_message:manage` (+ the never-required
+stream tools bundle `channel:read channel:write` since D1), tokens in the `KickAuth` box,
 refresh rotates BOTH tokens — single-flight in `KickAuthService`).
 `KickApiService` sends/replies/deletes/bans/timeouts/unbans with typed
 statusCode errors + 401→refresh-once→retry-once; no optimistic append (the

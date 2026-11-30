@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:mobx/mobx.dart' show runInAction;
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/models/kick_auth.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
@@ -32,6 +34,7 @@ import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 import 'package:obs_blade/utils/youtube_target.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/combined_channel_mod_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/kick_channel_mod_sheet.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/stream_info_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/youtube_channel_mod_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_chrome.dart';
 
@@ -203,6 +206,54 @@ void main() {
       wrap(KickChannelModPanel(key: UniqueKey(), onToast: toasts.add)),
     );
     expect(find.byKey(const Key('stream-info-entry-Kick')), findsNothing);
+  });
+
+  testWidgets('Kick stream info, token from before the bundle: "Sign in '
+      'again" closes the sheet and opens the setup sheet at once, while the '
+      'sign-out is still out', (tester) async {
+    /// A sign-out that hangs (revoke on a dead network) - and no Hive I/O
+    /// in the fake-async zone
+    final slow = _SlowLogoutKickStore();
+    slow.authState = KickAuthState.signedIn;
+    GetIt.instance
+      ..unregister<KickChatStore>()
+      ..registerSingleton<KickChatStore>(slow);
+    addTearDown(slow.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          extensions: const [AppStatusColors.standard, AppTextColors.standard],
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showStreamInfoSheet<void>(
+                context,
+                platforms: const [ChatType.Kick],
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stream info'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('stream-info-sign-in-again')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in again').last);
+    await tester.pumpAndSettle();
+
+    expect(slow.logoutCalls, 1);
+    expect(find.text('Stream info'), findsNothing);
+    expect(find.text('Kick chat setup'), findsOneWidget);
+    expect(slow.isSignedInState, isFalse);
+    Navigator.of(tester.element(find.text('Kick chat setup'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('open').hitTestable(), findsOneWidget);
+    slow.gate.complete();
   });
 
   testWidgets('YouTube: echoed bans without a ban id cannot be lifted '
@@ -527,4 +578,29 @@ void main() {
       expect(find.byKey(const Key('chat-search-hidden-hint')), findsNothing);
     });
   });
+}
+
+/// A Kick store whose sign-out hangs (and writes nothing to Hive).
+class _SlowLogoutKickStore extends KickChatStore {
+  final Completer<void> gate = Completer<void>();
+  int logoutCalls = 0;
+
+  _SlowLogoutKickStore()
+    : super(
+        channelService: FakeKickChannelService(),
+        apiService: FakeKickApiService(),
+        isProResolver: () => true,
+        pusherFactory: ({required onEvent, required onStateChanged}) =>
+            FakeKickPusherService(
+              onEvent: onEvent,
+              onStateChanged: onStateChanged,
+            ),
+      );
+
+  @override
+  Future<void> logout() {
+    this.logoutCalls++;
+    runInAction(() => this.authState = KickAuthState.signedOut);
+    return this.gate.future;
+  }
 }

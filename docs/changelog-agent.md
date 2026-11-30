@@ -59,19 +59,27 @@ docs / shots commit.
   fallback), `stream_info_backend_test` (real Twitch store: pre-bundle
   access, 401 refresh + retry, second 401, dead refresh, marker 404s),
   `stream_info_controller_test` (load / save / search / marker matrix,
-  stale answers, OBS result codes), `stream_info_sheet_test` (states,
+  stale answers, OBS result codes), real Kick store (access states, dead
+  refresh ends the session, replaced session) and a real Twitch device
+  flow turning a pre-bundle session ready under a reaction, `stream_info_sheet_test` (states,
   in flight, sign-in landing with the sheet open, tabs keep edits, marker
-  lines), `kick_chat_store_test` (pre-bundle token still writes, grant
+  lines; Kick "Sign in again" closes the sheet and opens setup at once
+  while the sign-out hangs - fixed after review: it awaited the revoke
+  before the pop), `kick_chat_store_test` (pre-bundle token still writes, grant
   recorded, dropped grant), `kick_auth_persistence_test`, entry rows in
   `channel_mod_panels_test` / `channel_mod_sheet_test` (own channel only,
-  options page with Back). Gate `test/chat` + `test/persistence`: 1990 passed, 7 skipped, 0 failures.
+  options page with Back). Gate `test/chat` + `test/persistence`: 1990 passed, 7 skipped, 0 failures; CLEAN again after the review fixes (+5 tests).
   Analyze: 0 new issues. Shots `tool/widget_shots/stream_info_shots_test.dart`
   (Twitch ready / marker results / offline / pre-bundle, Kick not
   granted, Combined tabs + search, signed out at phone, 320 pt, tablet;
   too long, saving, refused) - looked at, deleted; added a gap under the
   sign-in-again row after the look.
 - **Deviations / not done:** no fresh-context review agent (no
-  background agents on this run). YouTube out (above). Kick BYO setup
+  background agents on this run); an advisor pass instead. YouTube out
+  (above). The `KickAuth` adapter field was added by hand (no
+  build_runner run on the NAS) - same shape the generator writes.
+  `LiveObsChapterPort`'s record-status gate has no test against the fake
+  OBS peer (the result-code mapping is tested). Kick BYO setup
   copy doesn't mention scopes (unknown whether Kick's app form has
   scope switches). Re-consent on Kick moves a user viewing "You" to the
   first added channel after the sign-out (existing `_syncOwnChannel`

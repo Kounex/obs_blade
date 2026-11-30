@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,16 +6,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobx/mobx.dart' show reaction;
+import 'package:obs_blade/models/kick_auth.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
+import 'package:obs_blade/stores/views/kick_chat.dart';
 import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/types/classes/chat/stream_info.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
+import 'package:obs_blade/utils/kick/kick_auth_service.dart';
+import 'package:obs_blade/utils/kick/kick_stream_info_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_stream_info_service.dart';
 
 import '../persistence/support/hive_test_harness.dart';
+import 'support/fake_kick_services.dart';
 import 'support/fake_twitch_services.dart';
 
 /// A Helix error body as Twitch sends it.
@@ -32,6 +39,7 @@ void main() {
   late HiveTestHarness harness;
   late FakeTwitchAuthService authService;
   late TwitchChatStore store;
+  var twitchCreated = false;
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('stream_info_backend');
@@ -39,17 +47,20 @@ void main() {
     await harness.init();
     await Hive.openBox(HiveKeys.Settings.name);
     await Hive.openBox<TwitchAuth>(HiveKeys.TwitchAuth.name);
+    await Hive.openBox<KickAuth>(HiveKeys.KickAuth.name);
     authService = FakeTwitchAuthService();
+    twitchCreated = false;
   });
 
   tearDown(() async {
-    await store.dispose();
+    if (twitchCreated) await store.dispose();
     await harness.close();
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
 
   Future<void> login({List<String>? scopes}) async {
     authService.tokenScopes = scopes ?? kTwitchChatScopes;
+    twitchCreated = true;
     store = TwitchChatStore(
       authService: authService,
       eventSubFactory: (_, _, _, _, _, _, _, _, _, _) =>
@@ -92,6 +103,28 @@ void main() {
         backend((_) async => http.Response('', 500)).access,
         StreamInfoAccess.ready,
       );
+    });
+
+    test('a device-flow sign-in landing while the sheet watches turns a '
+        'pre-bundle session ready (the panel\'s reaction fires)', () async {
+      await login(
+        scopes: [
+          for (final scope in kTwitchChatScopes)
+            if (!kTwitchStreamToolsScopes.contains(scope)) scope,
+        ],
+      );
+      final b = backend((_) async => http.Response('', 500));
+      final seen = <String>[];
+      final dispose = reaction<String>(
+        (_) => '${b.sessionKey}|${b.access.name}',
+        seen.add,
+        fireImmediately: true,
+      );
+      authService.tokenScopes = kTwitchChatScopes;
+      await store.startLogin();
+      dispose();
+      expect(seen.first, 'user-1|missingScope');
+      expect(seen.last, 'user-1|ready');
     });
 
     test('load reads the own channel + live state with the user id', () async {
@@ -229,6 +262,119 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('KickStreamInfoBackend (real store)', () {
+    late FakeKickAuthService kickAuth;
+    late KickChatStore kick;
+
+    Box<KickAuth> box() => Hive.box<KickAuth>(HiveKeys.KickAuth.name);
+
+    setUp(() {
+      kickAuth = FakeKickAuthService();
+      kick = KickChatStore(
+        authService: kickAuth,
+        channelService: FakeKickChannelService(),
+        apiService: FakeKickApiService(),
+        isProResolver: () => true,
+        pusherFactory: ({required onEvent, required onStateChanged}) =>
+            FakeKickPusherService(
+              onEvent: onEvent,
+              onStateChanged: onStateChanged,
+            ),
+      );
+    });
+    tearDown(() => kick.dispose());
+
+    Future<void> signedIn({
+      List<String> scopes = kKickSignInScopes,
+      List<String>? requested = kKickSignInScopes,
+      int expiresAtMs = 0,
+    }) async {
+      await box().put(
+        KickAuth.kBoxKey,
+        KickAuth(
+          accessToken: 'a',
+          refreshToken: 'r',
+          expiresAtMs: expiresAtMs == 0
+              ? DateTime.now().millisecondsSinceEpoch + 3600000
+              : expiresAtMs,
+          scopes: scopes,
+          userId: 9001,
+          requestedScopes: requested,
+        ),
+      );
+      kick.authState = KickAuthState.signedIn;
+    }
+
+    KickStreamInfoBackend backend(
+      Future<http.Response> Function(http.Request) handler,
+    ) => KickStreamInfoBackend(
+      kick,
+      service: KickStreamInfoService(
+        client: MockClient(handler),
+        tokenProvider: ({required forceRefresh}) =>
+            kick.accessTokenForCall(forceRefresh: forceRefresh),
+      ),
+    );
+
+    test('access: signed out / older token / grant without the bundle / '
+        'ready', () async {
+      final b = backend((_) async => http.Response('', 500));
+      expect(b.access, StreamInfoAccess.signedOut);
+      expect(b.sessionKey, isNull);
+
+      await signedIn(scopes: kKickChatScopes, requested: null);
+      expect(b.access, StreamInfoAccess.missingScope);
+      expect(b.readsWithoutScope, isFalse);
+      await signedIn(scopes: kKickChatScopes);
+      expect(b.access, StreamInfoAccess.scopeNotGranted);
+      await signedIn();
+      expect(b.access, StreamInfoAccess.ready);
+      expect(b.sessionKey, '9001');
+    });
+
+    test('a dead refresh ends the session and asks for a sign-in', () async {
+      await signedIn(expiresAtMs: 1);
+      kickAuth.refreshThrows = const KickAuthException(
+        'Token refresh failed (400)',
+        statusCode: 400,
+      );
+      final b = backend((_) async => http.Response('', 200));
+      await expectLater(
+        b.load(),
+        throwsA(
+          isA<StreamToolException>().having(
+            (e) => e.kind,
+            'kind',
+            StreamToolFailure.signInAgain,
+          ),
+        ),
+      );
+      expect(box().get(KickAuth.kBoxKey), isNull);
+      expect(kick.isSignedInState, isFalse);
+    });
+
+    test('a refresh of a session replaced meanwhile hands out no token and '
+        'leaves the new session alone', () async {
+      await signedIn(expiresAtMs: 1);
+      final gate = kickAuth.refreshGate = Completer<void>();
+      final b = backend((_) async => http.Response('', 204));
+      final pending = b.save(title: 'x');
+      await pumpEventQueue();
+      final fresh = KickAuth(
+        accessToken: 'new',
+        refreshToken: 'r2',
+        expiresAtMs: DateTime.now().millisecondsSinceEpoch + 3600000,
+        scopes: kKickSignInScopes,
+        userId: 9002,
+      );
+      await box().put(KickAuth.kBoxKey, fresh);
+      gate.complete();
+      await expectLater(pending, throwsA(isA<StreamToolException>()));
+      expect(box().get(KickAuth.kBoxKey), same(fresh));
+      expect(fresh.accessToken, 'new');
     });
   });
 }
