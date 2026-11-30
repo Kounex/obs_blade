@@ -180,7 +180,19 @@ for broadcaster and mods. Must be live; cooldowns (2 min global,
 60 min per target) -> map Twitch's 429 / 400 answers to clear copy;
 can't shout out yourself. Pre-upgrade token -> CTA row.
 
-Status: _pending_
+Status: C1 done: `1ef336b1` - "You" (signed in) asks
+`liveBroadcasts.list` instead of `/live`; picker preview too. Deviation:
+`broadcastStatus=active` instead of `mine=true` (filters are exclusive;
+`mine` lists every broadcast, undocumented order, 50 a page). Counts
+`live`, not ended, not private; testing / scheduled don't (taste call:
+the chat reads as a viewer; a waiting-room chat no longer connects on
+"You"). Two live: newest `actualStartTime`. `videos.list` kept
+(`snippet.liveChatId` doesn't say the chat is on, no viewer count).
+403s held 10 min (Check now asks at once), `liveStreamingNotEnabled`
+worded "can't go live yet", logged once. ~40 units/h while "You" waits
+on screen. Not switched: the own activity poller (no token refresh
+path outside the store; ~30-120 units/h). Changelog 2026-11-30 "C1".
+C2, C3 pending.
 
 ## Batch D - medium features
 
@@ -286,4 +298,15 @@ _Items are appended as agents report._
   marker; an @mention in search shows the chatter's color; in a
   combined sub / announcement notice it shows the color and tapping it
   opens their card.
-
+- **C1:** signed in on your streaming channel, "You" selected, not live -
+  "isn't live right now" (no error); start a stream from OBS - the chat
+  connects within ~90 s (or at once with Check now). Two streams live at
+  once (e.g. a second one from YouTube Studio): the newer one's chat.
+  An unlisted stream connects; a private one and a scheduled stream's
+  waiting room don't. A YouTube account that never streamed: "can't go
+  live yet: live streaming isn't turned on..." and one log line in
+  Settings → Logs, not one a minute. Settings → Logs shows
+  `liveBroadcasts.list` in the hourly quota line. Brand Account channel
+  picked at sign-in: "You" finds that channel's stream. A stream through
+  OBS's own YouTube integration (event, auto-start off: testing first) -
+  connects once it's live, not during the preview.

@@ -155,6 +155,28 @@ measurements in § Quota reality).
   video id comes from the quota-free `/live` page scrape
   (`YouTubeLiveResolver`, 2026-09-24), so binding stays one cheap call per
   stream — see [`chatterino-comparison.md`](chatterino-comparison.md).
+- **Own channel ("You", signed in) - `liveBroadcasts.list`** (2026-11-30,
+  C1; reference fetched that day): 1 unit, OAuth (`youtube` /
+  `youtube.readonly` / `force-ssl`). Filters `broadcastStatus` / `id` /
+  `mine` are exclusive ("specify exactly one"); the app sends
+  `broadcastStatus=active&broadcastType=all&maxResults=50` (`mine` lists
+  every broadcast ever, undocumented order, 50 a page max; Google's
+  ListBroadcasts sample filters by status alone for the authorized
+  channel). `broadcastType` defaults to `event` - `all` adds persistent
+  ("Stream now"). `lifeCycleStatus`: `created`, `ready`, `testStarting`,
+  `testing` (owner-only), `liveStarting`, `live`, `complete`, `revoked`;
+  the app counts `live`, not ended, not private, newest
+  `actualStartTime` of several. Broadcast id = video id;
+  `snippet.liveChatId` is on the resource even with the chat off, so
+  `videos.list`'s `activeLiveChatId` (+ viewer count) still binds the
+  chat. Errors: 403 `liveStreamingNotEnabled` (the channel can't stream -
+  every signed-in viewer who never streamed), 403
+  `insufficientLivePermissions`; both held 10 min. Brand Account: the
+  token is the channel picked at sign-in, so the list is that channel's;
+  signed in as the personal account there is no "You" and no call.
+  Waiting costs ~40 units/h on screen (90 s rechecks). Not verified with
+  a live account (device check): the `active` filter's exact set, a
+  persistent broadcast's status while streaming, the error bodies.
 
 ### Channel discovery (Add chat sheet, 2026-10-03)
 
@@ -330,6 +352,7 @@ Captured from public live chats (`tool/youtube_emoji_harvest/`):
 ## Sources
 
 - [LiveChatMessages: list](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/list)
+- [LiveBroadcasts: list](https://developers.google.com/youtube/v3/live/docs/liveBroadcasts/list) · [liveBroadcast resource](https://developers.google.com/youtube/v3/live/docs/liveBroadcasts)
 - [LiveChatMessages: streamList](https://developers.google.com/youtube/v3/live/docs/liveChatMessages/streamList)
 - [Streaming Live Chat guide](https://developers.google.com/youtube/v3/live/streaming-live-chat)
 - [liveChatMessage resource](https://developers.google.com/youtube/v3/live/docs/liveChatMessages)
@@ -361,7 +384,8 @@ them. Entries are a **channel** (`@handle` / `UC…` / channel URL —
 `parseYouTubeTarget` in `lib/utils/youtube_target.dart`) or a pinned
 video; channel entries resolve their current stream via
 `YouTubeLiveResolver` (quota-free `/live` page scrape → 1-unit
-`videos.list`) and **auto-roll over** to the next stream
+`videos.list`; the signed-in "You" entry uses `liveBroadcasts.list`
+instead, 1 unit a check) and **auto-roll over** to the next stream
 (`kYouTubeLiveRecheckSchedule`); the WebView follows via
 `YouTubeWebLiveTracker`. The entry name is optional — left empty, it's
 the channel's display name (`YouTubeEntryNamer`, never an `@handle`). Signed in, the account's **own channel**

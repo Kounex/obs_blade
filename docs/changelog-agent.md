@@ -4,6 +4,98 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-11-30 - C1: own-channel YouTube discovery over liveBroadcasts.list
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch C,
+C1. Code `1ef336b1`.
+
+- **What changed:** the signed-in "You" entry finds its live stream with
+  the official `liveBroadcasts.list` (`YouTubeLiveChatService
+  .listActiveBroadcasts`, model + pick in
+  `lib/utils/youtube/youtube_live_broadcast.dart`) instead of its `/live`
+  page. Added channels, the WebView tracker, the Add chat sheet's live
+  checks and signed-out reads keep the `/live` path (owner decision on
+  the web reads still open). The picker's live preview asks the same
+  call for "You" when it isn't the selected entry (at most once a
+  minute).
+- **Facts** (Google reference, fetched 2026-11-30): 1 unit (quota table);
+  filters `broadcastStatus` / `id` / `mine` - "specify exactly one";
+  `broadcastType` `all` / `event` (default) / `persistent`;
+  `lifeCycleStatus` `created`, `ready`, `testStarting`, `testing` ("only
+  visible to the partner"), `liveStarting`, `live`, `complete`,
+  `revoked`; `snippet.liveChatId` always on the resource; `maxResults`
+  0-50, default 5; 403 `liveStreamingNotEnabled` /
+  `insufficientLivePermissions`.
+- **Query:** `part=id,snippet,status&broadcastStatus=active&broadcastType=all&maxResults=50`.
+  **Deviation from the brief** (`mine=true`): `mine` lists every
+  broadcast the channel ever had in an undocumented order, so a live one
+  could sit past page one; `broadcastStatus=active` is filtered by
+  Google and covers the authorized channel too (Google's ListBroadcasts
+  sample filters by status alone, with no `mine`). Client-side, only
+  `live`, not ended, not private counts; `testing` / `liveStarting` /
+  scheduled don't (the chat reads with the API key, as a viewer would).
+  Several live: the most recently started wins (logged once per lookup
+  as Info). The chat that just ended is skipped, so a second live
+  broadcast takes over.
+- **`snippet.liveChatId` doesn't replace `videos.list`:** it is there
+  even while the chat is off (`activeLiveChatId` is what says it's on),
+  and `videos.list` also brings the viewer count at attach. It saves 1
+  unit per stream start at most - kept.
+- **Errors:** 401 → the token is expired locally, refreshed once and the
+  lookup asked again; a dead grant ends the session (signed out: "You"
+  goes, added channels read on). `quotaExceeded` → the usual quota stop
+  until midnight PT. `rateLimitExceeded` → retry with backoff.
+  `liveStreamingNotEnabled` → "<channel> can't go live yet: live
+  streaming isn't turned on for this channel (YouTube Studio → Create →
+  Go live)..." (logged once a session - every signed-in viewer who never
+  streams lands here). Other 403s → "YouTube didn't let the app check
+  whether your channel is live (signing in again may help)". After
+  either 403 the entry asks again only every 10 min
+  (`kYouTubeOwnLiveRefusedRecheck`); Check now asks at once. No `/live`
+  fallback while signed in. No answer (network, 5xx) → "Couldn't check
+  whether the channel is live", rechecked on the usual schedule.
+- **Quota:** "You" waiting for a stream on screen costs 1 unit per
+  recheck (20 / 30 / 60 / 90 s, then every 90 s: ~40 units an hour);
+  nothing while paused (combined chat focused elsewhere), in the
+  background, or quota-stopped - the same loop as before. A refused
+  channel: 6 units an hour. Counted in `YouTubeQuotaMeter`
+  (`liveBroadcasts.list`, 1).
+- **Behaviour change:** a scheduled stream's waiting-room chat no longer
+  connects on "You" before the stream starts (the `/live` page could
+  point at it); a private live broadcast isn't attached either (`/live`
+  never showed it, and the API key can't read its chat).
+- `YouTubeApiException` carries Google's `reason`; new
+  `YouTubeLiveStreamingNotEnabledException`.
+- Tests: `youtube_own_live_discovery_test` (new: service query +
+  answers incl. the error bodies, pick matrix, store journeys: none /
+  one / two live, testing-only, goes live, 401 refresh, dead grant,
+  quota, not enabled + hold + Check now, refused, offline, Brand Account
+  without channel, signed out, picker preview),
+  `native_youtube_chat_view_test` (copy). Shot:
+  `youtube_own_live_shots_test` (not enabled: phone / 320 pt / tablet,
+  refused, not live).
+- Not done here: no fresh-context review agent (no background agents on
+  this run). The own-channel activity poller
+  (`youtube_own_activity_poller.dart`) still reads `/live`: it runs
+  without the chat store, so it has no token refresh path; switching it
+  would cost ~30 units/h idle, ~120 units/h while OBS streams.
+- **Device check** (also in the plan file § Device check):
+  - Signed in on your streaming channel, "You" selected, not live:
+    "isn't live right now", no error. Start a stream from OBS: the chat
+    connects within ~90 s, or at once with Check now.
+  - Two streams live at once (a second one from YouTube Studio): the
+    newer one's chat.
+  - An unlisted stream connects; a private one and a scheduled stream's
+    waiting room don't.
+  - OBS's own YouTube integration with auto-start off (testing first):
+    connects once live, not during the preview.
+  - A YouTube account that never streamed: "can't go live yet: live
+    streaming isn't turned on..." and one line in Settings → Logs, not
+    one a minute.
+  - Brand Account channel picked at sign-in: "You" finds that channel's
+    stream.
+  - Settings → Logs: `liveBroadcasts.list` in the hourly quota line.
+
 ## 2026-11-30 - Native chat batch B: shared row context, search defects
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch B

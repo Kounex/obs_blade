@@ -30,7 +30,7 @@ end (a button that only reopens the same failure).
 | Platform | States to walk |
 |---|---|
 | Twitch | signed out · signed in · token from before a scope upgrade (missing scopes → "sign in again" notice) · token expired / revoked · viewing own channel vs another · mod vs not |
-| YouTube | no API key · **API key only (read-only)** · key + OAuth client, not signed in · signed in with a channel · **signed in without a channel** (personal account picked for a Brand Account channel - `channels.list?mine=true` has no `items`; read-only everywhere, "Switch account") · "Testing" OAuth app: refresh token dies after 7 days - **also while the app stays open** (the next write ends the session) · quota exhausted (restarts after midnight PT) vs polled too soon (`rateLimitExceeded` - back off, not quota) · own-channel lookup failed (retries on next launch) |
+| YouTube | no API key · **API key only (read-only)** · key + OAuth client, not signed in · signed in with a channel · **signed in without a channel** (personal account picked for a Brand Account channel - `channels.list?mine=true` has no `items`; read-only everywhere, "Switch account") · "Testing" OAuth app: refresh token dies after 7 days - **also while the app stays open** (the next write ends the session) · quota exhausted (restarts after midnight PT) vs polled too soon (`rateLimitExceeded` - back off, not quota) · own-channel lookup failed (retries on next launch) · **signed in, channel can't stream** (`liveBroadcasts.list` 403 `liveStreamingNotEnabled` - the "You" entry says "can't go live yet", asks again every 10 min, logs once) |
 | Kick | anonymous (reads need no account) · signed in · no channel picked · channel not found · build without the app client (bring-your-own setup) |
 | Pro | not Pro · Pro · Pro lapsed while a native engine runs |
 
@@ -186,6 +186,10 @@ no mention colors; the Kick user card no channel emotes).
   assuming it's cheaper than the poll it replaces (YouTube: every
   ~10 s), and pace reads across transports - a stream call within a
   poll's interval is refused (`PERMISSION_DENIED`).
+- An error answer that describes a normal state (YouTube's
+  `liveStreamingNotEnabled` for every signed-in viewer who never
+  streamed) is a status, not a failure loop: worded for the user, asked
+  again rarely (each check costs quota), logged once (2026-11-30: C1).
 - Throttle answers are not quota: map each error `reason` per method
   from the platform's errors table. A stop that promises to resume
   ("after the daily reset") must resume on its own (timer + app resume).
