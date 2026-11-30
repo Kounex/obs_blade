@@ -6,6 +6,7 @@ import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_notification.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_notice_chrome.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch_chat_message_row.dart';
 
@@ -55,8 +56,9 @@ class TwitchChatNotificationRow extends StatelessWidget {
   /// already carries the body — don't duplicate it under the banner.
   final bool showAttachedMessage;
 
-  /// Chatter hex lookup for @mentions inside an attached message.
-  final String? Function(String userId)? mentionHexFor;
+  /// The room ([ChatRowContext]), handed to the attached message's row:
+  /// mention colors and the self-mention wash, same as a chat row.
+  final ChatRowContext? room;
 
   /// Opens the user card for this notice's chatter.
   final VoidCallback? onAuthorTap;
@@ -72,7 +74,7 @@ class TwitchChatNotificationRow extends StatelessWidget {
     this.emoteStore,
     this.accentContinues = false,
     this.showAttachedMessage = true,
-    this.mentionHexFor,
+    this.room,
     this.onAuthorTap,
     this.onMentionTap,
   });
@@ -160,7 +162,7 @@ class TwitchChatNotificationRow extends StatelessWidget {
             settingsBox: this.settingsBox,
             badgeStore: this.badgeStore,
             emoteStore: this.emoteStore,
-            mentionHexFor: this.mentionHexFor,
+            room: this.room,
             onAuthorTap: this.onAuthorTap,
             onMentionTap: this.onMentionTap,
             compact: true,

@@ -151,8 +151,8 @@ class _KickUserCardSheetState extends State<KickUserCardSheet> {
                   showTimestamp: true,
 
                   /// The card lists the current channel's messages -
-                  /// its channel 7TV emotes key on the room's owner
-                  broadcasterId: ChatRowContext.kick(this._store).broadcasterId,
+                  /// drawn with that room (channel emotes, self wash)
+                  room: ChatRowContext.kick(this._store),
                 );
               },
             ),

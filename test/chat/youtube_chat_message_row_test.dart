@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:obs_blade/models/enums/chat_type.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
@@ -379,7 +381,10 @@ void main() {
           YouTubeChatMessageRow(
             message: ytMessage('m1', text: 'hey kounex, nice stream'),
             settingsBox: settingsBox(),
-            selfDisplayNames: const ['kounex'],
+            room: const ChatRowContext(
+              platform: ChatType.YouTube,
+              selfDisplayNames: ['kounex'],
+            ),
           ),
         ),
       );
@@ -401,7 +406,10 @@ void main() {
           YouTubeChatMessageRow(
             message: ytMessage('m1', text: 'just a regular message'),
             settingsBox: settingsBox(),
-            selfDisplayNames: const ['kounex'],
+            room: const ChatRowContext(
+              platform: ChatType.YouTube,
+              selfDisplayNames: ['kounex'],
+            ),
           ),
         ),
       );

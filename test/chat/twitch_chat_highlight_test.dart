@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:obs_blade/models/enums/chat_type.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
@@ -63,7 +65,10 @@ void main() {
         TwitchChatMessageRow(
           event: _event('hey kounex, nice stream'),
           settingsBox: settingsBox(),
-          selfDisplayNames: const ['kounex'],
+          room: const ChatRowContext(
+            platform: ChatType.Twitch,
+            selfDisplayNames: ['kounex'],
+          ),
         ),
       ),
     );
@@ -85,7 +90,10 @@ void main() {
         TwitchChatMessageRow(
           event: _event('just a regular message'),
           settingsBox: settingsBox(),
-          selfDisplayNames: const ['kounex'],
+          room: const ChatRowContext(
+            platform: ChatType.Twitch,
+            selfDisplayNames: ['kounex'],
+          ),
         ),
       ),
     );
@@ -140,7 +148,10 @@ void main() {
           TwitchChatMessageRow(
             event: _event('hey kounex!'),
             settingsBox: settingsBox(),
-            selfDisplayNames: const ['kounex'],
+            room: const ChatRowContext(
+              platform: ChatType.Twitch,
+              selfDisplayNames: ['kounex'],
+            ),
           ),
         ),
       );

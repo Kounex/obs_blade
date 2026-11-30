@@ -74,11 +74,6 @@ class YouTubeChatMessageRow extends StatelessWidget {
   /// Light gray wash while this row is the open mod-sheet target.
   final bool highlighted;
 
-  /// Signed-in user's own channel title(s), for the self-mention highlight
-  /// wash (blank/null entries ignored). Defaults empty so callers that
-  /// don't pass it just never self-match.
-  final List<String?> selfDisplayNames;
-
   /// Prefix [message.publishedAt] as `12:29 PM` (user-card LIVE list).
   final bool showTimestamp;
 
@@ -86,9 +81,9 @@ class YouTubeChatMessageRow extends StatelessWidget {
   /// on the text's middle line — the combined chat's platform badge.
   final Widget? leading;
 
-  /// The room this row is drawn in ([ChatRowContext]) - when given, it
-  /// supplies [selfDisplayNames] and wins over that parameter, which
-  /// stays for hosts without a room (user cards, tests).
+  /// The room this row is drawn in ([ChatRowContext]) - the only source
+  /// of the self names for the self-mention wash. Null (tests, isolated
+  /// hosts): no wash.
   final ChatRowContext? room;
 
   const YouTubeChatMessageRow({
@@ -98,14 +93,13 @@ class YouTubeChatMessageRow extends StatelessWidget {
     this.onMessageLongPress,
     this.onAuthorTap,
     this.highlighted = false,
-    this.selfDisplayNames = const [],
     this.showTimestamp = false,
     this.leading,
     this.room,
   });
 
   List<String?> get _selfDisplayNames =>
-      this.room?.selfDisplayNames ?? this.selfDisplayNames;
+      this.room?.selfDisplayNames ?? const [];
 
   double get _textSize => NativeChatAppearance.textSize(this.settingsBox);
   double get _spacing => NativeChatAppearance.messageSpacing(this.settingsBox);

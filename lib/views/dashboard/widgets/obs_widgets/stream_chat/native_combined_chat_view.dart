@@ -544,9 +544,7 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
 
                 /// Same as the Twitch view: mentions in the attached
                 /// message take the chatter's color and open their card
-                mentionHexFor: ChatRowContext.twitch(
-                  GetIt.instance<TwitchChatStore>(),
-                ).mentionHexFor,
+                room: ChatRowContext.twitch(GetIt.instance<TwitchChatStore>()),
                 onAuthorTap: () => showChatUserCardSheet(
                   context,
                   userId: payload.event.chatterUserId,

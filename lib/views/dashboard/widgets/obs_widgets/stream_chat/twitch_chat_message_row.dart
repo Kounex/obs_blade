@@ -89,10 +89,6 @@ class TwitchChatMessageRow extends StatelessWidget {
   /// (same chatter).
   final Color? accentBarColor;
 
-  /// Resolves a mention's chatter hex (`#RRGGBB`) from recent history.
-  /// Broadcaster mentions always use [kChatBroadcasterMentionColor].
-  final String? Function(String userId)? mentionHexFor;
-
   /// When embedded under a notification banner, skip outer vertical
   /// padding (the banner owns spacing).
   final bool compact;
@@ -100,18 +96,15 @@ class TwitchChatMessageRow extends StatelessWidget {
   /// Prefix [event.receivedAt] as `12:29 PM` (user-card LIVE list).
   final bool showTimestamp;
 
-  /// Signed-in user's own login/display name(s), for the self-mention
-  /// highlight wash (blank/null entries ignored). Defaults empty so
-  /// callers that don't pass it just never self-match.
-  final List<String?> selfDisplayNames;
-
   /// Inline widget in front of the line (before timestamp and badges),
   /// on the text's middle line — the combined chat's platform badge.
   final Widget? leading;
 
-  /// The room this row is drawn in ([ChatRowContext]) - when given, it
-  /// supplies [selfDisplayNames] and [mentionHexFor] and wins over those
-  /// parameters, which stay for hosts without a room (user cards, tests).
+  /// The room this row is drawn in ([ChatRowContext]) - the only source
+  /// of the self names (self-mention wash) and the chatter colors for
+  /// mentions (broadcaster mentions always use
+  /// [kChatBroadcasterMentionColor]). Null (tests, isolated hosts):
+  /// neither.
   /// Third-party emotes and the broadcaster mention color keep keying on
   /// the event's own `broadcasterUserId` (shared chat: the message's
   /// source channel), not the room's.
@@ -133,19 +126,17 @@ class TwitchChatMessageRow extends StatelessWidget {
     this.onMessageLongPress,
     this.highlighted = false,
     this.accentBarColor,
-    this.mentionHexFor,
     this.compact = false,
     this.showTimestamp = false,
     this.leading,
-    this.selfDisplayNames = const [],
     this.room,
   });
 
   List<String?> get _selfDisplayNames =>
-      this.room?.selfDisplayNames ?? this.selfDisplayNames;
+      this.room?.selfDisplayNames ?? const [];
 
   String? Function(String userId)? get _mentionHexFor =>
-      this.room?.mentionHexFor ?? this.mentionHexFor;
+      this.room?.mentionHexFor;
 
   static const double _badgeSize = 16.0;
 

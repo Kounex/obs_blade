@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
-import 'package:obs_blade/shared/design/staggered_entrance.dart';
+import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
@@ -822,6 +822,39 @@ void main() {
       expect(find.text('Connected - waiting for messages…'), findsNothing);
       expect(find.text('Announcement'), findsOneWidget);
       expect(find.textContaining('orange hello'), findsOneWidget);
+    });
+
+    /// 2026-11-30 (batch B follow-up): a notice's attached message is a
+    /// chat row of the room - a self mention there is washed too.
+    testWidgets('a notice\'s attached message washes a self mention', (
+      tester,
+    ) async {
+      store.user = FakeTwitchAuthService.user;
+      store.chatConnection = TwitchChatConnectionState.live;
+      store.appendChatNotificationForTest(
+        noticeEvent(id: 'n1', author: 'Fan').copyWith(
+          message: const ChatMessageText(
+            text: 'thanks kounex',
+            fragments: [
+              ChatMessageFragment(type: 'text', text: 'thanks kounex'),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(wrap(const NativeTwitchChatView()));
+      await tester.pump();
+
+      final wash = AppStatusColors.standard.warning.withValues(alpha: 0.12);
+      expect(
+        find.descendant(
+          of: find.byType(TwitchChatNotificationRow),
+          matching: find.byWidgetPredicate(
+            (w) => w is ColoredBox && w.color == wash,
+          ),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('announce does not paint accent on the next PRIVMSG', (

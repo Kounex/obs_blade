@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:obs_blade/models/kick_auth.dart';
+import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/types/classes/kick/kick_channel.dart';
@@ -467,6 +468,31 @@ void main() {
       find.descendant(
         of: find.byType(KickUserCardSheet),
         matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the user card history washes a mention of the signed-in '
+      'user', (tester) async {
+    await signIn(tester);
+    store.chatConnection = KickChatConnectionState.connected;
+    store.messages.add(
+      kickMessage('m1', senderId: 7, username: 'Viewer1', content: 'gg kicker'),
+    );
+    await tester.pumpWidget(wrap());
+    await tester.pump();
+
+    await tester.tap(find.text('Viewer1').first);
+    await tester.pumpAndSettle();
+
+    final wash = AppStatusColors.standard.warning.withValues(alpha: 0.12);
+    expect(
+      find.descendant(
+        of: find.byType(KickUserCardSheet),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color == wash,
+        ),
       ),
       findsOneWidget,
     );

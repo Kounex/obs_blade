@@ -53,19 +53,9 @@ class KickChatMessageRow extends StatelessWidget {
   /// Light gray wash while this row is the open mod-sheet target.
   final bool highlighted;
 
-  /// The channel's Kick USER id (7TV's `kick` platform is keyed by user
-  /// id, not chatroom id) — null while the channel hasn't resolved yet,
-  /// which just means no third-party lookups can succeed.
-  final String? broadcasterId;
-
   /// Injectable for tests — defaults to the shared GetIt singleton (same
   /// instance the Twitch engine populates its global catalog into).
   final ThirdPartyEmoteStore? emoteStore;
-
-  /// Signed-in user's own username(s), for the self-mention highlight
-  /// wash (blank/null entries ignored). Defaults empty so callers that
-  /// don't pass it just never self-match.
-  final List<String?> selfDisplayNames;
 
   /// Prefix [message.createdAt] as `12:29 PM` (user-card LIVE list).
   final bool showTimestamp;
@@ -74,9 +64,11 @@ class KickChatMessageRow extends StatelessWidget {
   /// on the text's middle line — the combined chat's platform badge.
   final Widget? leading;
 
-  /// The room this row is drawn in ([ChatRowContext]) - when given, it
-  /// supplies [broadcasterId] and [selfDisplayNames] and wins over those
-  /// parameters, which stay for hosts without a room (user cards, tests).
+  /// The room this row is drawn in ([ChatRowContext]) - the only source
+  /// of the channel owner's user id (7TV's `kick` platform is keyed by
+  /// it; null until the channel resolved = no channel emotes) and the
+  /// self names for the self-mention wash. Null (tests, isolated hosts):
+  /// neither.
   final ChatRowContext? room;
 
   const KickChatMessageRow({
@@ -86,18 +78,16 @@ class KickChatMessageRow extends StatelessWidget {
     this.onMessageLongPress,
     this.onAuthorTap,
     this.highlighted = false,
-    this.broadcasterId,
     this.emoteStore,
-    this.selfDisplayNames = const [],
     this.showTimestamp = false,
     this.leading,
     this.room,
   });
 
-  String? get _broadcasterId => this.room?.broadcasterId ?? this.broadcasterId;
+  String? get _broadcasterId => this.room?.broadcasterId;
 
   List<String?> get _selfDisplayNames =>
-      this.room?.selfDisplayNames ?? this.selfDisplayNames;
+      this.room?.selfDisplayNames ?? const [];
 
   double get _textSize => NativeChatAppearance.textSize(this.settingsBox);
   double get _emoteSize => NativeChatAppearance.emoteSize(this.settingsBox);

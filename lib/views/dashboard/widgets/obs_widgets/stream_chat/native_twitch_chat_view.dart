@@ -518,7 +518,7 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
                           showAttachedMessage: announce
                               ? attachedOnNotice
                               : !chatMessageIds.contains(item.event.messageId),
-                          mentionHexFor: room.mentionHexFor,
+                          room: room,
                           onAuthorTap: () => showChatUserCardSheet(
                             context,
                             userId: item.event.chatterUserId,

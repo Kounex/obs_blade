@@ -8,6 +8,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:intl/intl.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
+import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/chat_history.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/stores/views/twitch_badges.dart';
@@ -259,6 +260,64 @@ void main() {
     expect(find.textContaining('Nameviewer-1: second'), findsOneWidget);
     expect(find.textContaining('Nameviewer-1: first'), findsOneWidget);
     expect(find.text('No messages in this chat yet'), findsNothing);
+  });
+
+  /// 2026-11-30 (batch B follow-up): the card's rows are drawn with the
+  /// room, like the chat - self-mention wash and chatter mention colors.
+  testWidgets('card rows wash a self mention and color mentions', (
+    tester,
+  ) async {
+    store.appendChatMessageForTest(
+      cardMessage('a1', 'alice-1', 'hi').copyWith(color: '#00FF00'),
+    );
+    store.appendChatMessageForTest(
+      cardMessage('m1', 'viewer-1', 'x').copyWith(
+        message: const ChatMessageText(
+          text: 'hey selflogin @Alice',
+          fragments: [
+            ChatMessageFragment(type: 'text', text: 'hey selflogin '),
+            ChatMessageFragment(
+              type: 'mention',
+              text: '@Alice',
+              mention: ChatFragmentMention(
+                userId: 'alice-1',
+                userLogin: 'alice',
+                userName: 'Alice',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await openCard(tester, userId: 'viewer-1');
+    await tester.pumpAndSettle();
+
+    final wash = AppStatusColors.standard.warning.withValues(alpha: 0.12);
+    expect(
+      find.descendant(
+        of: find.byType(TwitchChatMessageRow),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color == wash,
+        ),
+      ),
+      findsOneWidget,
+    );
+    Color? mentionColor;
+    for (final rich in tester.widgetList<RichText>(
+      find.descendant(
+        of: find.byType(TwitchChatMessageRow),
+        matching: find.byType(RichText),
+      ),
+    )) {
+      rich.text.visitChildren((span) {
+        if (span is TextSpan && span.text == '@Alice') {
+          mentionColor = span.style?.color;
+        }
+        return true;
+      });
+    }
+    expect(mentionColor, const Color(0xFF00FF00));
   });
 
   testWidgets('prefixes LIVE rows with the message timestamp', (tester) async {

@@ -14,6 +14,7 @@ import 'package:obs_blade/utils/icons/jam_icons.dart';
 import 'package:obs_blade/utils/modal_handler.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_chat_service.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_chrome.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/youtube_chat_message_row.dart';
@@ -163,6 +164,10 @@ class _YouTubeUserCardSheetState extends State<YouTubeUserCardSheet> {
                   message: entry.message,
                   settingsBox: settingsBox,
                   showTimestamp: true,
+
+                  /// The card lists the current channel's messages -
+                  /// drawn with that room (self wash)
+                  room: ChatRowContext.youTube(this._store),
                 );
               },
             ),
