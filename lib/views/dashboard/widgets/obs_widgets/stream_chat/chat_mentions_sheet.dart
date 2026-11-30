@@ -274,6 +274,18 @@ class _ChatMentionsSheetState extends State<ChatMentionsSheet> {
               row,
         ];
 
+        /// One room per (platform, channel) shown, built here in the
+        /// [Observer] body - not in the lazy item builder, which it
+        /// doesn't track: Twitch live deletes / clears only reach the rows
+        /// through the room's lifecycle version
+        final rooms = <String, ChatRowContext?>{};
+        for (final row in rows) {
+          rooms.putIfAbsent(
+            '${row.platform.name}|${row.room}',
+            () => ChatRowContext.forPlatform(row.platform, channel: row.room),
+          );
+        }
+
         /// Rows resolve third-party emote tokens at build time - this read
         /// redraws them when a catalog lands (same as the timelines)
         if (GetIt.instance.isRegistered<ThirdPartyEmoteStore>()) {
@@ -348,22 +360,20 @@ class _ChatMentionsSheetState extends State<ChatMentionsSheet> {
                   ),
                   child: this._empty(context, anyRows: all.isNotEmpty),
                 )
-              : this._list(context, rows),
+              : this._list(context, rows, rooms),
         );
       },
     );
   }
 
-  Widget _list(BuildContext context, List<ChatMention> rows) {
+  Widget _list(
+    BuildContext context,
+    List<ChatMention> rows,
+    Map<String, ChatRowContext?> rooms,
+  ) {
     final settingsBox = Hive.box(HiveKeys.Settings.name);
-
-    /// One room per (platform, channel), built inside the [Observer] like
-    /// the timelines' (Twitch live deletes ride its lifecycle version)
-    final rooms = <String, ChatRowContext?>{};
-    ChatRowContext? roomOf(ChatMention row) => rooms.putIfAbsent(
-      '${row.platform.name}|${row.room}',
-      () => ChatRowContext.forPlatform(row.platform, channel: row.room),
-    );
+    ChatRowContext? roomOf(ChatMention row) =>
+        rooms['${row.platform.name}|${row.room}'];
     return ListView.separated(
       key: const Key('chat-mentions-list'),
       padding: const EdgeInsets.fromLTRB(

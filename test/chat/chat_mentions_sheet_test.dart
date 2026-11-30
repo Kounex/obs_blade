@@ -22,6 +22,7 @@ import 'package:obs_blade/stores/views/youtube_chat.dart';
 import 'package:obs_blade/types/classes/combined/combined_combo.dart';
 import 'package:obs_blade/types/classes/kick/kick_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
+import 'package:obs_blade/types/classes/twitch/eventsub/chat_lifecycle_events.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_channel_ref.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
@@ -31,6 +32,7 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_m
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mentions_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/mod_action_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/kick_chat_message_row.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch_chat_message_row.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/youtube_chat_message_row.dart';
 
 import '../persistence/support/hive_test_harness.dart';
@@ -238,6 +240,44 @@ void main() {
       runInAction(() => kick.authState = KickAuthState.signedIn);
       await tester.pumpAndSettle();
       expect(find.text('No mentions yet'), findsOneWidget);
+    });
+
+    testWidgets('a Twitch delete while the sheet is open dims the row', (
+      tester,
+    ) async {
+      final twitch =
+          TwitchChatStore(
+              ircSidecarFactory: (_) => FakeSilentIrcSidecar(),
+              isProResolver: () => false,
+              chatHistoryResolver: () => history,
+            )
+            ..authState = TwitchAuthState.loggedIn
+            ..user = FakeTwitchAuthService.user;
+      addTearDown(twitch.dispose);
+      GetIt.instance.registerSingleton<TwitchChatStore>(twitch);
+      mentions.attach(TwitchMentionSource(twitch));
+      twitch.appendChatMessageForTest(
+        twitchMessage('t1', 'hey kounex', room: 'user-1'),
+      );
+
+      await tester.pumpWidget(host());
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      TwitchChatMessageRow row() => tester.widget<TwitchChatMessageRow>(
+        find.byType(TwitchChatMessageRow),
+      );
+      expect(row().isDeleted, isFalse);
+
+      twitch.applyMessageDelete(
+        const ChatMessageDeleteEvent(
+          messageId: 't1',
+          targetUserId: 'u2',
+          userName: 'Mod',
+        ),
+      );
+      await tester.pump();
+
+      expect(row().isDeleted, isTrue);
     });
 
     testWidgets('long press on a row of a channel not on screen offers Copy, '
