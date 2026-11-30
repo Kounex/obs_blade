@@ -72,8 +72,9 @@ Twitch's non-mod sheet) all ship uniformly. Message rows get their room's facts
 (platform, channel, broadcaster id, self names, Twitch lifecycle version,
 mod capability, Twitch mention colors) as one `ChatRowContext`
 (`stream_chat/chat_row_context.dart`, one factory per platform, built in
-the rendering `Observer`) - the timelines, the combined chat and chat
-search all pass it, so a row looks the same on every surface. Message
+the rendering `Observer`) - the rows' only source of these facts; the
+timelines, the combined chat, chat search, the user cards and Twitch
+notice rows all pass it, so a row looks the same on every surface. Message
 rows carry
 screen-reader semantics — each row collapses into one
 `Semantics(container: true, excludeSemantics: true, label: ...)` node

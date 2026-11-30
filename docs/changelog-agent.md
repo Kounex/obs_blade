@@ -42,10 +42,17 @@ before their fix and failed there.
   `options_sheet_shots_test` "combined search with self mentions".
 - Not done here: no fresh-context review agent (the coordinator asked for
   no background agents).
-- Noticed, not fixed: the user cards' history rows get no self names
-  (no wash) and the Twitch card no mention colors - a taste call for a
-  per-user list; Twitch notice rows (both views) never wash a self
-  mention in their attached message.
+- **One path** (`ee6d0c62`, coordinator follow-up): the rows' own
+  `broadcasterId` / `selfDisplayNames` / `mentionHexFor` parameters are
+  gone - `room` is the only source (null = none; tests build a
+  `ChatRowContext`). The Twitch notice row takes `room` and hands it to
+  its attached message. The three user cards pass their store's room:
+  their rows now wash a self mention, the Twitch card colors mentions,
+  and Twitch notices (both views) wash a self mention in the attached
+  message. User-card tests fail on the previous code; the notice test
+  can't compile against it (the notice row had no `room`).
+- `b0bdbf4e`: `channel_mod_panels_test` registers `ThirdPartyEmoteStore`
+  (the combined search's Kick rows now look up channel emotes).
 - **Device check:** see the plan file § Device check (B2).
 
 ## 2026-11-30 - Native chat defect batch A (five small defects)

@@ -146,8 +146,11 @@ as `room`; timelines + combined view), `4a9af9e5` B2 (search: Kick
 broadcaster id, self names on all three platforms, Twitch mention colors
 and live deletes, emote catalog pop-in), `b684f0b0` siblings (combined
 Twitch notice mention color + tap, Kick user card channel emotes);
-changelog 2026-11-30 "Native chat batch B". Scroll / unread widget not
-extracted (no later item touches all four views yet).
+changelog 2026-11-30 "Native chat batch B". Follow-up `ee6d0c62`: rows
+read room facts only from `room` (legacy parameters removed); user cards
+and Twitch notices pass it (self wash, Twitch card mention colors).
+Scroll / unread widget not extracted (no later item touches all four
+views yet).
 
 ## Batch C - small features
 
@@ -211,7 +214,12 @@ Status: _pending_
 
 ## Batch E - large features
 
-**E1 Mentions & Highlights view.** Cross-platform list of messages that
+**E1 Mentions & Highlights view.** (Hint from B: `ChatRowContext`'s
+factories describe the store's *selected* room - channel, broadcaster
+id, `canModerate`. Rows from another buffered room (Kick keeps a
+`channelInfo` per channel buffer; Twitch / YouTube buffers are per
+channel too) need a room for that channel: add a channel argument to the
+factories rather than reusing the selected room.) Cross-platform list of messages that
 mention the user or match highlight keywords / highlighted users, across
 the rooms the stores have buffered (no new connections, quota or
 scope). Phone: sheet from the chat bar with an unread badge; tablet: the
@@ -266,6 +274,10 @@ _Items are appended as agents report._
   combo builder suggestions after the token expired (> 4 h) - results
   load. Kick build with client id + secret compiled in (app registers
   the localhost callback): paste sign-in works.
+- **B follow-up:** a user card (each platform) for someone who mentioned
+  you - the row is washed; a Twitch card row with an @mention shows the
+  chatter's color; a Twitch sub / announcement notice whose message
+  mentions you is washed.
 - **B2:** in a Kick channel with 7TV channel emotes, search for a message
   with one - it shows as the emote (standalone and combined), and so does
   the user card's history. Search for a message that mentions you on each

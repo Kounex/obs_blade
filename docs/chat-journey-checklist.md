@@ -120,8 +120,7 @@ A message row drawn outside its platform's timeline (search, combined
 chat, a cross-platform list) gets the same room facts the timeline gives
 it: pass the platform's `ChatRowContext` as `room`, built inside the
 `Observer` that renders the rows - not single parameters by hand.
-(Open exception: the user cards' history rows take only what they
-need - Kick the broadcaster id - no self wash or mention colors.)
+(The rows have no other way to get these facts since 2026-11-30.)
 Hand-picked parameters drift per surface (2026-11-30: search rows
 missed Kick's broadcaster id - channel 7TV emotes as text - every
 platform's self names, Twitch mention colors, and Twitch live deletes,
