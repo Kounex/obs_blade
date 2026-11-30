@@ -27,6 +27,7 @@ import 'chat_type_brand.dart';
 import 'native_chat_appearance.dart';
 import 'native_chat_chrome.dart';
 import 'pinned_chat_banner.dart';
+import 'twitch_vote_banner.dart';
 import 'twitch_chat_message_row.dart';
 import 'twitch_chat_notification_row.dart';
 
@@ -657,17 +658,23 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
             );
           },
         );
-        if (pinned == null) {
-          return Column(children: [Expanded(child: timeline)]);
-        }
-        return PinnedChatBanner(
-          messageId: pinned.messageId,
-          senderName: pinned.senderUserName,
-          text: pinned.message.text,
-          onUnpin: this._store.canModerateSelectedChannel
-              ? this._store.unpinMessage
-              : null,
-          child: timeline,
+
+        /// Read here, inside the Observer (the banner stack builds later)
+        final canUnpin = this._store.canModerateSelectedChannel;
+
+        /// The own channel's running poll stacks above the pin
+        return TwitchVoteBannerStack(
+          enabled: this._store.isViewingOwnChannel,
+          builder: (context, topOffset) => pinned == null
+              ? Column(children: [Expanded(child: timeline)])
+              : PinnedChatBanner(
+                  messageId: pinned.messageId,
+                  senderName: pinned.senderUserName,
+                  text: pinned.message.text,
+                  onUnpin: canUnpin ? this._store.unpinMessage : null,
+                  topOffset: topOffset,
+                  child: timeline,
+                ),
         );
       },
     );

@@ -36,6 +36,7 @@ import 'kick_chat_notice_visibility.dart';
 import 'native_chat_appearance.dart';
 import 'native_chat_chrome.dart';
 import 'pinned_chat_banner.dart';
+import 'twitch_vote_banner.dart';
 import 'twitch_chat_message_row.dart';
 import 'twitch_chat_notification_row.dart';
 import 'youtube_chat_message_row.dart';
@@ -469,27 +470,36 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
           },
         );
 
-        final pinned = CombinedPinStack(
-          pins: [
-            if (twitchPin != null)
-              CombinedPin(
-                platform: ChatType.Twitch,
-                messageId: twitchPin.messageId,
-                senderName: twitchPin.senderUserName,
-                text: twitchPin.message.text,
-                onUnpin: twitch.canModerateSelectedChannel
-                    ? twitch.unpinMessage
-                    : null,
-              ),
-            if (kickPin != null)
-              CombinedPin(
-                platform: ChatType.Kick,
-                messageId: kickPin.id,
-                senderName: kickPin.authorName,
-                text: kickPin.content,
-              ),
-          ],
-          child: timeline,
+        /// The own Twitch channel's running poll stacks above the pins
+        final ownTwitch = sources.any(
+          (s) => s.platform == ChatType.Twitch && s.key == null,
+        );
+        final pins = [
+          if (twitchPin != null)
+            CombinedPin(
+              platform: ChatType.Twitch,
+              messageId: twitchPin.messageId,
+              senderName: twitchPin.senderUserName,
+              text: twitchPin.message.text,
+              onUnpin: twitch.canModerateSelectedChannel
+                  ? twitch.unpinMessage
+                  : null,
+            ),
+          if (kickPin != null)
+            CombinedPin(
+              platform: ChatType.Kick,
+              messageId: kickPin.id,
+              senderName: kickPin.authorName,
+              text: kickPin.content,
+            ),
+        ];
+        final pinned = TwitchVoteBannerStack(
+          enabled: ownTwitch,
+          builder: (context, topOffset) => CombinedPinStack(
+            pins: pins,
+            topOffset: topOffset,
+            child: timeline,
+          ),
         );
         return Column(
           children: [
@@ -789,11 +799,19 @@ class CombinedPinStack extends StatelessWidget {
   final List<CombinedPin> pins;
   final Widget child;
 
-  const CombinedPinStack({super.key, required this.pins, required this.child});
+  /// Where the first banner starts (below the vote banners)
+  final double topOffset;
+
+  const CombinedPinStack({
+    super.key,
+    required this.pins,
+    required this.child,
+    this.topOffset = 0.0,
+  });
 
   /// Vertical step between stacked banners / tucked pins (the collapsed
   /// banner's height plus a gap).
-  static const double kStackStep = 48.0;
+  static const double kStackStep = kChatBannerStackStep;
 
   @override
   Widget build(BuildContext context) {
@@ -806,7 +824,7 @@ class CombinedPinStack extends StatelessWidget {
         senderName: pin.senderName,
         text: pin.text,
         onUnpin: pin.onUnpin,
-        topOffset: i * kStackStep,
+        topOffset: this.topOffset + i * kStackStep,
         leading: Icon(
           pin.platform.icon,
           size: 14.0,

@@ -18,6 +18,7 @@ import '../twitch_device_code_dialog.dart';
 import 'automod_queue_sheet.dart';
 import 'channel_bans_sheet.dart';
 import 'stream_info_sheet.dart';
+import 'twitch_poll_sheet.dart';
 
 /// Opens the channel-level Mod actions sheet (clear / modes / shield /
 /// announce). Failures surface as a snackbar on the caller's [context].
@@ -310,6 +311,10 @@ class _ChannelModSheetState extends State<ChannelModSheet> {
             platform: ChatType.Twitch,
             hostContext: this.widget.hostContext,
           ),
+
+        /// Polls run on the own channel only (broadcaster token)
+        if (this._store.isViewingOwnChannel)
+          TwitchPollEntryRow(hostContext: this.widget.hostContext),
         this._sectionHeader(context, 'Chat'),
         this._actionRow(
           context,
