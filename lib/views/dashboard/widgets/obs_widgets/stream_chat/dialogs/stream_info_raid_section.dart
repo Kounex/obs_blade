@@ -402,13 +402,17 @@ class _StreamInfoRaidSectionState extends State<StreamInfoRaidSection> {
     ];
   }
 
-  Widget _doneRow() => Align(
-    alignment: Alignment.centerRight,
-    child: ChannelModInlineButton(
-      key: const Key('stream-info-raid-done'),
-      label: 'Done',
-      onTap: this._controller.reset,
-    ),
+  /// A Row, not an Align: the button's aligned container would take the
+  /// whole width and center its label
+  Widget _doneRow() => Row(
+    children: [
+      const Spacer(),
+      ChannelModInlineButton(
+        key: const Key('stream-info-raid-done'),
+        label: 'Done',
+        onTap: this._controller.reset,
+      ),
+    ],
   );
 }
 
