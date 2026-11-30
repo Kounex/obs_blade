@@ -23,6 +23,23 @@ void main() {
     });
   });
 
+  group('kTwitchStreamToolsScopes', () {
+    /// Names checked against dev.twitch.tv/docs/authentication/scopes
+    /// (2026-11-30). Requested at sign-in, never required.
+    test('is the complete six-scope bundle and part of the sign-in', () {
+      expect(kTwitchStreamToolsScopes, <String>[
+        'channel:manage:broadcast',
+        'moderator:manage:shoutouts',
+        'channel:manage:raids',
+        'channel:manage:polls',
+        'channel:manage:predictions',
+        'moderator:read:chatters',
+      ]);
+      expect(kTwitchChatScopes, containsAll(kTwitchStreamToolsScopes));
+      expect(kTwitchChatScopes.toSet().length, kTwitchChatScopes.length);
+    });
+  });
+
   group('SettingsKeys multi-chat', () {
     test('name map entries are kebab-case', () {
       expect(SettingsKeys.NativeChatChannels.name, 'native-chat-channels');

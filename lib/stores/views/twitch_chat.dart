@@ -607,6 +607,33 @@ abstract class _TwitchChatStore with Store {
           .contains('moderator:manage:automod') ??
       false;
 
+  /// Stream tools ([kTwitchStreamToolsScopes]): one getter per
+  /// capability, same deliberately plain pattern as [canWarnUsers].
+  /// None of them gates sign-in, reads or writes - a token from before
+  /// the bundle keeps chatting and the gated rows offer the
+  /// sign-in-again flow.
+  bool _hasScope(String scope) =>
+      this._authBox.get(TwitchAuth.kBoxKey)?.scopes.contains(scope) ?? false;
+
+  /// Shoutouts (`moderator:manage:shoutouts`) - broadcaster or mods.
+  bool get canShoutout => this._hasScope('moderator:manage:shoutouts');
+
+  /// Title / category and stream markers (`channel:manage:broadcast`) -
+  /// broadcaster only.
+  bool get canManageBroadcast => this._hasScope('channel:manage:broadcast');
+
+  /// Start / cancel raids (`channel:manage:raids`) - broadcaster only.
+  bool get canManageRaids => this._hasScope('channel:manage:raids');
+
+  /// Polls (`channel:manage:polls`) - broadcaster only.
+  bool get canManagePolls => this._hasScope('channel:manage:polls');
+
+  /// Predictions (`channel:manage:predictions`) - broadcaster only.
+  bool get canManagePredictions => this._hasScope('channel:manage:predictions');
+
+  /// The chatters list (`moderator:read:chatters`) - broadcaster or mods.
+  bool get canReadChatters => this._hasScope('moderator:read:chatters');
+
   /// The channel chat is read from / sent to — the selected multi-chat
   /// channel or the user's own. Only valid while logged in ([user] set).
   String get effectiveBroadcasterId => this.selectedChannelId ?? this.user!.id;

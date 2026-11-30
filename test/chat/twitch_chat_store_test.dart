@@ -809,6 +809,40 @@ void main() {
       expect(store.canWriteChat, isTrue);
     });
 
+    test('a token from before the stream tools bundle still signs in and '
+        'sends; every stream tools getter is off', () async {
+      await login(
+        scopes: [
+          for (final scope in kTwitchChatScopes)
+            if (!kTwitchStreamToolsScopes.contains(scope)) scope,
+        ],
+      );
+
+      expect(store.isLoggedIn, isTrue);
+      expect(store.canWriteChat, isTrue);
+      expect(store.canModerateChats, isTrue);
+      expect(await store.sendChatMessage('still here'), isTrue);
+      expect(messageService.lastMessage, 'still here');
+      expect(store.canShoutout, isFalse);
+      expect(store.canManageBroadcast, isFalse);
+      expect(store.canManageRaids, isFalse);
+      expect(store.canManagePolls, isFalse);
+      expect(store.canManagePredictions, isFalse);
+      expect(store.canReadChatters, isFalse);
+    });
+
+    test('a token from a sign-in with today\'s scopes has every stream '
+        'tools capability', () async {
+      await login(scopes: kTwitchChatScopes);
+
+      expect(store.canShoutout, isTrue);
+      expect(store.canManageBroadcast, isTrue);
+      expect(store.canManageRaids, isTrue);
+      expect(store.canManagePolls, isTrue);
+      expect(store.canManagePredictions, isTrue);
+      expect(store.canReadChatters, isTrue);
+    });
+
     test('sends trimmed text, returns true, clears state', () async {
       await login();
 

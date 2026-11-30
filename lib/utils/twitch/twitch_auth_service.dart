@@ -47,6 +47,24 @@ const List<String> kTwitchActivityScopes = <String>[
   'channel:read:hype_train',
 ];
 
+/// Stream tools bundle (native chat batch C-E): shoutouts (C3), title /
+/// category + stream markers (`channel:manage:broadcast`, D1), raids (D2),
+/// polls + predictions (E2; the manage scopes also cover the reads and
+/// the `channel.poll.*` / `channel.prediction.*` EventSub types) and the
+/// chatters list (E3). Landed complete with the first user (C3) so users
+/// re-consent once. Like [kTwitchManageModToolingScopes] it is requested
+/// at sign-in but never required: `isLoggedIn`, chat reads and writes
+/// don't look at it, older tokens keep working and only the gated rows
+/// offer the sign-in-again flow (`TwitchChatStore.canShoutout` & co.).
+const List<String> kTwitchStreamToolsScopes = <String>[
+  'channel:manage:broadcast',
+  'moderator:manage:shoutouts',
+  'channel:manage:raids',
+  'channel:manage:polls',
+  'channel:manage:predictions',
+  'moderator:read:chatters',
+];
+
 /// Chat scopes requested in the device flow — read incoming chat, send
 /// messages as the authenticated user, list the emotes they can use
 /// (emote picker), and read their own channel's moderation actions
@@ -69,6 +87,7 @@ const List<String> kTwitchChatScopes = <String>[
   ...kTwitchManageModToolingScopes,
   ...kTwitchModerationScopes,
   ...kTwitchActivityScopes,
+  ...kTwitchStreamToolsScopes,
 ];
 
 const String _kIdBase = 'https://id.twitch.tv/oauth2';
