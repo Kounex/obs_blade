@@ -196,7 +196,10 @@ class TwitchPollDetails extends StatelessWidget {
     }
     return switch (this.poll.status) {
       TwitchPollStatus.terminated => '$count · ended early',
-      TwitchPollStatus.archived => '$count · removed from chat',
+
+      /// Twitch archives every poll shortly after it ends - a read after
+      /// a dropped socket sees that, not why it ended
+      TwitchPollStatus.archived => '$count · ended',
       TwitchPollStatus.moderated => '$count · removed by Twitch',
       _ => '$count · ran its full time',
     };

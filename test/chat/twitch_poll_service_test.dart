@@ -12,6 +12,9 @@ import 'package:obs_blade/types/classes/twitch/eventsub/channel_poll_event.dart'
 import 'package:obs_blade/types/classes/twitch/twitch_poll.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/utils/stream_info/twitch_poll_backend.dart';
+import 'package:obs_blade/utils/stream_info/twitch_poll_controller.dart';
+import 'package:obs_blade/utils/stream_info/twitch_vote_controller.dart';
+import 'package:obs_blade/utils/twitch/twitch_eventsub_service.dart';
 import 'package:obs_blade/utils/stream_info/twitch_poll_draft.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_poll_service.dart';
@@ -530,6 +533,62 @@ void main() {
         'id': 'p1',
         'status': 'ARCHIVED',
       });
+    });
+
+    test('live wiring: a sign-in again with the bundle subscribes polls and '
+        'the reconnect resets an open controller to ready', () async {
+      late void Function(TwitchEventSubState) onState;
+      authService.tokenScopes = [
+        for (final scope in kTwitchChatScopes)
+          if (!kTwitchStreamToolsScopes.contains(scope)) scope,
+      ];
+      created = true;
+      store = TwitchChatStore(
+        authService: authService,
+        eventSubFactory: (_, _, _, _, _, _, _, _, state, _) {
+          onState = state;
+          final eventSub = FakeTwitchEventSubService();
+          eventSubs.add(eventSub);
+          return eventSub;
+        },
+        badgeStoreResolver: () =>
+            TwitchBadgeStore(service: FakeTwitchBadgeService()),
+        ircSidecarFactory: (_) => FakeSilentIrcSidecar(),
+        isProResolver: () => true,
+        messageService: FakeTwitchMessageService(),
+        channelService: FakeTwitchChannelService(),
+        moderationService: FakeTwitchModerationService(),
+      );
+      await store.startLogin();
+      onState(TwitchEventSubState.connected);
+      final paths = <String>[];
+      final controller = TwitchPollController(
+        backend((request) async {
+          paths.add(request.url.path);
+          return request.url.path == '/helix/users'
+              ? http.Response(
+                  json.encode({
+                    'data': [
+                      {'id': 'user-1', 'broadcaster_type': 'affiliate'},
+                    ],
+                  }),
+                  200,
+                )
+              : http.Response(json.encode({'data': []}), 200);
+        }),
+      );
+      addTearDown(controller.dispose);
+      controller.syncSession();
+      expect(controller.access, TwitchVoteAccess.missingScope);
+      expect(eventSubs.last.onPollEvent, isNull);
+
+      authService.tokenScopes = kTwitchChatScopes;
+      await store.startLogin();
+      expect(eventSubs.last.onPollEvent, isNotNull);
+      onState(TwitchEventSubState.connected);
+      await pumpEventQueue();
+      expect(controller.access, TwitchVoteAccess.ready);
+      expect(paths, ['/helix/users', '/helix/polls']);
     });
 
     test('the store forwards only its own channel\'s polls', () async {

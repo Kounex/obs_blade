@@ -148,6 +148,19 @@ void main() {
       expect(find.textContaining('Channel Points are off'), findsOneWidget);
     });
 
+    testWidgets('running: the sheet\'s clock ticks', (tester) async {
+      backend.latestAnswer = fakePoll(
+        votes: const [3, 1],
+        endsAt: clock.value.add(const Duration(minutes: 2)),
+      );
+      await pumpSheet(tester);
+      expect(find.textContaining('2:00 left'), findsOneWidget);
+      clock.advance(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('1:55 left'), findsOneWidget);
+      await unmount(tester);
+    });
+
     testWidgets('running: End asks first, then shows the result above a '
         'fresh form', (tester) async {
       backend.latestAnswer = fakePoll(
@@ -243,10 +256,57 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('a banner coming and going never remounts the timeline', (
+      tester,
+    ) async {
+      var mounts = 0;
+      await tester.pumpWidget(
+        wrap(
+          SizedBox(
+            height: 600,
+            child: TwitchVoteBannerStack(
+              enabled: true,
+              polls: controller,
+              builder: (context, topOffset) =>
+                  _Counted(onMount: () => mounts++),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      backend
+        ..emit(fakePoll(votes: const [1, 0]))
+        ..emit(fakePoll(status: TwitchPollStatus.completed));
+      await tester.pumpAndSettle();
+      controller.dismissResult();
+      await tester.pumpAndSettle();
+      expect(mounts, 1);
+    });
+
     testWidgets('another channel on screen: no banner', (tester) async {
       backend.latestAnswer = fakePoll();
       expect(await pumpStack(tester, enabled: false), 0.0);
       expect(find.byKey(const ValueKey('twitch-poll-banner')), findsNothing);
     });
   });
+}
+
+class _Counted extends StatefulWidget {
+  final VoidCallback onMount;
+
+  const _Counted({required this.onMount});
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    this.widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(color: Colors.black);
 }

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:mobx/mobx.dart';
+import 'package:obs_blade/utils/stream_info/twitch_poll_controller.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/shared/design/design.dart';
@@ -20,6 +22,7 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch
 
 import '../persistence/support/hive_test_harness.dart';
 import 'support/fake_twitch_services.dart';
+import 'support/fake_twitch_polls.dart';
 
 Widget wrap(Widget child) => MaterialApp(home: Scaffold(body: child));
 
@@ -757,6 +760,28 @@ void main() {
       await tester.pumpWidget(wrap(const NativeTwitchChatView()));
 
       expect(find.text('Connecting to Twitch chat…'), findsOneWidget);
+    });
+
+    testWidgets('the own channel\'s running poll floats over the timeline '
+        '(pin one step down); another channel shows none', (tester) async {
+      final polls = TwitchPollController(
+        FakeTwitchPollBackend()..latestAnswer = fakePoll(),
+      );
+      GetIt.instance.registerSingleton<TwitchPollController>(polls);
+      addTearDown(polls.dispose);
+      store.user = FakeTwitchAuthService.user;
+      store.chatConnection = TwitchChatConnectionState.live;
+      store.messages.add(textEvent('1', 'Viewer32', 'Hi chat'));
+
+      await tester.pumpWidget(wrap(const NativeTwitchChatView()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('twitch-poll-banner')), findsOneWidget);
+      expect(find.text('Viewer32'), findsOneWidget);
+
+      runInAction(() => store.selectedChannelId = 'someone-else');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('twitch-poll-banner')), findsNothing);
     });
 
     testWidgets('renders buffered messages', (tester) async {

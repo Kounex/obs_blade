@@ -4,6 +4,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:obs_blade/utils/stream_info/twitch_poll_controller.dart';
+import 'package:obs_blade/utils/stream_info/twitch_prediction_controller.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
@@ -23,6 +25,8 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch
 
 import '../persistence/support/hive_test_harness.dart';
 import 'support/fake_twitch_services.dart';
+import 'support/fake_twitch_polls.dart';
+import 'support/fake_twitch_predictions.dart';
 
 ChatMessageEvent chatMessage(String id, String chatterId) => ChatMessageEvent(
   broadcasterUserId: 'user-1',
@@ -186,6 +190,35 @@ void main() {
       store.selectedChannelId = 'chan-mod';
       await openSheet(tester);
       expect(find.byKey(const Key('stream-info-entry-Twitch')), findsNothing);
+    });
+
+    testWidgets('"Polls & predictions" on the own channel only; Poll… opens '
+        'the poll sheet', (tester) async {
+      final polls = TwitchPollController(FakeTwitchPollBackend());
+      final predictions = TwitchPredictionController(
+        FakeTwitchPredictionBackend(),
+      );
+      GetIt.instance
+        ..registerSingleton<TwitchPollController>(polls)
+        ..registerSingleton<TwitchPredictionController>(predictions);
+      addTearDown(polls.dispose);
+      addTearDown(predictions.dispose);
+
+      await openSheet(tester);
+      expect(find.text('Polls & predictions'), findsOneWidget);
+      expect(find.byKey(const Key('twitch-poll-entry')), findsOneWidget);
+      expect(find.byKey(const Key('twitch-prediction-entry')), findsOneWidget);
+      await tapVisible(tester, find.byKey(const Key('twitch-poll-entry')));
+      await settle(tester);
+      expect(find.byKey(const Key('twitch-poll-title')), findsOneWidget);
+      Navigator.of(tester.element(find.text('Poll'))).pop();
+      await settle(tester);
+
+      store.moderatedChannelIds.add('chan-mod');
+      store.selectedChannelId = 'chan-mod';
+      await openSheet(tester);
+      expect(find.byKey(const Key('twitch-poll-entry')), findsNothing);
+      expect(find.byKey(const Key('twitch-prediction-entry')), findsNothing);
     });
 
     testWidgets('Bans & requests… opens the ban inbox sheet', (tester) async {

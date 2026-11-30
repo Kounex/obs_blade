@@ -59,15 +59,32 @@ class _TwitchPredictionSheetState extends State<TwitchPredictionSheet> {
   void initState() {
     super.initState();
     this._controller.addListener(this._changed);
-    this._controller.load();
+
+    /// The sheet's open re-reads (one started on twitch.tv meanwhile) -
+    /// after the frame: the controller notifies at once, and other
+    /// listeners (the chat's banners, the closing mod sheet's rows) must
+    /// not be marked dirty mid-build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (this.mounted) this._controller.load();
+    });
   }
 
   void _changed() {
     if (this.mounted) this.setState(() {});
   }
 
+  /// The running view's clock (the controller doesn't notify on time)
+  final TwitchVoteTicker _ticker = TwitchVoteTicker();
+
+  void _tick() {
+    if (!this.mounted) return;
+    this._controller.checkOverdue();
+    this.setState(() {});
+  }
+
   @override
   void dispose() {
+    this._ticker.dispose();
     this._controller.removeListener(this._changed);
     this._title.dispose();
     for (final outcome in this._outcomes) {
@@ -145,6 +162,7 @@ class _TwitchPredictionSheetState extends State<TwitchPredictionSheet> {
     }
     final current = controller.current;
     final result = controller.result;
+    this._ticker.sync(active: current?.deadline != null, onTick: this._tick);
     Widget title(String text) => Text(
       text,
       style: Theme.of(
@@ -345,11 +363,14 @@ class _TwitchPredictionSheetState extends State<TwitchPredictionSheet> {
         'or cancel to refund everyone.',
       ),
       const SizedBox(height: AppSpacing.md),
-      TwitchVoteStartButton(
-        key: const Key('twitch-prediction-start'),
-        label: 'Start prediction',
-        busy: busy,
-        onTap: draft.isValid && controller.canStart ? this._start : null,
+      Align(
+        alignment: Alignment.centerRight,
+        child: TwitchVoteStartButton(
+          key: const Key('twitch-prediction-start'),
+          label: 'Start prediction',
+          busy: busy,
+          onTap: draft.isValid && controller.canStart ? this._start : null,
+        ),
       ),
       if (controller.error case final error?)
         this._problem(context, twitchVoteFailureText(error, 'prediction'))

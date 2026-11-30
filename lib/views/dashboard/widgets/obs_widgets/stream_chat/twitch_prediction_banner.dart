@@ -97,7 +97,9 @@ class _TwitchPredictionBannerState extends State<TwitchPredictionBanner> {
       }
     }
     return TwitchVoteBannerFrame(
-      voteKey: '${prediction.id}-${prediction.stage}',
+      /// Keyed on the id: locking keeps an expanded banner open (the
+      /// result is a new state - running flips the key)
+      voteKey: '${prediction.id}-$running',
       icon: running
           ? CupertinoIcons.sparkles
           : CupertinoIcons.checkmark_circle_fill,

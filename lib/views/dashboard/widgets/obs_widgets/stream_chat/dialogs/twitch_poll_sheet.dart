@@ -65,16 +65,31 @@ class _TwitchPollSheetState extends State<TwitchPollSheet> {
     super.initState();
     this._controller.addListener(this._changed);
 
-    /// The sheet's open re-reads (a poll started on twitch.tv meanwhile)
-    this._controller.load();
+    /// The sheet's open re-reads (one started on twitch.tv meanwhile) -
+    /// after the frame: the controller notifies at once, and other
+    /// listeners (the chat's banners, the closing mod sheet's rows) must
+    /// not be marked dirty mid-build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (this.mounted) this._controller.load();
+    });
   }
 
   void _changed() {
     if (this.mounted) this.setState(() {});
   }
 
+  /// The running view's clock (the controller doesn't notify on time)
+  final TwitchVoteTicker _ticker = TwitchVoteTicker();
+
+  void _tick() {
+    if (!this.mounted) return;
+    this._controller.checkOverdue();
+    this.setState(() {});
+  }
+
   @override
   void dispose() {
+    this._ticker.dispose();
     this._controller.removeListener(this._changed);
     this._title.dispose();
     for (final choice in this._choices) {
@@ -156,6 +171,7 @@ class _TwitchPollSheetState extends State<TwitchPollSheet> {
     }
     final current = controller.current;
     final result = controller.result;
+    this._ticker.sync(active: current?.deadline != null, onTick: this._tick);
     return [
       if (controller.loadError != null) ...[
         ChannelModNote(
@@ -387,11 +403,14 @@ class _TwitchPollSheetState extends State<TwitchPollSheet> {
           this._problem(context, problem),
       ],
       const SizedBox(height: AppSpacing.lg),
-      TwitchVoteStartButton(
-        key: const Key('twitch-poll-start'),
-        label: 'Start poll',
-        busy: busy,
-        onTap: draft.isValid && controller.canStart ? this._start : null,
+      Align(
+        alignment: Alignment.centerRight,
+        child: TwitchVoteStartButton(
+          key: const Key('twitch-poll-start'),
+          label: 'Start poll',
+          busy: busy,
+          onTap: draft.isValid && controller.canStart ? this._start : null,
+        ),
       ),
       if (controller.error case final error?)
         this._problem(context, twitchVoteFailureText(error, 'poll'))
@@ -460,7 +479,8 @@ class TwitchVoteChip extends StatelessWidget {
   }
 }
 
-/// The accent pill that starts a vote; a spinner while it's out.
+/// The accent pill that starts a vote; a spinner while it's out. Sized
+/// to its label - the caller aligns it.
 class TwitchVoteStartButton extends StatelessWidget {
   final String label;
   final bool busy;
@@ -480,35 +500,32 @@ class TwitchVoteStartButton extends StatelessWidget {
         ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
         ? Colors.white
         : Colors.black;
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Pressable(
-        haptic: true,
-        onTap: this.busy ? null : this.onTap,
-        child: Opacity(
-          opacity: this.onTap != null || this.busy ? 1.0 : 0.4,
-          child: IntrinsicWidth(
-            child: Container(
-              constraints: const BoxConstraints(
-                minWidth: 120.0,
-                minHeight: kMinInteractiveDimensionCupertino,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: AppRadius.pill,
-              ),
-              child: this.busy
-                  ? CupertinoActivityIndicator(color: onAccent)
-                  : Text(
-                      this.label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: onAccent,
-                      ),
-                    ),
+    return Pressable(
+      haptic: true,
+      onTap: this.busy ? null : this.onTap,
+      child: Opacity(
+        opacity: this.onTap != null || this.busy ? 1.0 : 0.4,
+        child: IntrinsicWidth(
+          child: Container(
+            constraints: const BoxConstraints(
+              minWidth: 120.0,
+              minHeight: kMinInteractiveDimensionCupertino,
             ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: AppRadius.pill,
+            ),
+            child: this.busy
+                ? CupertinoActivityIndicator(color: onAccent)
+                : Text(
+                    this.label,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: onAccent,
+                    ),
+                  ),
           ),
         ),
       ),

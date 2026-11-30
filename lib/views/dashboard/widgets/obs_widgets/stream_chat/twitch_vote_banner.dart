@@ -80,9 +80,14 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
       reaction<String?>(
         (_) => controller.backend.sessionKey,
         (_) => controller.syncSession(),
-        fireImmediately: true,
       ),
     );
+
+    /// The first sync after the frame: it notifies, and other listeners
+    /// must not be marked dirty mid-build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (this.mounted && this.widget.enabled) controller.syncSession();
+    });
   }
 
   void _attach() {
@@ -140,7 +145,9 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
       context,
       banners.length * kChatBannerStackStep,
     );
-    if (banners.isEmpty) return child;
+
+    /// Always a Stack: a banner coming or going must not change the
+    /// root type and remount the timeline (scroll, pin tuck, fades)
     return Stack(
       fit: StackFit.expand,
       children: [
