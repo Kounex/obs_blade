@@ -559,6 +559,13 @@ enum SettingsKeys {
   /// [String]: Chat tab segment last shown - 'chat' or 'activity'
   ActivityChatTabSegment,
 
+  /// [String]: timeout presets every native mod sheet offers, as
+  /// comma-separated seconds in display order (`60,300,...`). Missing /
+  /// unreadable = [kChatTimeoutPresetsDefault] (the list the sheets had
+  /// built in); each platform hides the ones it can't send
+  /// (`chat_timeout_presets.dart`)
+  ChatTimeoutPresets,
+
   /// [Map<String, String>]: per paired PC (relay bridge id), the OBS Blade
   /// Remote release the "update available" prompt was shown for - once
   /// per release; the sheet and the globe keep showing it. Not a
@@ -707,5 +714,6 @@ enum SettingsKeys {
     SettingsKeys.ChatTtsVoices: 'chat-tts-voices',
     SettingsKeys.ActivityKickRelay: 'activity-kick-relay',
     SettingsKeys.ActivityChatTabSegment: 'activity-chat-tab-segment',
+    SettingsKeys.ChatTimeoutPresets: 'chat-timeout-presets',
   }[this]!;
 }

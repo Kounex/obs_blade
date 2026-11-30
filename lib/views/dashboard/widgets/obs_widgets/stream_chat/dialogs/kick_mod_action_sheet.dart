@@ -2,10 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../../../models/enums/chat_type.dart';
 import '../../../../../../shared/design/design.dart';
 import '../../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../../stores/views/kick_chat.dart';
 import '../../../../../../types/classes/kick/kick_chat_message.dart';
+import '../../../../../../utils/chat_timeout_presets.dart';
 import '../../../../../../utils/icons/jam_icons.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../native_chat_chrome.dart';
@@ -50,20 +52,6 @@ Future<void> showKickModActionSheet(
     ),
   ),
 );
-
-/// Timeout presets (label → minutes) — Kick bans take a duration in
-/// minutes (1..10080, omitted = permanent); these cover the common
-/// moderator ladder.
-const List<(String, int)> kKickTimeoutPresets = [
-  ('1 minute', 1),
-  ('5 minutes', 5),
-  ('10 minutes', 10),
-  ('30 minutes', 30),
-  ('1 hour', 60),
-  ('12 hours', 720),
-  ('24 hours', 1440),
-  ('1 week', 10080),
-];
 
 /// Mod actions for one Kick chat message: reply to it, delete it, or
 /// timeout/ban its author. "Timeout…" opens a preset step, a sheet of
@@ -193,26 +181,35 @@ class _KickModActionSheetState extends State<KickModActionSheet> {
   Widget _buildTimeoutPresets(BuildContext context) {
     final name = this.widget.message.authorName;
     final senderId = this.widget.message.sender?.id;
+
+    /// Kick takes minutes: only whole-minute presets up to a week show
+    /// ([chatTimeoutPresetsFor]), so the division is exact
+    final presets = chatTimeoutPresetsFor(
+      ChatType.Kick,
+      readChatTimeoutPresets(),
+    );
+    if (presets.isEmpty) return const ChatTimeoutPresetsNone(ChatType.Kick);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final preset in kKickTimeoutPresets)
+        for (final seconds in presets)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: this._actionRow(
               context,
               icon: CupertinoIcons.timer,
-              label: preset.$1,
+              label: formatChatTimeoutDuration(seconds),
               onTap: senderId == null
                   ? null
                   : () => this._confirmThenRun(
                       title: 'Timeout $name?',
                       body:
-                          'Timeout $name for ${preset.$1}? They can\'t '
-                          'chat until it expires.',
+                          'Timeout $name for '
+                          '${formatChatTimeoutDuration(seconds)}? They '
+                          'can\'t chat until it expires.',
                       okText: 'Timeout',
                       action: () =>
-                          this._store.timeoutUser(senderId, preset.$2),
+                          this._store.timeoutUser(senderId, seconds ~/ 60),
                       failureText: 'Could not time out the user',
                     ),
             ),

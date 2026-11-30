@@ -11,6 +11,7 @@ import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
+import 'package:obs_blade/utils/chat_timeout_presets.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/mod_action_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_text_field.dart';
@@ -224,6 +225,42 @@ void main() {
     expect(moderationService.lastBanDurationSeconds, 60);
     expect(store.isMessageDeleted('m1'), isTrue);
     expect(find.byType(ModActionSheet), findsNothing);
+  });
+
+  testWidgets('Timeout… shows the saved presets in their order; any '
+      'duration up to 2 weeks goes out in seconds', (tester) async {
+    await tester.runAsync(
+      () => writeChatTimeoutPresets(const [1209600, 90, 45]),
+    );
+    final event = chatMessage('m1', 'u1');
+    store.appendChatMessageForTest(event);
+
+    await openSheet(tester, event);
+    await tester.tap(find.text('Timeout…'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 minute'), findsNothing);
+    expect(find.text('1 week'), findsNothing);
+    final labels = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data)
+        .whereType<String>()
+        .where((d) => const {'2 weeks', '90 seconds', '45 seconds'}.contains(d))
+        .toList();
+    expect(labels, ['2 weeks', '90 seconds', '45 seconds']);
+
+    await tester.tap(find.text('2 weeks'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Timeout Useru1 for 2 weeks? They can\'t chat until it '
+        'expires.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Timeout'));
+    await tester.pumpAndSettle();
+    expect(moderationService.lastBanDurationSeconds, 1209600);
   });
 
   testWidgets('Timeout… replaces the actions as a sheet of its own; back '

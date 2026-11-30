@@ -8,6 +8,7 @@ import '../../../../../../shared/design/design.dart';
 import '../../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../../stores/views/twitch_chat.dart';
 import '../../../../../../types/classes/twitch/eventsub/channel_chat_message.dart';
+import '../../../../../../utils/chat_timeout_presets.dart';
 import '../../../../../../utils/icons/jam_icons.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/styling_helper.dart';
@@ -93,19 +94,6 @@ void copyMessageTextAndNotify(BuildContext context, String text) {
     ..hideCurrentSnackBar()
     ..showSnackBar(const SnackBar(content: Text('Message copied')));
 }
-
-/// Timeout presets (label → seconds). Twitch caps at 2 weeks; these cover
-/// the common moderator ladder including a 1-minute quick hit.
-const List<(String, int)> kModTimeoutPresets = [
-  ('1 minute', 60),
-  ('5 minutes', 300),
-  ('10 minutes', 600),
-  ('30 minutes', 1800),
-  ('1 hour', 3600),
-  ('12 hours', 43200),
-  ('24 hours', 86400),
-  ('1 week', 604800),
-];
 
 /// Twitch caps a warning reason at 500 chars (same as announcements).
 const int kWarnReasonMaxLength = 500;
@@ -250,24 +238,29 @@ class _ModActionSheetState extends State<ModActionSheet> {
   Widget _buildTimeoutPresets(BuildContext context) {
     final event = this.widget.event;
     final name = event.chatterUserName;
+    final presets = chatTimeoutPresetsFor(
+      ChatType.Twitch,
+      readChatTimeoutPresets(),
+    );
+    if (presets.isEmpty) return const ChatTimeoutPresetsNone(ChatType.Twitch);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final preset in kModTimeoutPresets)
+        for (final seconds in presets)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: this._actionRow(
               context,
               icon: CupertinoIcons.timer,
-              label: preset.$1,
+              label: formatChatTimeoutDuration(seconds),
               onTap: () => this._confirmThenRun(
                 title: 'Timeout $name?',
                 body:
-                    'Timeout $name for ${preset.$1}? They can\'t '
-                    'chat until it expires.',
+                    'Timeout $name for ${formatChatTimeoutDuration(seconds)}? '
+                    'They can\'t chat until it expires.',
                 okText: 'Timeout',
                 action: () =>
-                    this._store.timeoutUser(event.chatterUserId, preset.$2),
+                    this._store.timeoutUser(event.chatterUserId, seconds),
                 failureText: 'Could not time out the user',
               ),
             ),
@@ -667,4 +660,24 @@ class MessageActionSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The Timeout step when none of the presets work on [platform] (Kick
+/// takes whole minutes up to a week, YouTube up to 24 hours here):
+/// names the limit and where to change the presets, never an empty sheet.
+class ChatTimeoutPresetsNone extends StatelessWidget {
+  final ChatType platform;
+
+  const ChatTimeoutPresetsNone(this.platform, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+    child: Text(
+      'None of your timeout presets work on ${this.platform.text} '
+      '(${chatTimeoutLimitText(this.platform)}). Change them in the chat '
+      'options under Timeout presets.',
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+  );
 }

@@ -2,10 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../../../models/enums/chat_type.dart';
 import '../../../../../../shared/design/design.dart';
 import '../../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../../stores/views/youtube_chat.dart';
 import '../../../../../../types/classes/youtube/youtube_chat_message.dart';
+import '../../../../../../utils/chat_timeout_presets.dart';
 import '../../../../../../utils/icons/jam_icons.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../native_chat_chrome.dart';
@@ -47,16 +49,6 @@ Future<void> showYouTubeModActionSheet(
     ),
   ),
 );
-
-/// Timeout presets (label → seconds) — YouTube bans take a duration in
-/// seconds; these cover the common moderator ladder.
-const List<(String, int)> kYouTubeTimeoutPresets = [
-  ('1 minute', 60),
-  ('5 minutes', 300),
-  ('10 minutes', 600),
-  ('1 hour', 3600),
-  ('24 hours', 86400),
-];
 
 /// Mod actions for one YouTube chat message: delete it, or timeout/ban its
 /// author. "Timeout…" opens a preset step, a sheet of its own ([step]). Final actions (delete /
@@ -182,25 +174,32 @@ class _YouTubeModActionSheetState extends State<YouTubeModActionSheet> {
 
   Widget _buildTimeoutPresets(BuildContext context) {
     final name = this.widget.message.authorName ?? 'this user';
+    final presets = chatTimeoutPresetsFor(
+      ChatType.YouTube,
+      readChatTimeoutPresets(),
+    );
+    if (presets.isEmpty) {
+      return const ChatTimeoutPresetsNone(ChatType.YouTube);
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final preset in kYouTubeTimeoutPresets)
+        for (final seconds in presets)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
             child: this._actionRow(
               context,
               icon: CupertinoIcons.timer,
-              label: preset.$1,
+              label: formatChatTimeoutDuration(seconds),
               onTap: () => this._confirmThenRun(
                 title: 'Timeout $name?',
                 body:
-                    'Timeout $name for ${preset.$1}? They can\'t '
-                    'chat until it expires.',
+                    'Timeout $name for ${formatChatTimeoutDuration(seconds)}? '
+                    'They can\'t chat until it expires.',
                 okText: 'Timeout',
                 action: () => this._store.banUser(
                   this.widget.message.authorChannelId ?? '',
-                  durationSeconds: preset.$2,
+                  durationSeconds: seconds,
                 ),
                 failureText: 'Could not time out the user',
               ),
