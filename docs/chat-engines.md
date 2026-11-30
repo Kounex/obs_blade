@@ -76,7 +76,19 @@ left out) → confirm → `POST /helix/raids` → ~90 s countdown with Cancel
 (`DELETE /helix/raids`, 404 = already gone) until `channel.raid`
 (`from_broadcaster_user_id`, subscribed only with `channel:manage:raids`)
 confirms it or the countdown ends ("should have gone out"); 409 shows
-the waiting raid with Cancel. Never touches OBS. Chat is
+the waiting raid with Cancel. Never touches OBS. **Polls** (E2,
+broadcaster only: "Poll…" in the channel mod sheet on the own channel,
+`dialogs/twitch_poll_sheet.dart`; `TwitchPollController` app-lived in
+GetIt over the shared `TwitchVoteController`): `POST / PATCH / GET
+/helix/polls` (2-5 choices, title <= 60, choice <= 25, 15-1800 s,
+optional Channel Points extra votes; End = TERMINATED, Remove =
+ARCHIVED), live through own-channel `channel.poll.begin/progress/end`
+(subscribed only with `channel:manage:polls`), a one-line banner over
+the own Twitch timeline (and Combined's own Twitch source) stacked above
+the pins (`TwitchVoteBannerStack`, `twitch_poll_banner.dart`) with the
+leading share, the clock, End / Remove, then the result until dismissed.
+A channel that isn't Affiliate / Partner (`GET /users` `broadcaster_type`,
+or Create Poll's 403) gets an explanation and no form. Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the

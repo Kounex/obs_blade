@@ -4,6 +4,119 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E2 (1/2): Twitch polls
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch E,
+E2. Code `705d8c47` (service, vote controller, `channel.poll.*`),
+`0c856cbb` (sheet, banner, shots spec), plus this docs commit.
+Predictions follow as the second set.
+
+- **Facts** (dev.twitch.tv `docs/api/reference/polls`, "Running a Poll",
+  `docs/api/reference/users`, EventSub `reference/poll`, all fetched
+  2026-12-01): every call's `broadcaster_id` must be the token's user -
+  broadcaster only (the guide's "moderators or editors can manage polls"
+  is twitch.tv; the API has no moderator variant). `channel:manage:polls`
+  covers create, end and get. Create: title <= 60, 2-5 choices <= 25,
+  duration 15-1800 s, optional `channel_points_voting_enabled` +
+  `channel_points_per_vote` 1-1,000,000; one poll at a time. 400s: the
+  field list, title / choice too long, AutoMod, Channel Points not enabled,
+  "already has a poll that's running"; 401 id / token / scope / client id;
+  **403 "The broadcaster is not a partner or affiliate."** End (PATCH):
+  `TERMINATED` (results stay in chat a while) / `ARCHIVED` (gone from
+  chat); 400 "To terminate the poll, its status must be ACTIVE."; 403
+  another broadcaster's / deleted (MODERATED); 404. Get: newest first, 90
+  days, `ended_at` absent while ACTIVE; statuses ACTIVE, COMPLETED,
+  TERMINATED, ARCHIVED, MODERATED, INVALID. **No 429 is documented for
+  polls** - a 429 is the Helix bucket (800 points / minute per user and
+  client), worded generically. `GET /users` `broadcaster_type`:
+  `affiliate`, `partner` or `""`. EventSub `channel.poll.begin` /
+  `.progress` / `.end` v1: condition `broadcaster_user_id`; a user token
+  with **`channel:read:polls` or `channel:manage:polls`** (manage is
+  enough - verified); cost 0. Begin's choices carry no counts; progress
+  fires as users vote; end's status is **lower case** (`completed`,
+  `terminated`, `archived`) and "you can receive two notifications for the
+  same poll" (completed / terminated, then archived with the same counts;
+  archived alone when archived while running). `bits_voting` is "Not
+  supported".
+- **UX:** "Poll…" (or "Poll running: <question>") under a "Polls" header
+  in the channel mod sheet, own channel only (standalone and Combined's
+  Twitch tab) - opens the poll sheet on the chat view. Sheet: old token ->
+  "Sign in again for polls" (chat untouched); not Affiliate / Partner ->
+  "Twitch polls are for Affiliates and Partners…", no form; else the form
+  (question with counter, 2-5 choice rows with counters and remove,
+  duration chips 15 s - 30 min, default 2 min, "Viewers can buy extra votes
+  with Channel Points" + points per vote) - Start stays dim and says what's
+  missing, each problem on its line, Twitch's refusal worded under Start;
+  a running poll shows its shares, "N votes · 1:35 left", End poll / Remove
+  from chat (both confirm); the last result sits above a fresh form. Chat:
+  a one-line glass banner over the own Twitch timeline (and Combined with
+  the own Twitch source) - "Poll <question> 59% · 1:35" - stacked above
+  the pinned message(s) (`TwitchVoteBannerStack`, the pins move one step
+  down); tap expands to the shares + Remove / End poll; when it ends
+  "Poll ended <winner> won with 59%" (or a tie / no votes) with a ✕. No
+  tuck: a running poll is at most 30 min and is the thing to watch. Taste
+  calls: blank choice rows are left out (like the YouTube poll form);
+  lengths counted in code points (Twitch's counting is undocumented - its
+  400 is worded); no stream info sheet entry (that sheet is title /
+  category / marker / raid and already long).
+- **Code:** `TwitchPoll` + `TwitchVote` (`lib/types/classes/twitch/`),
+  EventSub parsing in `eventsub/channel_poll_event.dart`,
+  `TwitchPollService` + shared `twitch_vote_common.dart` (failure kinds,
+  classifier, broadcaster type), `TwitchVoteBackend` +
+  `TwitchStoreVoteAccess` mixin (refreshing token, one retry after a 401,
+  resync = the store's `chatConnectedAt`), `TwitchVoteController`
+  (generic: session / scope bound, eligibility, merge by id and stage,
+  result only for one seen running, dismissed stays dismissed, re-read on
+  reconnect and once 5 s past the deadline, "already running" /
+  "must be ACTIVE" / removed / not found re-read), `TwitchPollController`
+  + `TwitchPollDraft` (`lib/utils/stream_info/`); GetIt lazy singleton
+  created by the banner stack / the sheet (the Twitch store is up then).
+  EventSub: `onPollEvent`, three own-channel subs created per session,
+  untouched by a channel switch, deleted on dispose; `twitch_chat.dart`
+  only routes (`pollEvents`, set only with `channel:manage:polls`). A
+  sign-in again reconnects EventSub, so the subscriptions and the
+  controller's scope reset follow it.
+- **Tests:** `twitch_poll_service_test` (requests and the reference's
+  answers verbatim, every 400 variant, 401, 403 create vs end, 404, 429,
+  5xx, transport, non-JSON body, broadcaster type; real store: scope gate,
+  refresh + retry, second 401 keeps the session, no retry on a 503, own
+  id everywhere, only own polls forwarded), `twitch_poll_eventsub_test`
+  (the reference's begin / progress / end payloads parsed and dispatched,
+  malformed dropped, subscription bodies, none without callback, survives
+  a channel switch, deleted on dispose, merge order),
+  `twitch_poll_controller_test` (access matrix, reads, resync, overdue,
+  event order, double end, Remove, new poll clears the result, foreign /
+  signed-out events, write matrix incl. every refusal, stale answers),
+  `twitch_poll_draft_test` (every limit at and past its edge),
+  `twitch_poll_ui_test` (sheet states, form, limits, refusal, End
+  confirm, banner offset / clock / expand / dismiss, other channel): 76
+  passed. Shots `tool/widget_shots/twitch_poll_shots_test.dart` (form,
+  limits, refused, running, last result, not Affiliate, old sign-in,
+  banner over a pin, expanded, result at phone / 320 pt / tablet) - looked
+  at, deleted; duration chips stretched full width and "Add choice"
+  centered - fixed.
+- **Deviations / not done:** no fresh-context review agent (no background
+  agents on this run). Moderators can't run polls from here (the API is
+  broadcaster-token only).
+- **Device check:**
+  - Pre-update Twitch session: chat unchanged; channel mod sheet → Poll…
+    → "Sign in again for polls"; after the device flow the form shows
+    without reopening the chat.
+  - A non-Affiliate account: the explanation, no form.
+  - Affiliate: start a poll (2 and 5 choices, 15 s and 30 min, extra
+    votes on) - it shows in your chat on twitch.tv; the banner shows the
+    clock and live shares as viewers vote; End -> results stay on
+    twitch.tv, the banner says "Poll ended …"; Remove -> gone on twitch.tv.
+  - Start one on twitch.tv (or a bot) -> the banner appears; trying to
+    start another here -> "already running" and the sheet shows it.
+  - Kill the app mid-poll and reopen -> the banner is back.
+  - Extra votes with Channel Points off -> the Channel Points text; a
+    word AutoMod blocks -> the AutoMod text; note Twitch's real 400
+    wording (does the loose match catch it?).
+  - Combined with your own Twitch source: banner above the pins; another
+    Twitch channel on screen: no banner, no Poll row.
+  - Phone, 320 pt, tablet.
+
 ## 2026-12-01 - E1 follow-up: saved engine, 320 pt bar, store wiring
 
 Coordinator follow-up to E1's "noticed" list.
