@@ -3,6 +3,7 @@ import 'package:obs_blade/utils/chat_highlight_helper.dart';
 
 void main() {
   _regexAndUserListTests();
+  _matchKindTests();
 
   group('parseChatHighlightKeywords', () {
     test('splits on newlines and commas, trims whitespace', () {
@@ -169,6 +170,58 @@ void _regexAndUserListTests() {
       expect(parseChatUserList(added), {'alice', 'bob', 'carol'});
       final removed = toggleChatUserListEntry(added, '@BOB');
       expect(removed, 'alice\nCarol');
+    });
+  });
+}
+
+/// [chatHighlightMatch]: the one rule the rows and the mentions view share,
+/// telling a mention (own name) from a highlight (keyword / user).
+void _matchKindTests() {
+  ChatHighlightMatch? match(
+    String content, {
+    bool selfMention = true,
+    List<String> keywords = const [],
+    Set<String> users = const {},
+    List<String?> authors = const ['viewer'],
+  }) => chatHighlightMatch(
+    content,
+    selfMentionEnabled: selfMention,
+    selfNames: const ['kounex', null, ''],
+    keywords: keywords,
+    highlightUsers: users,
+    authorNames: authors,
+  );
+
+  group('chatHighlightMatch', () {
+    test('own name is a mention, not a highlight', () {
+      final result = match('hey @Kounex');
+      expect(result?.mention, isTrue);
+      expect(result?.highlight, isFalse);
+    });
+
+    test('a keyword or a highlighted author is a highlight', () {
+      expect(match('giveaway time', keywords: ['giveaway'])?.highlight, isTrue);
+      expect(match('giveaway time', keywords: ['giveaway'])?.mention, isFalse);
+      expect(
+        match('hello', users: {'friend'}, authors: ['x', 'Friend'])?.highlight,
+        isTrue,
+      );
+    });
+
+    test('both at once', () {
+      final result = match('kounex giveaway', keywords: ['giveaway']);
+      expect(result?.mention, isTrue);
+      expect(result?.highlight, isTrue);
+    });
+
+    test('self mentions off: the name alone is no match', () {
+      expect(match('hey kounex', selfMention: false), isNull);
+      expect(match('nothing here'), isNull);
+    });
+
+    test('a highlighted author matches an empty message too', () {
+      expect(match('', users: {'viewer'})?.highlight, isTrue);
+      expect(match(''), isNull);
     });
   });
 }

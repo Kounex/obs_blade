@@ -4,8 +4,6 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
-import 'package:obs_blade/types/enums/settings_keys.dart';
-import 'package:obs_blade/utils/chat_highlight_helper.dart';
 import 'package:obs_blade/utils/icons/jam_icons.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
@@ -182,26 +180,17 @@ class YouTubeChatMessageRow extends StatelessWidget {
     }
   }
 
+  /// The shared rule ([ChatHighlightRules]) - the mentions view lists
+  /// exactly the rows this washes.
   bool get _isHighlightMatch =>
-      chatAuthorInList(ChatFilterSettings.of(this.settingsBox).highlightUsers, [
-        this.message.authorName,
-      ]) ||
-      chatContentIsHighlighted(
+      ChatHighlightRules.of(this.settingsBox).match(
         this.message.snippet.textMessageDetails?.messageText ??
             this.message.displayText ??
             '',
-        selfMentionEnabled: this.settingsBox.get(
-          SettingsKeys.ChatHighlightSelfMention.name,
-          defaultValue: true,
-        ),
         selfNames: this._selfDisplayNames,
-        keywords: parseChatHighlightKeywords(
-          this.settingsBox.get(
-            SettingsKeys.ChatHighlightKeywords.name,
-            defaultValue: '',
-          ),
-        ),
-      );
+        authorNames: [this.message.authorName],
+      ) !=
+      null;
 
   /// Role badge glyph size — matches the Twitch row's badge artwork.
   static const double _badgeSize = 16.0;

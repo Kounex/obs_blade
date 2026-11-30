@@ -6,7 +6,6 @@ import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/types/classes/kick/kick_chat_message.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
-import 'package:obs_blade/utils/chat_highlight_helper.dart';
 import 'package:obs_blade/utils/icons/jam_icons.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_link.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
@@ -130,25 +129,15 @@ class KickChatMessageRow extends StatelessWidget {
     return buffer.toString();
   }
 
+  /// The shared rule ([ChatHighlightRules]) - the mentions view lists
+  /// exactly the rows this washes.
   bool get _isHighlightMatch =>
-      chatAuthorInList(ChatFilterSettings.of(this.settingsBox).highlightUsers, [
-        this.message.sender?.username,
-        this.message.sender?.slug,
-      ]) ||
-      chatContentIsHighlighted(
+      ChatHighlightRules.of(this.settingsBox).match(
         this.message.content,
-        selfMentionEnabled: this.settingsBox.get(
-          SettingsKeys.ChatHighlightSelfMention.name,
-          defaultValue: true,
-        ),
         selfNames: this._selfDisplayNames,
-        keywords: parseChatHighlightKeywords(
-          this.settingsBox.get(
-            SettingsKeys.ChatHighlightKeywords.name,
-            defaultValue: '',
-          ),
-        ),
-      );
+        authorNames: [this.message.sender?.username, this.message.sender?.slug],
+      ) !=
+      null;
 
   /// Badge artwork size — matches the Twitch row's badge artwork.
   static const double _badgeSize = 16.0;

@@ -13,7 +13,6 @@ import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/twitch_chat_badges.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
-import 'package:obs_blade/utils/chat_highlight_helper.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_link.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_message_display.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_notice_chrome.dart';
@@ -181,25 +180,15 @@ class TwitchChatMessageRow extends StatelessWidget {
     return buffer.toString();
   }
 
+  /// The shared rule ([ChatHighlightRules]) - the mentions view lists
+  /// exactly the rows this washes.
   bool get _isHighlightMatch =>
-      chatAuthorInList(ChatFilterSettings.of(this.settingsBox).highlightUsers, [
-        this.event.chatterUserLogin,
-        this.event.chatterUserName,
-      ]) ||
-      chatContentIsHighlighted(
+      ChatHighlightRules.of(this.settingsBox).match(
         this.event.message.text,
-        selfMentionEnabled: this.settingsBox.get(
-          SettingsKeys.ChatHighlightSelfMention.name,
-          defaultValue: true,
-        ),
         selfNames: this._selfDisplayNames,
-        keywords: parseChatHighlightKeywords(
-          this.settingsBox.get(
-            SettingsKeys.ChatHighlightKeywords.name,
-            defaultValue: '',
-          ),
-        ),
-      );
+        authorNames: [this.event.chatterUserLogin, this.event.chatterUserName],
+      ) !=
+      null;
 
   /// Shared-chat origin channel name when this message was broadcast from
   /// a partner channel — never for same-channel messages (Twitch leaves

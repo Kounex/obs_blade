@@ -124,3 +124,48 @@ bool chatContentIsHighlighted(
   }
   return false;
 }
+
+/// Why a message is highlighted ([chatHighlightMatch]): it names the user
+/// ([mention], the self-mention rule) and / or it matches a keyword or
+/// comes from a highlighted user ([highlight]). The rows wash either the
+/// same; the mentions view filters on them.
+class ChatHighlightMatch {
+  final bool mention;
+  final bool highlight;
+
+  const ChatHighlightMatch({this.mention = false, this.highlight = false});
+}
+
+/// The one highlight rule every native surface applies - the message rows'
+/// wash and the mentions view: [content] names one of [selfNames] (when
+/// [selfMentionEnabled]), or matches one of [keywords]
+/// ([chatContentIsHighlighted]'s rules), or one of the author's
+/// [authorNames] is in [highlightUsers] ([chatAuthorInList]). Null when
+/// nothing matches.
+ChatHighlightMatch? chatHighlightMatch(
+  String content, {
+  required bool selfMentionEnabled,
+  required List<String?> selfNames,
+  required List<String> keywords,
+  required Set<String> highlightUsers,
+  required List<String?> authorNames,
+}) {
+  final mention =
+      selfMentionEnabled &&
+      chatContentIsHighlighted(
+        content,
+        selfMentionEnabled: true,
+        selfNames: selfNames,
+        keywords: const [],
+      );
+  final highlight =
+      chatAuthorInList(highlightUsers, authorNames) ||
+      chatContentIsHighlighted(
+        content,
+        selfMentionEnabled: false,
+        selfNames: const [],
+        keywords: keywords,
+      );
+  if (!mention && !highlight) return null;
+  return ChatHighlightMatch(mention: mention, highlight: highlight);
+}
