@@ -38,6 +38,7 @@ import 'package:obs_blade/utils/twitch/twitch_irc_sidecar.dart';
 import 'package:obs_blade/utils/twitch/twitch_recent_messages_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_message_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_moderation_service.dart';
+import 'package:obs_blade/utils/twitch/twitch_shoutout.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_tombstone.dart';
 
 part 'twitch_chat.g.dart';
@@ -1994,6 +1995,76 @@ abstract class _TwitchChatStore with Store {
       return false;
     }
     return true;
+  }
+
+  /// Whether the Shoutout row belongs on [userId]'s card / message sheet
+  /// in the selected room: signed in, the room is the user's own channel
+  /// or one they moderate, and [userId] is neither the user (no row on
+  /// your own messages) nor the room's broadcaster (Twitch refuses a
+  /// shoutout of the channel itself). Scope-agnostic on purpose - without
+  /// [canShoutout] the row offers the sign-in-again flow instead.
+  bool canOfferShoutoutTo(String userId) {
+    final user = this.user;
+    if (user == null || userId.isEmpty || userId == user.id) return false;
+    final selected = this.selectedChannelId;
+    if (selected != null && !this.moderatedChannelIds.contains(selected)) {
+      return false;
+    }
+    return userId != this.effectiveBroadcasterId;
+  }
+
+  /// Shout out [toUserId] in the selected room (C3). The room and the
+  /// moderator are captured before any await, so a channel switch while
+  /// the call is out still sends it where it was asked. A 401 refreshes
+  /// the token once and retries; a second 401 means the grant itself
+  /// lacks the scope (or was revoked) -> [TwitchShoutoutResult.signInAgain]
+  /// without ending the session. Never throws; failures are logged.
+  Future<TwitchShoutoutResult> sendShoutout(String toUserId) async {
+    final user = this.user;
+    if (user == null ||
+        !this.canShoutout ||
+        !this.canOfferShoutoutTo(toUserId)) {
+      return TwitchShoutoutResult.failed;
+    }
+    final fromId = this.effectiveBroadcasterId;
+    final moderatorId = user.id;
+
+    /// Null when no token could be had (logged) - the token endpoint's
+    /// own 400/401 must not read as a shoutout answer
+    Future<String?> token({bool forceRefresh = false}) async {
+      try {
+        return await this._validAccessToken(forceRefresh: forceRefresh);
+      } on _StaleTwitchSession {
+        /// Signed out / in again meanwhile - that flow owns the state
+        return null;
+      } catch (e) {
+        GeneralHelper.logFailure('Twitch shoutout token refresh failed', e);
+        return null;
+      }
+    }
+
+    Future<void> send(String token) => this._moderationService.sendShoutout(
+      accessToken: token,
+      fromBroadcasterId: fromId,
+      toBroadcasterId: toUserId,
+      moderatorId: moderatorId,
+    );
+    try {
+      final first = await token();
+      if (first == null) return TwitchShoutoutResult.failed;
+      try {
+        await send(first);
+      } on TwitchAuthException catch (e) {
+        if (e.statusCode != 401) rethrow;
+        final refreshed = await token(forceRefresh: true);
+        if (refreshed == null) return TwitchShoutoutResult.failed;
+        await send(refreshed);
+      }
+      return TwitchShoutoutResult.sent;
+    } catch (e) {
+      GeneralHelper.logFailure('Twitch shoutout failed', e);
+      return classifyTwitchShoutoutError(e);
+    }
   }
 
   /// User card: warnings issued to [userId] in the effective channel,

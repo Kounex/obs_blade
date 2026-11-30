@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:obs_blade/types/classes/twitch/chat_settings.dart';
@@ -1011,6 +1012,58 @@ class FakeTwitchModerationService extends TwitchModerationService {
     this.lastWarningsUserId = userId;
     if (this.getWarningsThrows != null) throw this.getWarningsThrows!;
     return List.of(this.warningsResult);
+  }
+
+  /// Shoutout answers, consumed in order (null = 204); past the end the
+  /// call succeeds. Build them with [shoutoutError] - the Helix error body
+  /// the real endpoint sends.
+  List<Object?> shoutoutAnswers = <Object?>[];
+  int shoutoutCalls = 0;
+  final List<String> shoutoutTokens = <String>[];
+  String? lastShoutoutFrom;
+  String? lastShoutoutTo;
+  String? lastShoutoutModerator;
+
+  /// When set, [sendShoutout] waits on it (in-flight row state).
+  Completer<void>? shoutoutGate;
+
+  /// A refusal as `sendShoutout` throws it for a Helix answer:
+  /// `{"error", "status", "message"}` (messages from the reference's
+  /// response-code list, dev.twitch.tv/docs/api/reference/#send-a-shoutout).
+  static TwitchAuthException shoutoutError(int status, String message) =>
+      TwitchAuthException(
+        'Sending a Twitch shoutout failed ($status)',
+        cause: json.encode({
+          'error': switch (status) {
+            400 => 'Bad Request',
+            401 => 'Unauthorized',
+            403 => 'Forbidden',
+            429 => 'Too Many Requests',
+            _ => 'Error',
+          },
+          'status': status,
+          'message': message,
+        }),
+        statusCode: status,
+      );
+
+  @override
+  Future<void> sendShoutout({
+    required String accessToken,
+    required String fromBroadcasterId,
+    required String toBroadcasterId,
+    required String moderatorId,
+  }) async {
+    this.shoutoutCalls++;
+    this.shoutoutTokens.add(accessToken);
+    this.lastShoutoutFrom = fromBroadcasterId;
+    this.lastShoutoutTo = toBroadcasterId;
+    this.lastShoutoutModerator = moderatorId;
+    await this.shoutoutGate?.future;
+    if (this.shoutoutAnswers.isNotEmpty) {
+      final answer = this.shoutoutAnswers.removeAt(0);
+      if (answer != null) throw answer;
+    }
   }
 
   @override

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
@@ -319,6 +320,10 @@ void main() {
     store.appendChatMessageForTest(event);
 
     await openSheet(tester, event);
+
+    /// Below the fold of the 600 pt test screen since the Shoutout row
+    await tester.ensureVisible(find.text('Ban').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ban').last);
     await tester.pumpAndSettle();
 
@@ -678,5 +683,126 @@ void main() {
     store.cancelLogin();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  group('Shoutout', () {
+    testWidgets('a tap sends it to the message author from the room, '
+        'closes the sheet and confirms', (tester) async {
+      grantScopes(const ['moderator:manage:shoutouts']);
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+      expect(find.text('Shoutout Useru1'), findsOneWidget);
+
+      await tester.tap(find.text('Shoutout Useru1'));
+      await tester.pumpAndSettle();
+
+      expect(moderationService.shoutoutCalls, 1);
+      expect(moderationService.lastShoutoutTo, 'u1');
+      expect(moderationService.lastShoutoutFrom, 'user-1');
+      expect(moderationService.lastShoutoutModerator, 'user-1');
+      expect(find.byType(ModActionSheet), findsNothing);
+      expect(find.text('Shoutout sent to Useru1'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('in flight: the row spins, a second tap and the other '
+        'actions are ignored until Twitch answers', (tester) async {
+      grantScopes(const ['moderator:manage:shoutouts']);
+      moderationService.shoutoutGate = Completer<void>();
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+      await tester.tap(find.text('Shoutout Useru1'));
+      await tester.pump();
+
+      expect(find.text('Sending shoutout…'), findsOneWidget);
+      await tester.tap(find.text('Sending shoutout…'));
+      await tester.ensureVisible(find.text('Ban'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Ban'));
+      await tester.pump();
+      expect(find.text('Ban Useru1?'), findsNothing);
+      expect(moderationService.shoutoutCalls, 1);
+
+      moderationService.shoutoutGate!.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ModActionSheet), findsNothing);
+      expect(find.text('Shoutout sent to Useru1'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Twitch\'s per-channel cooldown (429) is worded for the '
+        'user', (tester) async {
+      grantScopes(const ['moderator:manage:shoutouts']);
+      moderationService.shoutoutAnswers = [
+        FakeTwitchModerationService.shoutoutError(
+          429,
+          'The broadcaster exceeded the number of Shoutouts they may send '
+          'the same broadcaster within a given window. See the endpoint\'s '
+          'Rate Limits.',
+        ),
+      ];
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+      await tester.tap(find.text('Shoutout Useru1'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Useru1 already got a shoutout in the last hour. Twitch allows '
+          'one per channel every 60 minutes.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a token from before the stream tools scopes shows the '
+        'sign-in-again row, which starts the re-login flow', (tester) async {
+      authService.failPollWith = const TwitchAuthException('denied');
+      final event = chatMessage('m1', 'u1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+      expect(find.text('Shoutout Useru1'), findsNothing);
+      expect(find.text('Sign in again for shoutouts'), findsOneWidget);
+
+      await tester.tap(find.text('Sign in again for shoutouts'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(moderationService.shoutoutCalls, 0);
+      expect(find.byType(TwitchDeviceCodeDialog), findsOneWidget);
+
+      Navigator.of(tester.element(find.byType(TwitchDeviceCodeDialog))).pop();
+      store.cancelLogin();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+
+    testWidgets('no row on your own message', (tester) async {
+      grantScopes(const ['moderator:manage:shoutouts']);
+      final event = chatMessage('m1', 'user-1');
+      store.appendChatMessageForTest(event);
+
+      await openSheet(tester, event);
+
+      expect(find.text('Moderate Useruser-1'), findsOneWidget);
+      expect(find.textContaining('Shoutout'), findsNothing);
+      expect(find.textContaining('shoutouts'), findsNothing);
+    });
   });
 }

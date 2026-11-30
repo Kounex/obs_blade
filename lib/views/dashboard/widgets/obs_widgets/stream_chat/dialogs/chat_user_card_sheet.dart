@@ -27,6 +27,7 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_window.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch_chat_message_row.dart';
 import 'chat_user_list_actions.dart';
+import 'twitch_shoutout_row.dart';
 import 'user_card_history_list.dart';
 
 /// Connection footer params for the merged self user card.
@@ -291,6 +292,20 @@ class _ChatUserCardSheetState extends State<ChatUserCardSheet> {
                   this._helixUser?.login ??
                   this._newestBuffered!.chatterUserLogin,
               hostContext: host,
+            ),
+          ],
+
+          /// Broadcaster and mods in this room; never on your own or the
+          /// broadcaster's card
+          if (this.widget.hostContext case final host?
+              when this._store.canOfferShoutoutTo(this.widget.userId)) ...[
+            const SizedBox(height: AppSpacing.xs),
+            TwitchShoutoutRow(
+              userId: this.widget.userId,
+              name: this._displayName(),
+              onDone: (message) => ScaffoldMessenger.maybeOf(host)
+                ?..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Text(message))),
             ),
           ],
           const SizedBox(height: AppSpacing.lg),

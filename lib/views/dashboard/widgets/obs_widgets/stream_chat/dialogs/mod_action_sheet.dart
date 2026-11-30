@@ -17,6 +17,7 @@ import '../native_chat_chrome.dart';
 import '../native_chat_text_field.dart';
 import '../twitch_device_code_dialog.dart';
 import 'chat_user_list_actions.dart';
+import 'twitch_shoutout_row.dart';
 
 /// Opens the mod action sheet for [event] (multi-chat) — shown when a live
 /// message is tapped in a channel the user moderates
@@ -108,8 +109,8 @@ const int kWarnReasonMaxLength = 500;
 class ModActionSheet extends StatefulWidget {
   final ChatMessageEvent event;
 
-  /// Failure snackbar hook — hosted by the caller's context (see
-  /// [showModActionSheet]).
+  /// Snackbar hook — hosted by the caller's context (see
+  /// [showModActionSheet]): failures, and the shoutout's outcome.
   final void Function(String message) onFailure;
 
   /// When the account may write chat: Reply row above the moderation
@@ -341,6 +342,20 @@ class _ModActionSheetState extends State<ModActionSheet> {
             ),
           ),
         ),
+
+        /// Broadcaster and mods, never on your own or the broadcaster's
+        /// message; a pre-upgrade token gets the sign-in-again row
+        if (this._store.canOfferShoutoutTo(event.chatterUserId))
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: TwitchShoutoutRow(
+              userId: event.chatterUserId,
+              name: name,
+              enabled: !this._running,
+              onBusy: (busy) => this.setState(() => this._running = busy),
+              onDone: this.widget.onFailure,
+            ),
+          ),
         this._actionRow(
           context,
           icon: CupertinoIcons.hand_raised,
@@ -521,13 +536,15 @@ class _ModActionSheetState extends State<ModActionSheet> {
 
 /// Shared action-row card idiom (connection sheet / mod sheet): container
 /// card, 44pt target, destructive in the destructive-status red. Null
-/// [onTap] renders it disabled.
+/// [onTap] renders it disabled. [leading] replaces the icon (a busy
+/// row's spinner).
 Widget chatActionRowCard(
   BuildContext context, {
   required IconData icon,
   required String label,
   required VoidCallback? onTap,
   bool destructive = false,
+  Widget? leading,
 }) {
   final Color color = destructive
       ? (Theme.of(context).extension<AppStatusColors>() ??
@@ -552,7 +569,13 @@ Widget chatActionRowCard(
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18.0, color: color),
+          SizedBox(
+            width: 18.0,
+            height: 18.0,
+            child: Center(
+              child: leading ?? Icon(icon, size: 18.0, color: color),
+            ),
+          ),
           const SizedBox(width: AppSpacing.sm),
 
           /// Labels carry names (`Mention @handle`, `Ignore @handle`) -

@@ -794,4 +794,62 @@ void main() {
       expect(find.text('Show 1 older messages'), findsNothing);
     });
   });
+
+  group('Shoutout row', () {
+    testWidgets('own channel: a chatter\'s card offers it, a tap sends it '
+        'and confirms on the chat view', (tester) async {
+      grantScopes(const ['moderator:manage:shoutouts']);
+      userService.userResult = const TwitchUser(
+        id: 'viewer-1',
+        login: 'viewer',
+        displayName: 'Viewer',
+      );
+
+      await openCard(tester, userId: 'viewer-1');
+      await tester.pump();
+      expect(find.text('Shoutout Viewer'), findsOneWidget);
+
+      await tester.tap(find.text('Shoutout Viewer'));
+      await tester.pumpAndSettle();
+
+      expect(moderationService.shoutoutCalls, 1);
+      expect(moderationService.lastShoutoutFrom, 'self-1');
+      expect(moderationService.lastShoutoutTo, 'viewer-1');
+      expect(find.byType(ChatUserCardSheet), findsNothing);
+      expect(find.text('Shoutout sent to Viewer'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a pre-upgrade token gets the sign-in-again row', (
+      tester,
+    ) async {
+      await openCard(tester, userId: 'viewer-1');
+      await tester.pump();
+
+      expect(find.text('Sign in again for shoutouts'), findsOneWidget);
+      expect(find.textContaining('Shoutout '), findsNothing);
+    });
+
+    testWidgets('no row on your own card, in a channel you only watch, or '
+        'on the broadcaster\'s card in a channel you moderate', (tester) async {
+      grantScopes(const ['moderator:manage:shoutouts']);
+
+      await openCard(tester, userId: 'self-1');
+      await tester.pump();
+      expect(find.textContaining('houtout'), findsNothing);
+
+      store.selectedChannelId = 'chan-other';
+      await openCard(tester, userId: 'viewer-1');
+      await tester.pump();
+      expect(find.textContaining('houtout'), findsNothing);
+
+      store.selectedChannelId = 'chan-mod';
+      store.moderatedChannelIds.add('chan-mod');
+      await openCard(tester, userId: 'chan-mod');
+      await tester.pump();
+      expect(find.textContaining('houtout'), findsNothing);
+    });
+  });
 }

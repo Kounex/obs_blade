@@ -12,8 +12,8 @@ import 'package:obs_blade/utils/renewing_http_client.dart';
 /// message, timeout or ban a user, clear chat, chat modes, Shield Mode,
 /// announcements, message pins, the ban inbox (banned users, unban,
 /// pending unban requests incl. approve/deny), warnings (warn + list),
-/// and the AutoMod queue (allow/deny held messages) — in any channel the
-/// logged-in user moderates (the banned-users list is the exception:
+/// the AutoMod queue (allow/deny held messages) and shoutouts — in any
+/// channel the logged-in user moderates (the banned-users list is the exception:
 /// Helix only serves the token user's own channel there).
 /// Requires a user access token with `moderator:manage:chat_messages`
 /// (delete / clear / pins), `moderator:manage:banned_users` (timeout/ban/
@@ -642,6 +642,38 @@ class TwitchModerationService {
     if (response.statusCode != 204) {
       throw TwitchAuthException(
         'Resolving a held AutoMod message failed (${response.statusCode})',
+        cause: response.body,
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
+  /// Shout out [toBroadcasterId] in [fromBroadcasterId]'s chat (Helix
+  /// `POST /chat/shoutouts`, 204, no body). Requires
+  /// `moderator:manage:shoutouts` ([kTwitchStreamToolsScopes]); the
+  /// sender must be live, may send one every 2 minutes and the same
+  /// target one every 60 minutes (429 - Twitch documents no retry time).
+  /// Every refusal throws a [TwitchAuthException] with the status and
+  /// Helix's error body; `classifyTwitchShoutoutError` reads it.
+  Future<void> sendShoutout({
+    required String accessToken,
+    required String fromBroadcasterId,
+    required String toBroadcasterId,
+    required String moderatorId,
+  }) async {
+    final response = await this._client.post(
+      Uri.parse('$kTwitchHelixBase/chat/shoutouts').replace(
+        queryParameters: {
+          'from_broadcaster_id': fromBroadcasterId,
+          'to_broadcaster_id': toBroadcasterId,
+          'moderator_id': moderatorId,
+        },
+      ),
+      headers: TwitchAuthService.helixHeaders(accessToken),
+    );
+    if (response.statusCode != 204) {
+      throw TwitchAuthException(
+        'Sending a Twitch shoutout failed (${response.statusCode})',
         cause: response.body,
         statusCode: response.statusCode,
       );
