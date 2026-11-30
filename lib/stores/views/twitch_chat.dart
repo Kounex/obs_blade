@@ -2157,6 +2157,18 @@ abstract class _TwitchChatStore with Store {
     }
   }
 
+  /// A current access token for one-off calls outside the store (the
+  /// stream info sheet's `TwitchStreamInfoService`); [forceRefresh] is
+  /// the 401 retry path. Throws [TwitchAuthException] without a session,
+  /// also when it was replaced meanwhile (never the old one's token).
+  Future<String> accessTokenForCall({bool forceRefresh = false}) async {
+    try {
+      return await this._validAccessToken(forceRefresh: forceRefresh);
+    } on _StaleTwitchSession {
+      throw const TwitchAuthException('Twitch session changed meanwhile');
+    }
+  }
+
   Future<String> _validAccessToken({bool forceRefresh = false}) async {
     final auth = this._authBox.get(TwitchAuth.kBoxKey);
     if (auth == null) throw const TwitchAuthException('Not logged in');

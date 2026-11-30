@@ -34,6 +34,26 @@ const List<String> kKickChatScopes = <String>[
   'moderation:chat_message:manage',
 ];
 
+/// Stream tools (stream info sheet: title + category of the own
+/// channel). Requested at sign-in next to [kKickChatScopes] but never
+/// required: `isSignedIn` / writes only look at [kKickChatScopes], so a
+/// token from before this bundle keeps chatting and only the stream info
+/// sheet asks for a new sign-in. Names from api.kick.com/swagger/doc.yaml
+/// (2026-11-30): `GET /public/v1/channels` with a user token needs
+/// `channel:read`, `PATCH /public/v1/channels` needs `channel:write`.
+const List<String> kKickStreamToolsScopes = <String>[
+  'channel:read',
+  'channel:write',
+];
+
+/// Everything the authorize URL asks for - persisted with the session
+/// (`KickAuth.requestedScopes`) so a scope Kick silently left out of the
+/// grant reads as "not granted", not as an older token.
+const List<String> kKickSignInScopes = <String>[
+  ...kKickChatScopes,
+  ...kKickStreamToolsScopes,
+];
+
 /// Redirect registered on the OBS Blade Kick app. Kick sends the browser
 /// here after consent; the exchange host consumes the code and the app
 /// picks up the tokens. A bring-your-own app uses
@@ -293,7 +313,7 @@ class KickAuthService {
           'client_id': this.resolveClientId(),
           'redirect_uri': kickRedirectUri(),
           'state': session.state,
-          'scope': kKickChatScopes.join(' '),
+          'scope': kKickSignInScopes.join(' '),
           'code_challenge': session.codeChallenge,
           'code_challenge_method': 'S256',
         },

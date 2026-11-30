@@ -39,6 +39,13 @@ class KickAuth extends HiveObject {
   @HiveField(7)
   String? channelSlug;
 
+  /// The scopes this session's sign-in asked Kick for (the authorize
+  /// URL's `scope`). Null on sessions persisted before it existed. A
+  /// scope asked for but missing from [scopes] was not granted (Kick
+  /// left it out) - a new sign-in alone won't fix that.
+  @HiveField(8)
+  List<String>? requestedScopes;
+
   KickAuth({
     required this.accessToken,
     required this.refreshToken,
@@ -48,6 +55,7 @@ class KickAuth extends HiveObject {
     this.username,
     this.profilePicture,
     this.channelSlug,
+    this.requestedScopes,
   });
 
   /// Key of the single record inside the KickAuth box

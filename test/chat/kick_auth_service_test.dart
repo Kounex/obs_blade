@@ -60,7 +60,8 @@ void main() {
       expect(uri.queryParameters['state'], 'state-1');
       expect(
         uri.queryParameters['scope'],
-        'user:read chat:write moderation:ban moderation:chat_message:manage',
+        'user:read chat:write moderation:ban moderation:chat_message:manage '
+        'channel:read channel:write',
       );
       expect(uri.queryParameters['code_challenge'], 'challenge-1');
       expect(uri.queryParameters['code_challenge_method'], 'S256');

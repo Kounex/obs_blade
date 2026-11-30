@@ -363,6 +363,27 @@ abstract class _KickChatStore with Store {
   /// Writes (send / delete / ban) require a signed-in, scoped token.
   bool get canWrite => this.isSignedIn;
 
+  /// Stream info sheet (title / category of the own channel): the token
+  /// carries [kKickStreamToolsScopes]. Never part of [isSignedIn] - a
+  /// token from before the bundle keeps chatting. Same deliberately
+  /// plain (non-reactive) pattern as [isSignedIn].
+  bool get canEditStreamInfo {
+    final scopes = this._authBox.get(KickAuth.kBoxKey)?.scopes;
+    return scopes != null && kKickStreamToolsScopes.every(scopes.contains);
+  }
+
+  /// The session's sign-in asked for [kKickStreamToolsScopes] and Kick
+  /// left at least one out of the grant (an app registration without
+  /// them) - signing in again asks the same app, so the sheet explains
+  /// instead of looping on "Sign in again".
+  bool get streamInfoScopesNotGranted {
+    final auth = this._authBox.get(KickAuth.kBoxKey);
+    final requested = auth?.requestedScopes;
+    if (auth == null || requested == null) return false;
+    return kKickStreamToolsScopes.every(requested.contains) &&
+        !kKickStreamToolsScopes.every(auth.scopes.contains);
+  }
+
   /// Kick user id of the signed-in account (echo-dedup marker).
   int? get selfUserId => this._authBox.get(KickAuth.kBoxKey)?.userId;
 
@@ -778,6 +799,7 @@ abstract class _KickChatStore with Store {
         username: identity?.name,
         profilePicture: identity?.profilePicture,
         channelSlug: ownSlug,
+        requestedScopes: kKickSignInScopes,
       ),
     );
     this._pendingLogin = null;
@@ -1139,6 +1161,22 @@ abstract class _KickChatStore with Store {
   /// channel this is (refreshed when close to expiry). Throws when signed
   /// out.
   Future<String> relayAccessToken() => this._validAccessToken();
+
+  /// A current access token for one-off calls outside the store (the
+  /// stream info sheet's `KickStreamInfoService`); [forceRefresh] is the
+  /// 401 retry path. A dead refresh ends the session like a write does
+  /// (the sheet then offers a real sign-in, not a Retry that can't work);
+  /// a session replaced meanwhile throws instead of handing out its token.
+  Future<String> accessTokenForCall({bool forceRefresh = false}) async {
+    try {
+      return await this._validAccessToken(forceRefresh: forceRefresh);
+    } on _StaleKickSession {
+      throw const KickAuthException('Kick session changed meanwhile');
+    } on KickAuthException catch (e) {
+      await this._endSessionIfDead(e);
+      rethrow;
+    }
+  }
 
   void _applyEvent(String slug, KickPusherEvent event) {
     try {

@@ -25,13 +25,14 @@ class KickAuthAdapter extends TypeAdapter<KickAuth> {
       username: fields[5] as String?,
       profilePicture: fields[6] as String?,
       channelSlug: fields[7] as String?,
+      requestedScopes: (fields[8] as List?)?.cast<String>(),
     );
   }
 
   @override
   void write(BinaryWriter writer, KickAuth obj) {
     writer
-      ..writeByte(8)
+      ..writeByte(9)
       ..writeByte(0)
       ..write(obj.accessToken)
       ..writeByte(1)
@@ -47,7 +48,9 @@ class KickAuthAdapter extends TypeAdapter<KickAuth> {
       ..writeByte(6)
       ..write(obj.profilePicture)
       ..writeByte(7)
-      ..write(obj.channelSlug);
+      ..write(obj.channelSlug)
+      ..writeByte(8)
+      ..write(obj.requestedScopes);
   }
 
   @override

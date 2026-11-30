@@ -72,6 +72,32 @@ void main() {
       expect(read?.profilePicture, isNull);
     });
 
+    test('round-trips the requested scopes; absent on older records', () async {
+      final box = await Hive.openBox<KickAuth>(HiveKeys.KickAuth.name);
+      await box.put(
+        'asked',
+        KickAuth(
+          accessToken: 'a',
+          refreshToken: 'r',
+          expiresAtMs: 0,
+          scopes: const ['user:read'],
+          requestedScopes: const ['user:read', 'channel:write'],
+        ),
+      );
+      await box.put(
+        'older',
+        KickAuth(
+          accessToken: 'a',
+          refreshToken: 'r',
+          expiresAtMs: 0,
+          scopes: const [],
+        ),
+      );
+
+      expect(box.get('asked')?.requestedScopes, ['user:read', 'channel:write']);
+      expect(box.get('older')?.requestedScopes, isNull);
+    });
+
     test('round-trips the own channel slug', () async {
       final box = await Hive.openBox<KickAuth>(HiveKeys.KickAuth.name);
       await box.put(

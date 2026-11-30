@@ -1287,6 +1287,57 @@ void main() {
       },
     );
 
+    group('stream tools scopes (kKickStreamToolsScopes)', () {
+      test('a token from before the bundle still signs in and writes; '
+          'only the stream info sheet needs a new sign-in', () async {
+        configure();
+        await authBox().put(KickAuth.kBoxKey, validAuth());
+        await store.init();
+
+        expect(store.isSignedIn, isTrue);
+        expect(store.canWrite, isTrue);
+        expect(store.canEditStreamInfo, isFalse);
+
+        /// Never asked for them: an older token, not a refused grant
+        expect(store.streamInfoScopesNotGranted, isFalse);
+      });
+
+      test('a sign-in records what it asked for; a full grant edits', () async {
+        settingsBox().put(SettingsKeys.KickOAuthClientId.name, 'client-1');
+        authService.exchangeToken = const KickToken(
+          accessToken: 'access-1',
+          refreshToken: 'refresh-1',
+          expiresIn: 3600,
+          scope: kKickSignInScopes,
+        );
+        await store.beginLogin();
+        await store.completeLogin(
+          'https://localhost/kick-callback?code=code-1&state=test-state',
+        );
+
+        final stored = authBox().get(KickAuth.kBoxKey);
+        expect(stored?.requestedScopes, kKickSignInScopes);
+        expect(store.isSignedIn, isTrue);
+        expect(store.canEditStreamInfo, isTrue);
+        expect(store.streamInfoScopesNotGranted, isFalse);
+      });
+
+      test('Kick leaving the bundle out of the grant reads as not granted '
+          '(no sign-in-again loop), chat still signs in', () async {
+        settingsBox().put(SettingsKeys.KickOAuthClientId.name, 'client-1');
+
+        /// Default fake grant: the chat bundle only
+        await store.beginLogin();
+        await store.completeLogin(
+          'https://localhost/kick-callback?code=code-1&state=test-state',
+        );
+
+        expect(store.isSignedIn, isTrue);
+        expect(store.canEditStreamInfo, isFalse);
+        expect(store.streamInfoScopesNotGranted, isTrue);
+      });
+    });
+
     test(
       'completeLogin rejects a state mismatch and persists nothing',
       () async {
