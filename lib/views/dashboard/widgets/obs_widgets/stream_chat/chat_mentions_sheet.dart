@@ -256,31 +256,35 @@ class _ChatMentionsSheetState extends State<ChatMentionsSheet> {
                 'Mentions & highlights',
                 style: baseSheetTitleStyle(context),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoSlidingSegmentedControl<ChatMentionFilter>(
-                  key: const Key('chat-mentions-filter'),
-                  groupValue: this._filter,
-                  children: {
-                    for (final filter in ChatMentionFilter.values)
-                      filter: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.xs,
+
+              /// Filters only once there is something to filter
+              if (all.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: CupertinoSlidingSegmentedControl<ChatMentionFilter>(
+                    key: const Key('chat-mentions-filter'),
+                    groupValue: this._filter,
+                    children: {
+                      for (final filter in ChatMentionFilter.values)
+                        filter: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Text(
+                            filter.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        child: Text(
-                          filter.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  },
-                  onValueChanged: (filter) {
-                    if (filter == null) return;
-                    this.setState(() => this._filter = filter);
-                  },
+                    },
+                    onValueChanged: (filter) {
+                      if (filter == null) return;
+                      this.setState(() => this._filter = filter);
+                    },
+                  ),
                 ),
-              ),
+              ],
               if (platforms.length > 1)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -386,9 +390,9 @@ class _ChatMentionsSheetState extends State<ChatMentionsSheet> {
       icon = CupertinoIcons.person_crop_circle_badge_xmark;
       title = 'Not signed in';
       body =
-          'Sign in to a chat (Sign in in the chat bar) to catch messages '
-          'that mention your name. Keyword and user highlights show up '
-          'here without a sign-in.';
+          'Sign in to Twitch, YouTube or Kick to catch messages that '
+          'mention your name. Keyword and user highlights show up here '
+          'without a sign-in.';
     } else {
       icon = CupertinoIcons.at;
       title = 'No mentions yet';

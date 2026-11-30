@@ -376,7 +376,9 @@ class _NativeRightCluster extends StatelessWidget {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ...chatMentionsTile(),
+                if (signedIn ||
+                    chatMentionsFitBesideSignIn(constraints.maxWidth))
+                  ...chatMentionsTile(),
                 if (showShield) ...[
                   ChannelModButton(
                     key: Key('channel-mod-button-${this.chatType.name}'),
@@ -422,7 +424,9 @@ class _NativeRightCluster extends StatelessWidget {
             return Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ...chatMentionsTile(),
+                if (store.isLoggedIn ||
+                    chatMentionsFitBesideSignIn(constraints.maxWidth))
+                  ...chatMentionsTile(),
                 if (showShield) ...[
                   const ChannelModButton(),
                   const SizedBox(width: AppSpacing.sm),
