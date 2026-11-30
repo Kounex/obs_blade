@@ -19,6 +19,7 @@ import 'chat_scrollback.dart';
 import 'chat_type_brand.dart';
 import 'native_chat_appearance.dart';
 import 'native_chat_chrome.dart';
+import 'chat_row_context.dart';
 import 'youtube_chat_message_row.dart';
 
 /// Native YouTube chat timeline, driven by [YouTubeChatStore]'s message
@@ -334,11 +335,12 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
           keyOf: (message) => message.id,
         );
 
-        /// Signed-in users get the mod long-press — YouTube has no cheap
-        /// mod lookup, so a non-mod's action 403s into the snackbar
-        /// (plan §7). Signed-out/read-only viewers still get a
-        /// Copy-only long-press via [_openReadOnlyActions].
-        final canModerate = this._store.canWrite;
+        /// The rows' room. Signed-in users get the mod long-press
+        /// ([ChatRowContext.canModerate]) — YouTube has no cheap mod
+        /// lookup, so a non-mod's action 403s into the snackbar (plan §7).
+        /// Signed-out/read-only viewers still get a Copy-only long-press
+        /// via [_openReadOnlyActions].
+        final room = ChatRowContext.youTube(this._store);
 
         /// Appearance toggles re-render in place (shared keys with the
         /// Twitch engine — the appearance options sheet is reused as-is).
@@ -410,13 +412,13 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
                     final row = YouTubeChatMessageRow(
                       message: message,
                       settingsBox: settingsBox,
-                      selfDisplayNames: [this._store.selfChannelTitle],
+                      room: room,
                       highlighted: this._modTargetMessageId == message.id,
                       onMessageLongPress: message.isTombstoned
                           ? null
                           /// Author-less rows ("Live chat has ended") have
                           /// no one to moderate - Copy at most
-                          : (canModerate && channelId != null
+                          : (room.canModerate && channelId != null
                                 ? () => this._openModActions(message.id)
                                 : (message.copyText.isNotEmpty
                                       ? () => this._openReadOnlyActions(

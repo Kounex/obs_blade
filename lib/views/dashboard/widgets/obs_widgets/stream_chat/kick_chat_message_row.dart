@@ -9,6 +9,7 @@ import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/chat_highlight_helper.dart';
 import 'package:obs_blade/utils/icons/jam_icons.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_link.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_chrome.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/third_party_emote_spans.dart';
@@ -73,6 +74,11 @@ class KickChatMessageRow extends StatelessWidget {
   /// on the text's middle line — the combined chat's platform badge.
   final Widget? leading;
 
+  /// The room this row is drawn in ([ChatRowContext]) - when given, it
+  /// supplies [broadcasterId] and [selfDisplayNames] and wins over those
+  /// parameters, which stay for hosts without a room (user cards, tests).
+  final ChatRowContext? room;
+
   const KickChatMessageRow({
     super.key,
     required this.message,
@@ -85,7 +91,13 @@ class KickChatMessageRow extends StatelessWidget {
     this.selfDisplayNames = const [],
     this.showTimestamp = false,
     this.leading,
+    this.room,
   });
+
+  String? get _broadcasterId => this.room?.broadcasterId ?? this.broadcasterId;
+
+  List<String?> get _selfDisplayNames =>
+      this.room?.selfDisplayNames ?? this.selfDisplayNames;
 
   double get _textSize => NativeChatAppearance.textSize(this.settingsBox);
   double get _emoteSize => NativeChatAppearance.emoteSize(this.settingsBox);
@@ -139,7 +151,7 @@ class KickChatMessageRow extends StatelessWidget {
           SettingsKeys.ChatHighlightSelfMention.name,
           defaultValue: true,
         ),
-        selfNames: this.selfDisplayNames,
+        selfNames: this._selfDisplayNames,
         keywords: parseChatHighlightKeywords(
           this.settingsBox.get(
             SettingsKeys.ChatHighlightKeywords.name,
@@ -270,7 +282,7 @@ class KickChatMessageRow extends StatelessWidget {
   /// unresolved-channel case) stay text / links — same contract as the
   /// Twitch row's `_textSpans`.
   List<InlineSpan> _thirdPartyTextSpans(BuildContext context, String text) {
-    final broadcasterId = this.broadcasterId;
+    final broadcasterId = this._broadcasterId;
     if (broadcasterId == null ||
         !this.settingsBox.get(
           SettingsKeys.KickChatThirdPartyEmotes.name,

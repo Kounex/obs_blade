@@ -16,6 +16,7 @@ import 'package:obs_blade/utils/styling_helper.dart';
 
 import 'chat_notice_chrome.dart';
 import 'chat_notice_visibility.dart';
+import 'chat_row_context.dart';
 import 'chat_tombstone.dart';
 import 'dialogs/chat_user_card_sheet.dart';
 import 'dialogs/mod_action_sheet.dart';
@@ -191,11 +192,11 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
         final emoteCatalogVersion =
             GetIt.instance<ThirdPartyEmoteStore>().catalogVersion;
 
-        /// Tracked so lifecycle changes (tombstones, /clear banner,
-        /// chat notifications) rebuild the list — notices live in a
-        /// plain List, so this version read is their only trigger.
-        // ignore: unused_local_variable
-        final lifecycleVersion = this._store.lifecycleVersion;
+        /// The rows' room. Building it reads [lifecycleVersion], so
+        /// lifecycle changes (tombstones, /clear banner, chat
+        /// notifications) rebuild the list — notices live in a plain
+        /// List, so this version read is their only trigger.
+        final room = ChatRowContext.twitch(this._store);
 
         /// Include notices — an announce-only buffer must not stick on
         /// "waiting for messages…" until a PRIVMSG arrives.
@@ -415,8 +416,6 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
                       item is ChatMessageEvent ? item.messageId : '',
                   ])
                 : null;
-            String? mentionHexFor(String userId) =>
-                this._store.chatterColor(userId);
 
             /// Row identity, same scheme as CombinedChatStore's item keys:
             /// with the keys on the outermost row widget and
@@ -519,7 +518,7 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
                           showAttachedMessage: announce
                               ? attachedOnNotice
                               : !chatMessageIds.contains(item.event.messageId),
-                          mentionHexFor: mentionHexFor,
+                          mentionHexFor: room.mentionHexFor,
                           onAuthorTap: () => showChatUserCardSheet(
                             context,
                             userId: item.event.chatterUserId,
@@ -567,7 +566,7 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
                         event.messageId,
                       ),
                       accentBarColor: accent,
-                      mentionHexFor: mentionHexFor,
+                      room: room,
                       onDeletedTap: actor == null
                           ? null
                           : () => setState(() {
@@ -583,14 +582,10 @@ class _NativeTwitchChatViewState extends State<NativeTwitchChatView> {
                       ),
                       onMentionTap: (userId) =>
                           showChatUserCardSheet(context, userId: userId),
-                      selfDisplayNames: [
-                        this._store.user?.login,
-                        this._store.user?.displayName,
-                      ],
                       highlighted: this._modTargetMessageId == event.messageId,
                       onMessageLongPress: deleted
                           ? null
-                          : (this._store.canModerateSelectedChannel
+                          : (room.canModerate
                                 ? () => this._openModActions(event)
                                 : () => this._openReplyActions(event)),
                     );

@@ -12,6 +12,7 @@ import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
 
+import 'chat_row_context.dart';
 import 'kick_chat_message_row.dart';
 import 'kick_chat_notice_visibility.dart';
 import '../../../../../models/enums/chat_type.dart';
@@ -312,10 +313,11 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
           keyOf: (message) => message.id,
         );
 
-        /// Signed-in users get the reply/mod long-press — Kick has no
-        /// cheap mod lookup, so a non-mod's action 403s into the
-        /// snackbar (same honest-403 model as YouTube).
-        final canWrite = this._store.canWrite;
+        /// The rows' room. Signed-in users get the reply/mod long-press
+        /// ([ChatRowContext.canModerate]) — Kick has no cheap mod lookup,
+        /// so a non-mod's action 403s into the snackbar (same honest-403
+        /// model as YouTube).
+        final room = ChatRowContext.kick(this._store);
         final pinned = this._store.pinnedMessage;
 
         /// Appearance toggles re-render in place (shared keys with the
@@ -395,15 +397,13 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
                     final row = KickChatMessageRow(
                       message: message,
                       settingsBox: settingsBox,
-                      broadcasterId: this._store.channelInfo?.userId
-                          ?.toString(),
-                      selfDisplayNames: [this._store.selfUsername],
+                      room: room,
                       highlighted: this._modTargetMessageId == message.id,
                       onMessageLongPress:
                           message.isTombstoned ||
                               message.type == KickChatMessageType.system
                           ? null
-                          : (canWrite
+                          : (room.canModerate
                                 ? () => this._openModActions(message.id)
                                 : () => this._openReadOnlyActions(message.id)),
                       onAuthorTap:

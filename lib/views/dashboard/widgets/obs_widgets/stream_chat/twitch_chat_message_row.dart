@@ -18,6 +18,7 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_l
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_message_display.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_notice_chrome.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_notice_visibility.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_chrome.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/third_party_emote_spans.dart';
@@ -108,6 +109,14 @@ class TwitchChatMessageRow extends StatelessWidget {
   /// on the text's middle line — the combined chat's platform badge.
   final Widget? leading;
 
+  /// The room this row is drawn in ([ChatRowContext]) - when given, it
+  /// supplies [selfDisplayNames] and [mentionHexFor] and wins over those
+  /// parameters, which stay for hosts without a room (user cards, tests).
+  /// Third-party emotes and the broadcaster mention color keep keying on
+  /// the event's own `broadcasterUserId` (shared chat: the message's
+  /// source channel), not the room's.
+  final ChatRowContext? room;
+
   const TwitchChatMessageRow({
     super.key,
     required this.event,
@@ -129,7 +138,14 @@ class TwitchChatMessageRow extends StatelessWidget {
     this.showTimestamp = false,
     this.leading,
     this.selfDisplayNames = const [],
+    this.room,
   });
+
+  List<String?> get _selfDisplayNames =>
+      this.room?.selfDisplayNames ?? this.selfDisplayNames;
+
+  String? Function(String userId)? get _mentionHexFor =>
+      this.room?.mentionHexFor ?? this.mentionHexFor;
 
   static const double _badgeSize = 16.0;
 
@@ -185,7 +201,7 @@ class TwitchChatMessageRow extends StatelessWidget {
           SettingsKeys.ChatHighlightSelfMention.name,
           defaultValue: true,
         ),
-        selfNames: this.selfDisplayNames,
+        selfNames: this._selfDisplayNames,
         keywords: parseChatHighlightKeywords(
           this.settingsBox.get(
             SettingsKeys.ChatHighlightKeywords.name,
@@ -354,7 +370,7 @@ class TwitchChatMessageRow extends StatelessWidget {
           mentionColorForFragment(
             mentionUserId: mention.userId,
             broadcasterUserId: this.event.broadcasterUserId,
-            chatterHex: this.mentionHexFor?.call(mention.userId),
+            chatterHex: this._mentionHexFor?.call(mention.userId),
           ) ??
           (Theme.of(context).extension<AppTextColors>() ??
                   AppTextColors.standard)

@@ -19,6 +19,7 @@ import 'package:obs_blade/types/enums/settings_keys.dart';
 
 import '../../../../../models/enums/chat_type.dart';
 import 'chat_notice_visibility.dart';
+import 'chat_row_context.dart';
 import 'chat_tombstone.dart';
 import 'chat_scrollback.dart';
 import 'chat_type_brand.dart';
@@ -561,8 +562,7 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
               ? ' -Deleted'
               : chatTombstoneMarker(tombstone),
           highlighted: highlighted,
-          mentionHexFor: twitch.chatterColor,
-          selfDisplayNames: [twitch.user?.login, twitch.user?.displayName],
+          room: ChatRowContext.twitch(twitch),
           onAuthorTap: () =>
               showChatUserCardSheet(context, userId: payload.chatterUserId),
           onMentionTap: (userId) =>
@@ -573,14 +573,15 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
         );
       case YouTubeChatMessage():
         final channelId = payload.authorChannelId;
+        final youTube = ChatRowContext.youTube(
+          GetIt.instance<YouTubeChatStore>(),
+        );
         return YouTubeChatMessageRow(
           message: payload,
           settingsBox: settings,
           leading: badge,
           highlighted: highlighted,
-          selfDisplayNames: [
-            GetIt.instance<YouTubeChatStore>().selfChannelTitle,
-          ],
+          room: youTube,
           onAuthorTap: channelId == null
               ? null
               : () => showYouTubeUserCardSheet(
@@ -594,8 +595,7 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
           /// the row has an author, else Copy when there is text
           onMessageLongPress:
               payload.isTombstoned ||
-                  !((GetIt.instance<YouTubeChatStore>().canWrite &&
-                          channelId != null) ||
+                  !((youTube.canModerate && channelId != null) ||
                       payload.copyText.isNotEmpty)
               ? null
               : () => this._openYouTubeActions(item.key, payload),
@@ -608,8 +608,7 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
           message: payload,
           settingsBox: settings,
           leading: badge,
-          broadcasterId: kick.channelInfo?.userId?.toString(),
-          selfDisplayNames: [kick.selfUsername],
+          room: ChatRowContext.kick(kick),
           highlighted: highlighted,
           onAuthorTap: authorId == null || system
               ? null

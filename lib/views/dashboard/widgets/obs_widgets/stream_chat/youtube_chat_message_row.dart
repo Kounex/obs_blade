@@ -8,6 +8,7 @@ import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/chat_highlight_helper.dart';
 import 'package:obs_blade/utils/icons/jam_icons.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_chrome.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch_chat_message_row.dart';
@@ -85,6 +86,11 @@ class YouTubeChatMessageRow extends StatelessWidget {
   /// on the text's middle line — the combined chat's platform badge.
   final Widget? leading;
 
+  /// The room this row is drawn in ([ChatRowContext]) - when given, it
+  /// supplies [selfDisplayNames] and wins over that parameter, which
+  /// stays for hosts without a room (user cards, tests).
+  final ChatRowContext? room;
+
   const YouTubeChatMessageRow({
     super.key,
     required this.message,
@@ -95,7 +101,11 @@ class YouTubeChatMessageRow extends StatelessWidget {
     this.selfDisplayNames = const [],
     this.showTimestamp = false,
     this.leading,
+    this.room,
   });
+
+  List<String?> get _selfDisplayNames =>
+      this.room?.selfDisplayNames ?? this.selfDisplayNames;
 
   double get _textSize => NativeChatAppearance.textSize(this.settingsBox);
   double get _spacing => NativeChatAppearance.messageSpacing(this.settingsBox);
@@ -190,7 +200,7 @@ class YouTubeChatMessageRow extends StatelessWidget {
           SettingsKeys.ChatHighlightSelfMention.name,
           defaultValue: true,
         ),
-        selfNames: this.selfDisplayNames,
+        selfNames: this._selfDisplayNames,
         keywords: parseChatHighlightKeywords(
           this.settingsBox.get(
             SettingsKeys.ChatHighlightKeywords.name,
