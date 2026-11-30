@@ -51,6 +51,15 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
     final name = selected != null && selected.target is YouTubeChannelTarget
         ? selected.displayName
         : 'This channel';
+
+    /// The own channel answered "live streaming not turned on" - not
+    /// live, and it won't be until that changes
+    if (this._store.isViewingOwnChannel &&
+        this._store.ownLiveStreamingNotEnabled) {
+      return '$name can\'t go live yet: live streaming isn\'t turned on for '
+          'this channel (YouTube Studio → Create → Go live). The chat '
+          'connects on its own once you stream.';
+    }
     final lookupError = this._store.chatError;
     return lookupError != null
         ? '$lookupError - retrying shortly.'

@@ -24,6 +24,7 @@ import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_channel_search_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_entry_name.dart';
+import 'package:obs_blade/utils/youtube/youtube_live_broadcast.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_chat_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_chat_stream.dart';
 import 'package:obs_blade/utils/youtube/youtube_stream_policy.dart';
@@ -64,9 +65,11 @@ const int kYouTubeChatMessageMaxLength = 200;
 class YouTubeChatStore = _YouTubeChatStore with _$YouTubeChatStore;
 
 /// Channel entries re-check for a (new) live stream on this escalating
-/// schedule while nothing is live; the last step repeats. The check is
-/// free (page scrape, a few KB) — only a found watch id spends the
-/// 1-unit `videos.list`.
+/// schedule while nothing is live; the last step repeats. For an added
+/// channel the check is free (page scrape, a few KB) — only a found watch
+/// id spends the 1-unit `videos.list`. The signed-in "You" entry asks
+/// `liveBroadcasts.list` instead (1 unit a check: ~40 units an hour
+/// while it waits on screen; nothing while paused / in the background).
 const List<Duration> kYouTubeLiveRecheckSchedule = [
   Duration(seconds: 20),
   Duration(seconds: 30),
@@ -86,6 +89,12 @@ const List<Duration> kYouTubeLiveRecheckSchedule = [
 /// A page holds up to 500 rows and the page token carries on, so a slower
 /// poll only delays rows, it never drops them.
 const Duration kYouTubeQuietPollCeiling = Duration(seconds: 10);
+
+/// After `liveBroadcasts.list` refused the "You" entry (403: live
+/// streaming not turned on, no live permission) the entry asks again only
+/// this often - not on every recheck (each costs 1 unit, and the answer
+/// rarely changes). "Check now" asks at once.
+const Duration kYouTubeOwnLiveRefusedRecheck = Duration(minutes: 10);
 
 /// The wait before the next `liveChatMessages.list` after [quietPolls]
 /// empty pages in a row ([kYouTubeQuietPollCeiling]).
@@ -247,6 +256,17 @@ const Duration kViewerRefreshInterval = Duration(seconds: 30);
 /// Send refusals while not attached to a live chat — cleared again once
 /// the chat attaches.
 const String _kSendNoStreamText = 'No live stream to send to right now';
+
+/// The "You" entry's live lookup had no answer (network, 5xx, a refresh
+/// that didn't go through) - same words as the `/live` path's
+const String _kOwnLiveCheckFailedText =
+    'Couldn\'t check whether the channel is live';
+
+/// `liveBroadcasts.list` refused the "You" entry (403 other than "live
+/// streaming not turned on": no live permission, a missing scope)
+const String _kOwnLiveRefusedText =
+    'YouTube didn\'t let the app check whether your channel is live '
+    '(signing in again may help)';
 const String _kSendNotConnectedText =
     'Chat is not connected - try again in a moment';
 
@@ -288,6 +308,14 @@ class _ChannelBuffer {
   /// Stream or poll ([YouTubeStreamPolicy]) - per chat, survives a
   /// switch away and back
   YouTubeStreamPolicy? streamPolicy;
+
+  /// The "You" entry: `liveBroadcasts.list` refused (403) - no new
+  /// lookup before this ([kYouTubeOwnLiveRefusedRecheck])
+  DateTime? ownLookupHeldUntil;
+
+  /// What the chat says meanwhile (null: live streaming isn't turned on,
+  /// which [YouTubeChatStore.ownLiveStreamingNotEnabled] tells)
+  String? ownLookupHeldError;
 
   _ChannelBuffer({
     List<YouTubeChatMessage>? messages,
@@ -485,21 +513,38 @@ abstract class _YouTubeChatStore with Store {
         if (channel.target case final YouTubeChannelTarget target)
           (channel.label, target),
     ];
+
+    /// The "You" entry asks `liveBroadcasts.list` (1 unit) - not while
+    /// it is the selected one (that answers from its connection) or held
+    /// after a refusal (its last answer stays)
+    bool ownSkipped(String label) {
+      final held = this._channelBuffers[label]?.ownLookupHeldUntil;
+      return label == this.selectedChannelLabel ||
+          (held != null && this._now().isBefore(held));
+    }
+
     await Future.wait([
       for (final (label, target) in entries)
-        this._liveResolver
-            .resolveLiveVideoId(target)
-            .then((videoId) {
-              runInAction(
-                () => this.channelLivePreview[label] = videoId != null,
-              );
-            })
-            .catchError((Object e) {
-              GeneralHelper.logFailure(
-                'YouTube live preview failed for $label',
-                e,
-              );
-            }),
+        if (!this._findsOwnBroadcasts(label) || !ownSkipped(label))
+          (this._findsOwnBroadcasts(label)
+                  ? this._ownLiveVideoId()
+                  : this._liveResolver.resolveLiveVideoId(target))
+              .then((videoId) {
+                runInAction(
+                  () => this.channelLivePreview[label] = videoId != null,
+                );
+              })
+              .catchError((Object e) {
+                /// The own channel can't go live - not a failure
+                if (e is YouTubeLiveStreamingNotEnabledException) {
+                  runInAction(() => this.channelLivePreview[label] = false);
+                  return;
+                }
+                GeneralHelper.logFailure(
+                  'YouTube live preview failed for $label',
+                  e,
+                );
+              }),
     ]);
     runInAction(() {
       final labels = {for (final (label, _) in entries) label};
@@ -611,6 +656,24 @@ abstract class _YouTubeChatStore with Store {
   /// Not set when the lookup failed (that retries on the next launch).
   @observable
   bool signedInWithoutChannel = false;
+
+  /// The own channel can't go live: `liveBroadcasts.list` answered 403
+  /// `liveStreamingNotEnabled` (a viewer / mod who never streams, or live
+  /// streaming not turned on yet). The "You" entry's empty state says so.
+  @observable
+  bool ownLiveStreamingNotEnabled = false;
+
+  /// [ownLiveStreamingNotEnabled] went to the log once this session (a
+  /// viewer's "You" entry asks every 10 min)
+  bool _loggedLiveStreamingNotEnabled = false;
+
+  /// Whether the [label] entry finds its live stream with
+  /// `liveBroadcasts.list` (the signed-in account's own channel) rather
+  /// than the channel's `/live` page.
+  bool _findsOwnBroadcasts(String label) =>
+      this.isOwnChannel(label) &&
+      this.isSignedIn &&
+      !this.signedInWithoutChannel;
 
   /// [signedInWithoutChannel], mirrored to the settings box: the activity
   /// feed's status banner reads it without creating this store (that
@@ -875,6 +938,7 @@ abstract class _YouTubeChatStore with Store {
     final channelId = auth?.channelId;
     final target = channelId == null ? null : parseYouTubeTarget(channelId);
     runInAction(() {
+      if (target == null) this.ownLiveStreamingNotEnabled = false;
       this.ownChannel = target == null
           ? null
           : YouTubeChatChannel(
@@ -1146,6 +1210,93 @@ abstract class _YouTubeChatStore with Store {
     });
   }
 
+  /// The own channel's live video from `liveBroadcasts.list` (1 unit):
+  /// the most recently started broadcast on air, not [skipVideoId] (the
+  /// chat that just ended) - [pickOwnLiveBroadcast]. Null: nothing live.
+  /// A 401 (token rejected before our clock expired it) refreshes the
+  /// token and asks once more; a dead grant throws the refresh's
+  /// [YouTubeAuthException].
+  Future<String?> _ownLiveVideoId({String? skipVideoId}) async {
+    Future<List<YouTubeLiveBroadcast>> list() async => this._chatService
+        .listActiveBroadcasts(accessToken: await this._validAccessToken());
+    List<YouTubeLiveBroadcast> broadcasts;
+    try {
+      broadcasts = await list();
+    } on YouTubeForbiddenException catch (e) {
+      if (e.statusCode != 401) rethrow;
+      await this._expireRejectedToken(e);
+      broadcasts = await list();
+    }
+    final live = broadcasts.where((b) => b.isOnAir).toList();
+    if (live.length > 1) {
+      GeneralHelper.advLog(
+        'YouTube: ${live.length} own broadcasts live - the chat follows the '
+        'most recently started',
+        level: LogLevel.Info,
+        includeInLogs: true,
+      );
+    }
+    return pickOwnLiveBroadcast(broadcasts, skipVideoId: skipVideoId)?.id;
+  }
+
+  /// A failed own-channel lookup ([_ownLiveVideoId]) → the pass outcome.
+  /// Copy matches the `/live` path's ("Couldn't check ...") where the
+  /// answer is just unknown.
+  Future<_PassOutcome> _ownLookupFailed(
+    Object e,
+    _ChannelBuffer buffer, {
+    required bool Function() superseded,
+    required void Function(Object e) quotaExhausted,
+    required void Function(String message) retrying,
+  }) async {
+    if (e is _StaleYouTubeSession) return _PassOutcome.stopped;
+    if (e is YouTubeAuthException) {
+      /// The refresh's dead grant ends the session ("You" goes away)
+      if (await this._endSessionIfDead(e) || superseded()) {
+        return _PassOutcome.stopped;
+      }
+      GeneralHelper.logFailure('YouTube own live lookup failed', e);
+      runInAction(() => this.chatError = _kOwnLiveCheckFailedText);
+      return _PassOutcome.offline;
+    }
+    if (e is YouTubeQuotaExceededException) {
+      quotaExhausted(e);
+      return _PassOutcome.stopped;
+    }
+    if (e is YouTubeRateLimitedException) {
+      GeneralHelper.logFailure('YouTube own live lookup throttled', e);
+      retrying('YouTube is busy - retrying');
+      return _PassOutcome.retry;
+    }
+    if (e is YouTubeForbiddenException) {
+      final notEnabled = e is YouTubeLiveStreamingNotEnabledException;
+      if (!notEnabled || !this._loggedLiveStreamingNotEnabled) {
+        GeneralHelper.logFailure(
+          notEnabled
+              ? 'YouTube: live streaming isn\'t turned on for the own channel'
+              : 'YouTube own live lookup refused',
+          e,
+        );
+      }
+      if (notEnabled) this._loggedLiveStreamingNotEnabled = true;
+      buffer.ownLookupHeldUntil = this._now().add(
+        kYouTubeOwnLiveRefusedRecheck,
+      );
+      buffer.ownLookupHeldError = notEnabled ? null : _kOwnLiveRefusedText;
+      runInAction(() {
+        this.ownLiveStreamingNotEnabled = notEnabled;
+        this.chatError = buffer.ownLookupHeldError;
+      });
+      return _PassOutcome.offline;
+    }
+
+    /// Network / 5xx: unknown, not offline - the recheck schedule asks
+    /// again, the reason stays visible meanwhile
+    GeneralHelper.logFailure('YouTube own live lookup failed', e);
+    runInAction(() => this.chatError = _kOwnLiveCheckFailedText);
+    return _PassOutcome.offline;
+  }
+
   /// The read transport. One pass of [_attachAndPoll] resolves the entry's
   /// live chat and polls it until it ends or fails. Video entries stop
   /// there (terminal `offline`); channel entries wait on
@@ -1201,6 +1352,8 @@ abstract class _YouTubeChatStore with Store {
   @action
   void recheckLiveNow() {
     if (!this.awaitingLiveStream) return;
+    final buffer = this._channelBuffers[this.selectedChannelLabel];
+    buffer?.ownLookupHeldUntil = null;
     this.connectChat();
   }
 
@@ -1319,6 +1472,42 @@ abstract class _YouTubeChatStore with Store {
       switch (target) {
         case YouTubeVideoTarget(:final videoId):
           buffer.videoId = videoId;
+        case YouTubeChannelTarget() when this._findsOwnBroadcasts(label):
+
+          /// The signed-in "You" entry: the official `liveBroadcasts.list`
+          /// instead of the `/live` page (C1, 2026-11-30)
+          final held = buffer.ownLookupHeldUntil;
+          if (held != null && this._now().isBefore(held)) {
+            runInAction(() => this.chatError = buffer.ownLookupHeldError);
+            return _PassOutcome.offline;
+          }
+          buffer.ownLookupHeldUntil = null;
+          buffer.ownLookupHeldError = null;
+          final String? liveVideoId;
+          try {
+            liveVideoId = await this._ownLiveVideoId(
+              skipVideoId: buffer.endedVideoId,
+            );
+          } catch (e) {
+            if (superseded()) return _PassOutcome.stopped;
+            return this._ownLookupFailed(
+              e,
+              buffer,
+              superseded: superseded,
+              quotaExhausted: quotaExhausted,
+              retrying: retrying,
+            );
+          }
+          if (superseded()) return _PassOutcome.stopped;
+          runInAction(() {
+            this.chatError = null;
+            this.ownLiveStreamingNotEnabled = false;
+          });
+          if (liveVideoId == null) return _PassOutcome.offline;
+          if (buffer.videoId != null && buffer.videoId != liveVideoId) {
+            buffer.nextPageToken = null;
+          }
+          buffer.videoId = liveVideoId;
         case YouTubeChannelTarget():
           final String? liveVideoId;
           try {

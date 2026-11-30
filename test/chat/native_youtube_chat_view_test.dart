@@ -150,6 +150,28 @@ void main() {
     expect(find.textContaining(ownId), findsNothing);
   });
 
+  testWidgets('own channel without live streaming says it can\'t go live '
+      'yet and where to turn it on', (tester) async {
+    store.ownChannel = YouTubeChatChannel(
+      label: kYouTubeOwnChannelLabel,
+      target: parseYouTubeTarget('UCKp5ownchannel000000000')!,
+      isOwn: true,
+      title: 'Brand Channel',
+    );
+    store.selectedChannelLabel = kYouTubeOwnChannelLabel;
+    store.awaitingLiveStream = true;
+    store.ownLiveStreamingNotEnabled = true;
+    await tester.pumpWidget(wrap());
+    await tester.pump();
+
+    expect(
+      find.textContaining('Brand Channel can\'t go live yet'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('YouTube Studio'), findsOneWidget);
+    expect(find.text('Check now'), findsOneWidget);
+  });
+
   testWidgets('error with an empty buffer shows the error and a retry', (
     tester,
   ) async {

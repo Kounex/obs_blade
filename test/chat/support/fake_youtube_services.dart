@@ -6,6 +6,7 @@ import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_device_code.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_token.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
+import 'package:obs_blade/utils/youtube/youtube_live_broadcast.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_chat_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_chat_stream.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_resolver.dart';
@@ -181,6 +182,33 @@ class FakeYouTubeLiveChatService extends YouTubeLiveChatService {
   final List<String> fetchChannelCalls = <String>[];
   YouTubeChannelInfo? fetchChannelResult;
   Object? fetchChannelThrows;
+
+  /// Scripted `liveBroadcasts.list` answers (the "You" entry's live
+  /// lookup): each call takes the next one - a `List<YouTubeLiveBroadcast>`
+  /// or an exception to throw - and the last one repeats. Default: no
+  /// broadcast on air (Google answers `items: []`).
+  List<Object> broadcastAnswers = <Object>[const <YouTubeLiveBroadcast>[]];
+  int _nextBroadcastAnswer = 0;
+
+  /// Access token per `liveBroadcasts.list` call
+  final List<String> broadcastTokens = <String>[];
+
+  int get broadcastCalls => this.broadcastTokens.length;
+
+  @override
+  Future<List<YouTubeLiveBroadcast>> listActiveBroadcasts({
+    required String accessToken,
+  }) async {
+    this.broadcastTokens.add(accessToken);
+    final answers = this.broadcastAnswers;
+    final answer =
+        answers[this._nextBroadcastAnswer < answers.length
+            ? this._nextBroadcastAnswer
+            : answers.length - 1];
+    this._nextBroadcastAnswer++;
+    if (answer is Exception) throw answer;
+    return answer as List<YouTubeLiveBroadcast>;
+  }
 
   @override
   Future<String?> getActiveLiveChatId(
@@ -525,3 +553,22 @@ class FakeChatStream {
     return this._controller.close();
   }
 }
+
+/// A `liveBroadcast` as `liveBroadcasts.list` returns it (status from
+/// Google's lifeCycleStatus list; a `live` one carries actualStartTime)
+YouTubeLiveBroadcast fakeBroadcast(
+  String videoId, {
+  String status = 'live',
+  String privacy = 'public',
+  DateTime? startedAt,
+  DateTime? endedAt,
+}) => YouTubeLiveBroadcast(
+  id: videoId,
+  lifeCycleStatus: status,
+  privacyStatus: privacy,
+  liveChatId: 'chat-$videoId',
+  channelId: 'UCownchannel000000000000',
+  actualStartTime:
+      startedAt ?? (status == 'live' ? DateTime.utc(2026, 11, 30, 18) : null),
+  actualEndTime: endedAt,
+);

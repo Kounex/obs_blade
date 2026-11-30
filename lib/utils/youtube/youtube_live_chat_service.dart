@@ -6,6 +6,7 @@ import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
+import 'package:obs_blade/utils/youtube/youtube_live_broadcast.dart';
 import 'package:obs_blade/utils/youtube/youtube_live_chat_stream.dart';
 import 'package:obs_blade/utils/renewing_http_client.dart';
 import 'package:obs_blade/utils/youtube/youtube_quota_meter.dart';
@@ -103,7 +104,16 @@ class YouTubeApiException implements Exception {
   final Object? cause;
   final int? statusCode;
 
-  const YouTubeApiException(this.message, {this.cause, this.statusCode});
+  /// Google's `errors[0].reason` (`quotaExceeded`,
+  /// `insufficientLivePermissions`, ...), when the body had one
+  final String? reason;
+
+  const YouTubeApiException(
+    this.message, {
+    this.cause,
+    this.statusCode,
+    this.reason,
+  });
 
   @override
   String toString() =>
@@ -117,6 +127,7 @@ class YouTubeQuotaExceededException extends YouTubeApiException {
     super.message, {
     super.cause,
     super.statusCode,
+    super.reason,
   });
 }
 
@@ -130,6 +141,7 @@ class YouTubeRateLimitedException extends YouTubeApiException {
     super.message, {
     super.cause,
     super.statusCode,
+    super.reason,
   });
 }
 
@@ -140,6 +152,21 @@ class YouTubeForbiddenException extends YouTubeApiException {
     super.message, {
     super.cause,
     super.statusCode,
+    super.reason,
+  });
+}
+
+/// `liveBroadcasts.list` 403 `liveStreamingNotEnabled`: "The user that
+/// authorized the request is not enabled to stream live video on
+/// YouTube" - the channel can't be live (a viewer / mod who never
+/// streamed, or live streaming not turned on yet in YouTube Studio).
+class YouTubeLiveStreamingNotEnabledException
+    extends YouTubeForbiddenException {
+  const YouTubeLiveStreamingNotEnabledException(
+    super.message, {
+    super.cause,
+    super.statusCode,
+    super.reason,
   });
 }
 
@@ -149,6 +176,7 @@ class YouTubeChatEndedException extends YouTubeApiException {
     super.message, {
     super.cause,
     super.statusCode,
+    super.reason,
   });
 }
 
@@ -465,6 +493,48 @@ class YouTubeLiveChatService {
     }
   }
 
+  /// `liveBroadcasts.list` — the signed-in channel's broadcasts that are
+  /// on air (1 quota unit, OAuth only; scope `youtube` covers it). How
+  /// the "You" entry finds its live stream, instead of the `/live` page.
+  ///
+  /// `broadcastStatus=active` rather than `mine=true`: the filters are
+  /// exclusive ("specify exactly one"), both cover the authorized
+  /// channel (Google's own ListBroadcasts sample filters by status
+  /// alone), and `mine` lists every broadcast the channel ever had in an
+  /// undocumented order, 50 a page at most - a live one could sit on a
+  /// later page. `broadcastType=all` adds persistent ("Stream now")
+  /// broadcasts to the default `event`. Pick with [pickOwnLiveBroadcast].
+  /// A Brand Account: the token belongs to the channel picked at
+  /// sign-in, so this lists that channel's broadcasts.
+  ///
+  /// Errors: [YouTubeLiveStreamingNotEnabledException] (403
+  /// `liveStreamingNotEnabled`), [YouTubeForbiddenException] (401 token
+  /// rejected; 403 `insufficientLivePermissions` / a missing scope),
+  /// [YouTubeQuotaExceededException], [YouTubeRateLimitedException].
+  Future<List<YouTubeLiveBroadcast>> listActiveBroadcasts({
+    required String accessToken,
+  }) async {
+    final response = await this._client.get(
+      this._uri('liveBroadcasts', {
+        'part': 'id,snippet,status',
+        'broadcastStatus': 'active',
+        'broadcastType': 'all',
+        'maxResults': '50',
+      }),
+      headers: this._headers(accessToken: accessToken),
+    );
+    if (response.statusCode != 200) {
+      throw YouTubeLiveChatService._errorFor(
+        response,
+        'Checking your live broadcasts',
+      );
+    }
+    final body = json.decode(response.body);
+    final items = body is Map ? body['items'] : null;
+    if (items is! List) return const [];
+    return [for (final item in items) ?YouTubeLiveBroadcast.fromJson(item)];
+  }
+
   /// `videos.list?part=liveStreamingDetails` — resolves a video id's
   /// `activeLiveChatId` and `concurrentViewers` (1 quota unit total,
   /// both fields ride the same call). Empty details = not live / no
@@ -593,6 +663,7 @@ class YouTubeLiveChatService {
         message,
         cause: response.body,
         statusCode: response.statusCode,
+        reason: reason,
       );
     }
 
@@ -603,6 +674,7 @@ class YouTubeLiveChatService {
         message,
         cause: response.body,
         statusCode: response.statusCode,
+        reason: reason,
       );
     }
     if (reason == 'quotaExceeded' || reason == 'dailyLimitExceeded') {
@@ -610,6 +682,15 @@ class YouTubeLiveChatService {
         message,
         cause: response.body,
         statusCode: response.statusCode,
+        reason: reason,
+      );
+    }
+    if (reason == 'liveStreamingNotEnabled') {
+      return YouTubeLiveStreamingNotEnabledException(
+        message,
+        cause: response.body,
+        statusCode: response.statusCode,
+        reason: reason,
       );
     }
     if (response.statusCode == 401 || response.statusCode == 403) {
@@ -617,12 +698,14 @@ class YouTubeLiveChatService {
         message,
         cause: response.body,
         statusCode: response.statusCode,
+        reason: reason,
       );
     }
     return YouTubeApiException(
       message,
       cause: response.body,
       statusCode: response.statusCode,
+      reason: reason,
     );
   }
 }

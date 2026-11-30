@@ -361,6 +361,28 @@ mixin _$YouTubeChatStore on _YouTubeChatStore, Store {
     );
   }
 
+  late final _$ownLiveStreamingNotEnabledAtom = Atom(
+    name: '_YouTubeChatStore.ownLiveStreamingNotEnabled',
+    context: context,
+  );
+
+  @override
+  bool get ownLiveStreamingNotEnabled {
+    _$ownLiveStreamingNotEnabledAtom.reportRead();
+    return super.ownLiveStreamingNotEnabled;
+  }
+
+  @override
+  set ownLiveStreamingNotEnabled(bool value) {
+    _$ownLiveStreamingNotEnabledAtom.reportWrite(
+      value,
+      super.ownLiveStreamingNotEnabled,
+      () {
+        super.ownLiveStreamingNotEnabled = value;
+      },
+    );
+  }
+
   late final _$selectedChannelLabelAtom = Atom(
     name: '_YouTubeChatStore.selectedChannelLabel',
     context: context,
@@ -705,6 +727,7 @@ activePoll: ${activePoll},
 moderators: ${moderators},
 ownChannel: ${ownChannel},
 signedInWithoutChannel: ${signedInWithoutChannel},
+ownLiveStreamingNotEnabled: ${ownLiveStreamingNotEnabled},
 selectedChannelLabel: ${selectedChannelLabel},
 pollingPaused: ${pollingPaused},
 nativeChannels: ${nativeChannels},
