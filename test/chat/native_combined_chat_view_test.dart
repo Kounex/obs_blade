@@ -895,8 +895,9 @@ void main() {
     });
   });
 
-  /// 2026-11-30 (batch B2): combined search rows get each platform's room
-  /// ([ChatRowContext]) like the combined timeline's rows.
+  /// 2026-11-30 (batch B2): combined rows get each platform's room
+  /// ([ChatRowContext]) - the search's rows like the timeline's, and the
+  /// timeline's Twitch notices like the Twitch view's.
   group('combined rows carry their room', () {
     ChatMessageEvent twitchText(String id, String text) =>
         twitchMessage(id).copyWith(
@@ -1010,6 +1011,50 @@ void main() {
         });
       }
       expect(mentionColor, const Color(0xFF00FF00));
+    });
+
+    testWidgets('timeline: a mention in a Twitch notice takes the '
+        'chatter\'s color and opens their card, as in the Twitch view', (
+      tester,
+    ) async {
+      twitchLive();
+      twitch.appendChatMessageForTest(
+        twitchText('a1', 'hi').copyWith(color: '#00FF00'),
+      );
+      twitch.appendChatNotificationForTest(
+        twitchNotice('n1', 'Bob').copyWith(
+          message: const ChatMessageText(
+            text: 'thanks @Alice',
+            fragments: [
+              ChatMessageFragment(type: 'text', text: 'thanks '),
+              ChatMessageFragment(
+                type: 'mention',
+                text: '@Alice',
+                mention: ChatFragmentMention(
+                  userId: 'a1',
+                  userLogin: 'alice',
+                  userName: 'Alice',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(wrap(const NativeCombinedChatView()));
+      await tester.pump();
+
+      /// A tappable mention is its own Text inside a Pressable
+      final mention = tester.widget<Text>(
+        find.descendant(
+          of: find.descendant(
+            of: find.byType(TwitchChatNotificationRow),
+            matching: find.byType(Pressable),
+          ),
+          matching: find.text('@Alice'),
+        ),
+      );
+      expect(mention.style?.color, const Color(0xFF00FF00));
     });
 
     testWidgets('Twitch: a live delete dims the open result', (tester) async {

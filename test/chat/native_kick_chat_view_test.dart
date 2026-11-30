@@ -435,6 +435,43 @@ void main() {
     },
   );
 
+  /// 2026-11-30 (batch B2 sibling): the card's history rows missed the
+  /// channel's broadcaster id, so channel 7TV emotes stayed text there.
+  testWidgets('the user card history renders channel 7TV emotes', (
+    tester,
+  ) async {
+    emoteService.sevenTvKickChannel = {
+      'Kappa': const ThirdPartyEmote(
+        name: 'Kappa',
+        imageUrl: 'https://cdn.7tv.app/emote/kappa/2x.webp',
+      ),
+    };
+    await emoteStore.fetch(broadcasterId: '1101', isKick: true);
+    store.channelInfo = const KickChannelInfo(
+      id: 5,
+      userId: 1101,
+      slug: 'streamer',
+      chatroom: KickChatroom(id: 42),
+    );
+    store.chatConnection = KickChatConnectionState.connected;
+    store.messages.add(
+      kickMessage('m1', senderId: 7, username: 'Viewer1', content: 'hi Kappa'),
+    );
+    await tester.pumpWidget(wrap());
+    await tester.pump();
+
+    await tester.tap(find.text('Viewer1').first);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(KickUserCardSheet),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'signed in: author tap fetches the profile and renders the avatar',
     (tester) async {

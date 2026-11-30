@@ -13,6 +13,7 @@ import 'package:obs_blade/utils/kick/kick_auth_service.dart'
     show KickUserIdentity;
 import 'package:obs_blade/utils/modal_handler.dart';
 import 'package:obs_blade/utils/styling_helper.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/kick_chat_message_row.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_appearance.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_chrome.dart';
@@ -148,6 +149,10 @@ class _KickUserCardSheetState extends State<KickUserCardSheet> {
                   message: entry.message,
                   settingsBox: settingsBox,
                   showTimestamp: true,
+
+                  /// The card lists the current channel's messages -
+                  /// its channel 7TV emotes key on the room's owner
+                  broadcasterId: ChatRowContext.kick(this._store).broadcasterId,
                 );
               },
             ),

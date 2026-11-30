@@ -541,10 +541,18 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
               child: TwitchChatNotificationRow(
                 event: payload.event,
                 settingsBox: settings,
+
+                /// Same as the Twitch view: mentions in the attached
+                /// message take the chatter's color and open their card
+                mentionHexFor: ChatRowContext.twitch(
+                  GetIt.instance<TwitchChatStore>(),
+                ).mentionHexFor,
                 onAuthorTap: () => showChatUserCardSheet(
                   context,
                   userId: payload.event.chatterUserId,
                 ),
+                onMentionTap: (userId) =>
+                    showChatUserCardSheet(context, userId: userId),
               ),
             ),
           ],
