@@ -19,6 +19,7 @@ import 'package:obs_blade/models/youtube_auth.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/combined_chat.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
+import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/stores/views/youtube_chat.dart';
 import 'package:obs_blade/types/classes/chat/chat_ban_entry.dart';
@@ -149,7 +150,12 @@ void main() {
       ..registerSingleton<TwitchChatStore>(twitch)
       ..registerSingleton<YouTubeChatStore>(youTube)
       ..registerSingleton<KickChatStore>(kick)
-      ..registerSingleton<CombinedChatStore>(combined);
+      ..registerSingleton<CombinedChatStore>(combined)
+      /// Registered at app start; Kick rows with a broadcaster id (the
+      /// combined search's, since batch B2) look up channel emotes in it
+      ..registerSingleton<ThirdPartyEmoteStore>(
+        ThirdPartyEmoteStore(service: FakeThirdPartyEmoteService()),
+      );
     toasts = <String>[];
   });
 
