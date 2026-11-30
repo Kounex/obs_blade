@@ -8,32 +8,37 @@ import 'package:mobx/mobx.dart';
 import '../../../../../models/enums/chat_type.dart';
 import '../../../../../shared/design/design.dart';
 import '../../../../../utils/stream_info/twitch_poll_controller.dart';
+import '../../../../../utils/stream_info/twitch_prediction_controller.dart';
 import '../../../../../utils/stream_info/twitch_vote_controller.dart';
 import 'chat_type_brand.dart';
 import 'twitch_poll_banner.dart';
+import 'twitch_prediction_banner.dart';
 
 /// Vertical step between stacked chat banners (votes, pins): a collapsed
 /// banner's height plus a gap - same as `CombinedPinStack.kStackStep`.
 const double kChatBannerStackStep = 48.0;
 
-/// The own channel's running poll (and later prediction) over the
-/// Twitch timeline - one collapsed line each, stacked at the top, with the
-/// pinned message(s) below them: [builder] gets the offset the pins start
-/// at. Only on the own channel ([enabled]) - polls are the broadcaster's.
-/// Attaches the app-lived controllers (GetIt) - created here, where the
-/// Twitch store is already up - and follows the session.
+/// The own channel's running poll and prediction over the Twitch
+/// timeline - one collapsed line each, stacked at the top (poll first),
+/// with the pinned message(s) below them: [builder] gets the offset the
+/// pins start at. Only on the own channel ([enabled]) - polls and
+/// predictions are the broadcaster's. Attaches the app-lived controllers
+/// (GetIt) - created here, where the Twitch store is already up - and
+/// follows the session.
 class TwitchVoteBannerStack extends StatefulWidget {
   final bool enabled;
   final Widget Function(BuildContext context, double topOffset) builder;
 
-  /// Replaces the app's controller (tests, widget shots)
+  /// Replace the app's controllers (tests, widget shots)
   final TwitchPollController? polls;
+  final TwitchPredictionController? predictions;
 
   const TwitchVoteBannerStack({
     super.key,
     required this.enabled,
     required this.builder,
     this.polls,
+    this.predictions,
   });
 
   @override
@@ -42,7 +47,8 @@ class TwitchVoteBannerStack extends StatefulWidget {
 
 class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
   TwitchPollController? _polls;
-  ReactionDisposer? _session;
+  TwitchPredictionController? _predictions;
+  final List<ReactionDisposer> _sessions = [];
 
   @override
   void initState() {
@@ -54,38 +60,50 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
   void didUpdateWidget(covariant TwitchVoteBannerStack oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.enabled != this.widget.enabled ||
-        oldWidget.polls != this.widget.polls) {
+        oldWidget.polls != this.widget.polls ||
+        oldWidget.predictions != this.widget.predictions) {
       this._detach();
       this._attach();
     }
   }
 
-  void _attach() {
-    if (!this.widget.enabled) return;
-    final polls =
-        this.widget.polls ??
-        (GetIt.instance.isRegistered<TwitchPollController>()
-            ? GetIt.instance<TwitchPollController>()
-            : null);
-    this._polls = polls;
-    if (polls == null) return;
-    polls.addListener(this._changed);
+  static T? _registered<T extends Object>() =>
+      GetIt.instance.isRegistered<T>() ? GetIt.instance<T>() : null;
+
+  void _follow(TwitchVoteController controller) {
+    controller.addListener(this._changed);
 
     /// The session key is observable (the store's user): a sign-out or
     /// another account resets the controller; a scope upgrade arrives
     /// with the EventSub reconnect (the controller's resync)
-    this._session = reaction<String?>(
-      (_) => polls.backend.sessionKey,
-      (_) => polls.syncSession(),
-      fireImmediately: true,
+    this._sessions.add(
+      reaction<String?>(
+        (_) => controller.backend.sessionKey,
+        (_) => controller.syncSession(),
+        fireImmediately: true,
+      ),
     );
   }
 
+  void _attach() {
+    if (!this.widget.enabled) return;
+    final polls = this._polls =
+        this.widget.polls ?? _registered<TwitchPollController>();
+    final predictions = this._predictions =
+        this.widget.predictions ?? _registered<TwitchPredictionController>();
+    if (polls != null) this._follow(polls);
+    if (predictions != null) this._follow(predictions);
+  }
+
   void _detach() {
-    this._session?.call();
-    this._session = null;
+    for (final dispose in this._sessions) {
+      dispose();
+    }
+    this._sessions.clear();
     this._polls?.removeListener(this._changed);
+    this._predictions?.removeListener(this._changed);
     this._polls = null;
+    this._predictions = null;
   }
 
   void _changed() {
@@ -98,14 +116,24 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
     super.dispose();
   }
 
+  bool _shows(TwitchVoteController? controller) =>
+      controller != null &&
+      (controller.current != null || controller.result != null);
+
   @override
   Widget build(BuildContext context) {
     final polls = this._polls;
+    final predictions = this._predictions;
     final banners = <Widget>[
-      if (polls != null && (polls.current != null || polls.result != null))
+      if (this._shows(polls))
         TwitchPollBanner(
           key: const ValueKey('twitch-poll-banner'),
-          controller: polls,
+          controller: polls!,
+        ),
+      if (this._shows(predictions))
+        TwitchPredictionBanner(
+          key: const ValueKey('twitch-prediction-banner'),
+          controller: predictions!,
         ),
     ];
     final child = this.widget.builder(

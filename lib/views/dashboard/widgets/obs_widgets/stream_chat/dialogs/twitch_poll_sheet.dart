@@ -487,78 +487,31 @@ class TwitchVoteStartButton extends StatelessWidget {
         onTap: this.busy ? null : this.onTap,
         child: Opacity(
           opacity: this.onTap != null || this.busy ? 1.0 : 0.4,
-          child: Container(
-            constraints: const BoxConstraints(
-              minWidth: 120.0,
-              minHeight: kMinInteractiveDimensionCupertino,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent,
-              borderRadius: AppRadius.pill,
-            ),
-            child: this.busy
-                ? CupertinoActivityIndicator(color: onAccent)
-                : Text(
-                    this.label,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: onAccent,
+          child: IntrinsicWidth(
+            child: Container(
+              constraints: const BoxConstraints(
+                minWidth: 120.0,
+                minHeight: kMinInteractiveDimensionCupertino,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: accent,
+                borderRadius: AppRadius.pill,
+              ),
+              child: this.busy
+                  ? CupertinoActivityIndicator(color: onAccent)
+                  : Text(
+                      this.label,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: onAccent,
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
       ),
-    );
-  }
-}
-
-/// "Poll…" in the channel mod sheet on the own Twitch channel: pops the
-/// mod sheet and opens the poll sheet on [hostContext] (the chat view).
-/// Names the running poll when there is one.
-class TwitchPollEntryRow extends StatefulWidget {
-  final BuildContext? hostContext;
-
-  const TwitchPollEntryRow({super.key, required this.hostContext});
-
-  @override
-  State<TwitchPollEntryRow> createState() => _TwitchPollEntryRowState();
-}
-
-class _TwitchPollEntryRowState extends State<TwitchPollEntryRow> {
-  TwitchPollController? get _controller =>
-      GetIt.instance.isRegistered<TwitchPollController>()
-      ? GetIt.instance<TwitchPollController>()
-      : null;
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = this._controller;
-    if (controller == null) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
-        final current = controller.current;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const ChannelModSectionHeader('Polls'),
-            ChannelModActionRow(
-              key: const Key('twitch-poll-entry'),
-              icon: CupertinoIcons.chart_bar_alt_fill,
-              label: current == null
-                  ? 'Poll…'
-                  : 'Poll running: ${current.title}',
-              onTap: () {
-                final host = this.widget.hostContext ?? context;
-                Navigator.of(context).pop();
-                showTwitchPollSheet(host);
-              },
-            ),
-          ],
-        );
-      },
     );
   }
 }
