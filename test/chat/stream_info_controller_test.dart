@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/types/classes/chat/stream_info.dart';
+import 'package:obs_blade/types/classes/obs_request_ack.dart';
+import 'package:obs_blade/types/enums/request_type.dart';
+import 'package:obs_blade/utils/stream_info/obs_chapter_port.dart';
 import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
 import 'package:obs_blade/utils/stream_info/stream_info_controller.dart';
 
@@ -11,14 +14,23 @@ import 'support/fake_stream_info.dart';
 void main() {
   late FakeStreamInfoBackend backend;
   late StreamInfoController controller;
+  var created = false;
+
+  late FakeObsChapterPort obs;
 
   StreamInfoController make({StreamInfoAccess? access}) {
     if (access != null) backend.accessState.value = access;
-    return controller = StreamInfoController(backend)..syncSession();
+    return controller = StreamInfoController(backend, obs: obs)..syncSession();
   }
 
-  setUp(() => backend = FakeStreamInfoBackend());
-  tearDown(() => controller.dispose());
+  setUp(() {
+    backend = FakeStreamInfoBackend();
+    obs = FakeObsChapterPort();
+    created = false;
+  });
+  tearDown(() {
+    if (created) controller.dispose();
+  });
 
   group('load', () {
     test('fills info and the title draft', () async {
@@ -247,6 +259,157 @@ void main() {
       await controller.search('cel');
       expect(controller.results, isEmpty);
       expect(controller.searchError?.kind, StreamToolFailure.failed);
+    });
+  });
+
+  group('marker + chapter', () {
+    test('live, OBS not connected: a Twitch marker with the note; no OBS '
+        'line', () async {
+      make();
+      await pumpEventQueue();
+      expect(controller.markerActionEnabled, isTrue);
+      await controller.addMarker('  big play  ');
+      expect(backend.markers, ['big play']);
+      expect(obs.chapters, isEmpty);
+      final outcome = controller.markerOutcome!;
+      expect(outcome.platformOk, isTrue);
+      expect(outcome.positionSeconds, 244);
+      expect(outcome.obs, isNull);
+      expect(formatStreamPosition(244), '4:04');
+      expect(formatStreamPosition(3723), '1:02:03');
+    });
+
+    test('live + recording: both asked at once, each result kept (marker '
+        'refused for no VOD, chapter added)', () async {
+      obs.stateValue.value = ObsChapterState.ready;
+      backend.markerAnswer = const StreamToolException(StreamToolFailure.noVod);
+      make();
+      await pumpEventQueue();
+      final gate = obs.gate = Completer<void>();
+      final running = controller.addMarker('');
+      await pumpEventQueue();
+      expect(controller.markerRunning, isTrue);
+      expect(controller.markerActionEnabled, isFalse);
+      expect(backend.markers, [null], reason: 'asked before OBS answered');
+      gate.complete();
+      await running;
+
+      final outcome = controller.markerOutcome!;
+      expect(outcome.platformOk, isFalse);
+      expect(outcome.platformError?.kind, StreamToolFailure.noVod);
+      expect(outcome.obs, ObsChapterResult.added);
+      expect(obs.chapters, [null]);
+      expect(
+        streamToolFailureText(ChatType.Twitch, outcome.platformError!),
+        contains('Store past broadcasts'),
+      );
+    });
+
+    test('not live, not recording: disabled; not live but recording: only '
+        'the chapter, the Twitch line says why', () async {
+      backend.loadAnswer = const StreamInfoSnapshot(title: 't', isLive: false);
+      make();
+      await pumpEventQueue();
+      expect(controller.markerActionEnabled, isFalse);
+      await controller.addMarker('x');
+      expect(controller.markerOutcome, isNull);
+
+      obs.stateValue.value = ObsChapterState.ready;
+      expect(controller.markerActionEnabled, isTrue);
+      await controller.addMarker('x');
+      expect(backend.markers, isEmpty);
+      expect(
+        controller.markerOutcome?.platformError?.kind,
+        StreamToolFailure.notLive,
+      );
+      expect(controller.markerOutcome?.obs, ObsChapterResult.added);
+    });
+
+    test('a marker refused as not live marks the stream offline', () async {
+      backend.markerAnswer = const StreamToolException(
+        StreamToolFailure.notLive,
+      );
+      make();
+      await pumpEventQueue();
+      await controller.addMarker('');
+      expect(controller.info?.isLive, isFalse);
+      expect(controller.markerActionEnabled, isFalse);
+    });
+
+    test(
+      'OBS connected but paused / old OBS: the chapter line says so',
+      () async {
+        obs
+          ..stateValue.value = ObsChapterState.paused
+          ..answer = ObsChapterResult.paused;
+        make();
+        await pumpEventQueue();
+        await controller.addMarker('');
+        expect(controller.markerOutcome?.platformOk, isTrue);
+        expect(
+          obsChapterResultText(controller.markerOutcome?.obs),
+          contains('paused'),
+        );
+        expect(
+          obsChapterResultText(ObsChapterResult.unsupportedFormat),
+          'Chapter not supported by this recording format (Hybrid MP4 or '
+          'Hybrid MOV only)',
+        );
+        expect(obsChapterResultText(ObsChapterResult.notConnected), isNull);
+      },
+    );
+
+    test('a result landing after a sign-out is dropped', () async {
+      make();
+      await pumpEventQueue();
+      final gate = backend.markerGate = Completer<void>();
+      final running = controller.addMarker('');
+      backend.signInAs(null);
+      controller.syncSession();
+      gate.complete();
+      await running;
+      expect(controller.markerOutcome, isNull);
+      expect(controller.markerRunning, isFalse);
+    });
+  });
+
+  group('obsChapterResultFor (obs-websocket RequestStatus codes)', () {
+    test('success, 501 not recording, 702 unsupported output, 204 unknown '
+        'request, no answer', () {
+      const type = RequestType.CreateRecordChapter;
+      expect(
+        obsChapterResultFor(const ObsRequestAck.success(type)),
+        ObsChapterResult.added,
+      );
+      expect(
+        obsChapterResultFor(const ObsRequestAck.rejected(type, 501, null)),
+        ObsChapterResult.notRecording,
+      );
+      expect(
+        obsChapterResultFor(
+          const ObsRequestAck.rejected(
+            type,
+            702,
+            'Verify that the output being used supports chapter markers.',
+          ),
+        ),
+        ObsChapterResult.unsupportedFormat,
+      );
+      expect(
+        obsChapterResultFor(const ObsRequestAck.rejected(type, 204, null)),
+        ObsChapterResult.unsupportedObs,
+      );
+      expect(
+        obsChapterResultFor(const ObsRequestAck.connectionLost(type)),
+        ObsChapterResult.noAnswer,
+      );
+    });
+
+    test('the live port without an OBS session says not connected and '
+        'sends nothing', () async {
+      const port = LiveObsChapterPort();
+      expect(port.state, ObsChapterState.notConnected);
+      expect(await port.addChapter('x'), ObsChapterResult.notConnected);
     });
   });
 }

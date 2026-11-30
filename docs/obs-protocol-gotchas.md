@@ -215,6 +215,30 @@ Details + probe output: `superpowers/specs/2026-10-06-preview-transitions-design
 - Also new in OBS 33: the WebSocket server doesn't start in Safe Mode
   (obs-websocket 5.7.6) - the app simply can't connect.
 
+## Recording chapters (verified against obs-websocket / obs-studio master, 2026-11-30; not probed live)
+
+- `CreateRecordChapter` (`?chapterName`) exists since obs-websocket
+  **5.5.0** (OBS 30.2); older versions answer 204 `UnknownRequestType`
+  and don't list it in `GetVersion`'s `availableRequests`
+  (`src/requesthandler/RequestHandler_Record.cpp`).
+- Not recording -> 501 `OutputNotRunning`. Recording **paused** -> 702
+  `RequestProcessingFailed` ("Verify that the output being used supports
+  chapter markers.") - the same answer as an unsupported format:
+  `obs_frontend_recording_add_chapter` returns false while paused
+  (`frontend/OBSStudioAPI.cpp`). Read `GetRecordStatus`
+  (`outputPaused`) first to tell them apart.
+- Only the hybrid muxer registers the `add_chapter` proc - **Hybrid MP4
+  and Hybrid MOV** (`mp4_output` / `mov_output` share
+  `mp4_output_create_internal`, `plugins/obs-outputs/mp4-output.c`); the
+  doc comment's "only Hybrid MP4" predates the MOV flavor. Plain MP4 /
+  MKV / FLV recordings -> 702.
+- The first chapter also writes one at 0 ("Start", `mp4-mux.c`
+  `mp4_mux_add_chapter`), and chapter packets are muxed "on final flush" -
+  an OBS crash mid-recording likely loses them (inferred, not tested).
+- Used by the dashboard's Chapter button and the chat stream info sheet's
+  marker (`lib/utils/stream_info/obs_chapter_port.dart`, scoped requests
+  so the dashboard doesn't double-report a failure).
+
 ## General
 
 - Responses of scoped requests (`NetworkHelper.makeScopedRequest`) never

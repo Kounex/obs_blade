@@ -3,7 +3,31 @@ import 'package:flutter/foundation.dart';
 import '../../models/enums/chat_type.dart';
 import '../../types/classes/chat/stream_info.dart';
 import '../general_helper.dart';
+import 'obs_chapter_port.dart';
 import 'stream_info_backend.dart';
+
+/// A marker's note: Twitch takes a description of up to 140 characters
+/// (Create Stream Marker); the same text names the OBS chapter.
+const int kStreamMarkerNoteMaxLength = 140;
+
+/// What one tap on "Add marker" did - each side reported on its own.
+class StreamMarkerOutcome {
+  /// The platform marker: null when the sheet didn't ask (no markers on
+  /// this platform); [platformError] when it was refused or skipped
+  final bool? platformOk;
+  final int? positionSeconds;
+  final StreamToolException? platformError;
+
+  /// The OBS chapter: null when OBS isn't connected (nothing to say)
+  final ObsChapterResult? obs;
+
+  const StreamMarkerOutcome({
+    this.platformOk,
+    this.positionSeconds,
+    this.platformError,
+    this.obs,
+  });
+}
 
 /// State of one platform's stream info panel: load, edit (title +
 /// category, save), category search and the marker action. Every answer
@@ -13,8 +37,10 @@ import 'stream_info_backend.dart';
 /// Settings → Logs.
 class StreamInfoController extends ChangeNotifier {
   final StreamInfoBackend backend;
+  final ObsChapterPort obs;
 
-  StreamInfoController(this.backend);
+  StreamInfoController(this.backend, {ObsChapterPort? obs})
+    : obs = obs ?? const LiveObsChapterPort();
 
   /// Bumped by [syncSession] resets and [dispose] - in-flight answers of
   /// an older epoch are dropped
@@ -45,6 +71,9 @@ class StreamInfoController extends ChangeNotifier {
   bool searching = false;
   List<StreamCategory> results = const [];
   StreamToolException? searchError;
+
+  bool markerRunning = false;
+  StreamMarkerOutcome? markerOutcome;
 
   StreamInfoAccess get access => this.backend.access;
 
@@ -78,7 +107,9 @@ class StreamInfoController extends ChangeNotifier {
       ..query = ''
       ..searching = false
       ..results = const []
-      ..searchError = null;
+      ..searchError = null
+      ..markerRunning = false
+      ..markerOutcome = null;
     if (this.canRead) {
       this.load();
     } else {
@@ -268,6 +299,83 @@ class StreamInfoController extends ChangeNotifier {
     this._notify();
   }
 
+  /// Whether the platform marker would be asked for now
+  bool get markerAvailable =>
+      this.backend.supportsMarkers &&
+      this.canEdit &&
+      this.info != null &&
+      this.info!.isLive != false;
+
+  /// Whether the marker action does anything at all now (a platform
+  /// marker, or an OBS chapter in a running recording)
+  bool get markerActionEnabled =>
+      !this.markerRunning &&
+      (this.markerAvailable || this.obs.state == ObsChapterState.ready);
+
+  /// A platform marker (when live) plus, with OBS connected, a chapter in
+  /// the running recording - both asked at once, each result kept.
+  Future<void> addMarker(String description) async {
+    if (this.markerRunning) return;
+    final epoch = this._epoch;
+    final session = this.backend.sessionKey;
+    final text = description.trim().isEmpty ? null : description.trim();
+    final askPlatform = this.markerAvailable;
+    final askObs = this.obs.state != ObsChapterState.notConnected;
+    if (!askPlatform && !askObs) return;
+    this
+      ..markerRunning = true
+      ..markerOutcome = null;
+    this._notify();
+
+    Future<(int?, StreamToolException?)> platform() async {
+      try {
+        return (await this.backend.createMarker(text), null);
+      } on StreamToolException catch (e) {
+        return (null, e);
+      }
+    }
+
+    final platformFuture = askPlatform ? platform() : null;
+    final obsFuture = askObs ? this.obs.addChapter(text) : null;
+    final platformResult = await platformFuture;
+    final obsResult = await obsFuture;
+    if (!this._current(epoch, session)) return;
+
+    StreamToolException? platformError = platformResult?.$2;
+    if (!askPlatform && this.backend.supportsMarkers) {
+      /// Said, not asked: why there is no platform marker
+      platformError = StreamToolException(
+        this.canEdit
+            ? StreamToolFailure.notLive
+            : StreamToolFailure.signInAgain,
+      );
+    }
+    if (platformError != null) this._log('stream marker failed', platformError);
+    if (platformError?.kind == StreamToolFailure.notLive && this.info != null) {
+      final info = this.info!;
+      this.info = StreamInfoSnapshot(
+        title: info.title,
+        category: info.category,
+        isLive: false,
+      );
+    }
+    if (obsResult == ObsChapterResult.failed ||
+        obsResult == ObsChapterResult.noAnswer) {
+      GeneralHelper.logFailure('OBS recording chapter failed', obsResult!.name);
+    }
+    this
+      ..markerOutcome = StreamMarkerOutcome(
+        platformOk: this.backend.supportsMarkers
+            ? platformResult != null && platformResult.$2 == null
+            : null,
+        positionSeconds: platformResult?.$1,
+        platformError: platformError,
+        obs: obsResult == ObsChapterResult.notConnected ? null : obsResult,
+      )
+      ..markerRunning = false;
+    this._notify();
+  }
+
   @override
   void dispose() {
     this._disposed = true;
@@ -301,4 +409,28 @@ String streamToolFailureText(ChatType platform, StreamToolException error) {
     StreamToolFailure.failed =>
       'Couldn\'t reach $name. Check the connection and try again.',
   };
+}
+
+/// The line for an OBS chapter result (null: nothing to say).
+String? obsChapterResultText(ObsChapterResult? result) => switch (result) {
+  null || ObsChapterResult.notConnected => null,
+  ObsChapterResult.added => 'Chapter added to the OBS recording',
+  ObsChapterResult.notRecording => 'OBS isn\'t recording - no chapter',
+  ObsChapterResult.paused => 'The recording is paused - no chapter',
+  ObsChapterResult.unsupportedFormat =>
+    'Chapter not supported by this recording format (Hybrid MP4 or '
+        'Hybrid MOV only)',
+  ObsChapterResult.unsupportedObs =>
+    'This OBS can\'t add chapters (needs OBS 30.2 or newer)',
+  ObsChapterResult.noAnswer =>
+    'OBS didn\'t answer - the chapter may be missing',
+  ObsChapterResult.failed => 'OBS couldn\'t add the chapter',
+};
+
+/// "1:02:03" / "4:05" - a marker's offset into the stream.
+String formatStreamPosition(int seconds) {
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = (seconds % 60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mobx/mobx.dart';
 
@@ -12,6 +13,7 @@ import '../../../../../../stores/views/kick_chat.dart';
 import '../../../../../../types/classes/chat/stream_info.dart';
 import '../../../../../../utils/kick/kick_auth_service.dart';
 import '../../../../../../utils/modal_handler.dart';
+import '../../../../../../utils/stream_info/obs_chapter_port.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
 import '../../../../../../utils/stream_info/stream_info_controller.dart';
 import '../chat_type_brand.dart';
@@ -49,7 +51,15 @@ class StreamInfoPanel extends StatefulWidget {
   /// The chat view - Kick's setup sheet opens there after this sheet pops
   final BuildContext? hostContext;
 
-  const StreamInfoPanel({super.key, required this.backend, this.hostContext});
+  /// OBS for the marker's recording chapter (the live session when null)
+  final ObsChapterPort? obs;
+
+  const StreamInfoPanel({
+    super.key,
+    required this.backend,
+    this.hostContext,
+    this.obs,
+  });
 
   @override
   State<StreamInfoPanel> createState() => _StreamInfoPanelState();
@@ -58,8 +68,10 @@ class StreamInfoPanel extends StatefulWidget {
 class _StreamInfoPanelState extends State<StreamInfoPanel> {
   late final StreamInfoController _controller = StreamInfoController(
     this.widget.backend,
+    obs: this.widget.obs,
   );
   final TextEditingController _title = TextEditingController();
+  final TextEditingController _marker = TextEditingController();
   final TextEditingController _search = TextEditingController();
   ReactionDisposer? _sessionReaction;
   Timer? _searchDebounce;
@@ -108,6 +120,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       ..removeListener(this._onController)
       ..dispose();
     this._title.dispose();
+    this._marker.dispose();
     this._search.dispose();
     super.dispose();
   }
@@ -312,7 +325,133 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       const ChannelModSectionHeader('Category'),
       ...this._categorySection(context, info, editable: editable),
       if (controller.canEdit) ...this._saveSection(context),
+      if (this.widget.backend.supportsMarkers && controller.canEdit)
+        ...this._markerSection(context, info),
     ];
+  }
+
+  /// What a tap on "Add marker" will do, before it's tapped
+  String _markerHint(StreamInfoSnapshot info, ObsChapterState obs) {
+    final name = this._platform.text;
+    final recording = obs == ObsChapterState.ready;
+    if (info.isLive == false) {
+      return recording
+          ? 'Not live - only the OBS recording gets a chapter.'
+          : 'Not live - $name sets markers only during a live stream.';
+    }
+    return switch (obs) {
+      ObsChapterState.ready =>
+        'Adds a $name marker and a chapter in the OBS recording.',
+      ObsChapterState.notConnected =>
+        'Adds a $name marker. Connected to OBS while it records, the '
+            'recording gets a chapter too.',
+      _ => 'Adds a $name marker.',
+    };
+  }
+
+  /// The marker action (Twitch): a platform marker while live, plus an
+  /// OBS chapter while OBS records - each result on its own line
+  List<Widget> _markerSection(BuildContext context, StreamInfoSnapshot info) {
+    final controller = this._controller;
+    final outcome = controller.markerOutcome;
+    return [
+      const ChannelModSectionHeader('Marker'),
+      NativeChatTextField(
+        key: const Key('stream-info-marker-note'),
+        controller: this._marker,
+        enabled: !controller.markerRunning,
+        hintText: 'Note (optional)',
+        maxLength: kStreamMarkerNoteMaxLength,
+        textInputAction: TextInputAction.done,
+        applyOpticalOffset: false,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+
+      /// The OBS side changes with the recording (observable dashboard
+      /// state) - only this part follows it
+      Observer(
+        builder: (context) {
+          final obs = controller.obs.state;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ChannelModActionRow(
+                key: const Key('stream-info-marker'),
+                icon: CupertinoIcons.bookmark,
+                label: 'Add marker',
+                trailing: controller.markerRunning
+                    ? const CupertinoActivityIndicator()
+                    : null,
+                onTap: controller.markerActionEnabled
+                    ? () {
+                        FocusScope.of(context).unfocus();
+                        controller.addMarker(this._marker.text);
+                      }
+                    : null,
+              ),
+              if (outcome == null && !controller.markerRunning)
+                ChannelModNote(this._markerHint(info, obs)),
+            ],
+          );
+        },
+      ),
+      if (outcome != null) ...[
+        if (outcome.platformOk case final ok?)
+          this._outcomeLine(
+            context,
+            key: const Key('stream-info-marker-platform'),
+            ok: ok,
+            text: ok
+                ? (outcome.positionSeconds == null
+                      ? '${this._platform.text} marker set'
+                      : '${this._platform.text} marker set at '
+                            '${formatStreamPosition(outcome.positionSeconds!)}')
+                : streamToolFailureText(
+                    this._platform,
+                    outcome.platformError ??
+                        const StreamToolException(StreamToolFailure.failed),
+                  ),
+          ),
+        if (obsChapterResultText(outcome.obs) case final text?)
+          this._outcomeLine(
+            context,
+            key: const Key('stream-info-marker-obs'),
+            ok: outcome.obs == ObsChapterResult.added,
+            text: text,
+          ),
+      ],
+    ];
+  }
+
+  Widget _outcomeLine(
+    BuildContext context, {
+    required Key key,
+    required bool ok,
+    required String text,
+  }) {
+    final statusColors =
+        Theme.of(context).extension<AppStatusColors>() ??
+        AppStatusColors.standard;
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            ok
+                ? CupertinoIcons.checkmark_circle_fill
+                : CupertinoIcons.exclamationmark_circle_fill,
+            size: 16.0,
+            color: ok ? statusColors.live : statusColors.destructive,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+          ),
+        ],
+      ),
+    );
   }
 
   /// "Your channel" + LIVE / offline - the sheet edits the own channel,

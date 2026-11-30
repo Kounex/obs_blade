@@ -8,6 +8,7 @@ import '../../../../../../stores/views/combined_chat.dart';
 import '../../../../../../stores/views/kick_chat.dart';
 import '../../../../../../stores/views/twitch_chat.dart';
 import '../../../../../../utils/modal_handler.dart';
+import '../../../../../../utils/stream_info/obs_chapter_port.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
 import '../native_chat_chrome.dart';
 import 'combined_channel_mod_sheet.dart' show CombinedPlatformTab;
@@ -59,14 +60,15 @@ List<ChatType> streamInfoPlatformsFor(ChatType chatType) {
 /// Opens the stream info sheet over [context] (the chat view) for
 /// [platforms] (one tab each when more than one), starting on [initial].
 /// With [back] the header gets a back chevron that pops with it (the
-/// options run reopens where it came from). [backends] / [obsPort]
-/// replace the live ones (tests, widget shots).
+/// options run reopens where it came from). [backends] / [obs] replace
+/// the live ones (tests, widget shots).
 Future<T?> showStreamInfoSheet<T>(
   BuildContext context, {
   required List<ChatType> platforms,
   ChatType? initial,
   T? back,
   Map<ChatType, StreamInfoBackend>? backends,
+  ObsChapterPort? obs,
 }) => ModalHandler.showBaseBottomSheet<T>(
   context: context,
   height: BaseSheetHeight.tall,
@@ -75,6 +77,7 @@ Future<T?> showStreamInfoSheet<T>(
     initial: initial,
     hostContext: context,
     backends: backends,
+    obs: obs,
     onBack: back == null ? null : () => Navigator.of(sheet).pop(back),
   ),
 );
@@ -94,6 +97,9 @@ class StreamInfoSheet extends StatefulWidget {
 
   final Map<ChatType, StreamInfoBackend>? backends;
 
+  /// OBS for the marker's chapter (the live session when null)
+  final ObsChapterPort? obs;
+
   const StreamInfoSheet({
     super.key,
     required this.platforms,
@@ -101,6 +107,7 @@ class StreamInfoSheet extends StatefulWidget {
     this.hostContext,
     this.onBack,
     this.backends,
+    this.obs,
   });
 
   @override
@@ -185,6 +192,7 @@ class _StreamInfoSheetState extends State<StreamInfoSheet> {
                       key: ValueKey('stream-info-panel-${platform.name}'),
                       backend: this._backendFor(platform),
                       hostContext: this.widget.hostContext,
+                      obs: this.widget.obs,
                     ),
                   ),
               ],

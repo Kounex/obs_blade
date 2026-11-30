@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:mobx/mobx.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/types/classes/chat/stream_info.dart';
+import 'package:obs_blade/utils/stream_info/obs_chapter_port.dart';
 import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
 
 /// A scriptable [StreamInfoBackend]. [session] / [accessState] are MobX
@@ -100,5 +101,29 @@ class FakeStreamInfoBackend implements StreamInfoBackend {
   Future<int?> createMarker(String? description) {
     this.markers.add(description);
     return this._answer(this.markerAnswer, this.markerGate);
+  }
+}
+
+/// A scriptable [ObsChapterPort] - [stateValue] is observable like the
+/// dashboard's recording flags.
+class FakeObsChapterPort implements ObsChapterPort {
+  final Observable<ObsChapterState> stateValue;
+
+  FakeObsChapterPort([ObsChapterState state = ObsChapterState.notConnected])
+    : stateValue = Observable<ObsChapterState>(state);
+
+  ObsChapterResult answer = ObsChapterResult.added;
+  Completer<void>? gate;
+  final List<String?> chapters = [];
+
+  @override
+  ObsChapterState get state => this.stateValue.value;
+
+  @override
+  Future<ObsChapterResult> addChapter(String? name) async {
+    this.chapters.add(name);
+    final gate = this.gate;
+    if (gate != null) await gate.future;
+    return this.answer;
   }
 }

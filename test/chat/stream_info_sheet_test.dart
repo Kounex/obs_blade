@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobx/mobx.dart' show runInAction;
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/classes/chat/stream_info.dart';
+import 'package:obs_blade/utils/stream_info/obs_chapter_port.dart';
 import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/stream_info_sheet.dart';
 
@@ -20,9 +22,11 @@ Widget wrap(Widget child) => MaterialApp(
 void main() {
   late FakeStreamInfoBackend twitch;
   late FakeStreamInfoBackend kick;
+  late FakeObsChapterPort obs;
 
   setUp(() {
     twitch = FakeStreamInfoBackend();
+    obs = FakeObsChapterPort();
     kick =
         FakeStreamInfoBackend(
             platform: ChatType.Kick,
@@ -48,6 +52,7 @@ void main() {
           platforms: platforms,
           initial: initial,
           backends: {ChatType.Twitch: twitch, ChatType.Kick: kick},
+          obs: obs,
         ),
       ),
     );
@@ -194,5 +199,67 @@ void main() {
     await tester.tap(find.byKey(const Key('stream-info-tab-Kick')));
     await tester.pumpAndSettle();
     expect(find.text('Edit'), findsOneWidget);
+  });
+
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('marker while live and recording: one tap, two result '
+      'lines', (tester) async {
+    obs.stateValue.value = ObsChapterState.ready;
+    obs.answer = ObsChapterResult.unsupportedFormat;
+    await pumpSheet(tester);
+    expect(
+      find.text('Adds a Twitch marker and a chapter in the OBS recording.'),
+      findsOneWidget,
+    );
+    await tester.enterText(field('stream-info-marker-note'), 'clip');
+    await tapVisible(tester, find.byKey(const Key('stream-info-marker')));
+
+    expect(twitch.markers, ['clip']);
+    expect(obs.chapters, ['clip']);
+    expect(find.text('Twitch marker set at 4:04'), findsOneWidget);
+    expect(
+      find.textContaining('Chapter not supported by this recording format'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('marker offline, OBS not recording: disabled with the '
+      'reason; recording starts - the chapter alone', (tester) async {
+    twitch.loadAnswer = const StreamInfoSnapshot(title: 't', isLive: false);
+    obs.stateValue.value = ObsChapterState.notRecording;
+    await pumpSheet(tester);
+    expect(
+      find.text('Not live - Twitch sets markers only during a live stream.'),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.byKey(const Key('stream-info-marker')));
+    expect(twitch.markers, isEmpty);
+    expect(obs.chapters, isEmpty);
+
+    runInAction(() => obs.stateValue.value = ObsChapterState.ready);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Not live - only the OBS recording gets a chapter.'),
+      findsOneWidget,
+    );
+    await tapVisible(tester, find.byKey(const Key('stream-info-marker')));
+    expect(obs.chapters, hasLength(1));
+    expect(find.text('Chapter added to the OBS recording'), findsOneWidget);
+  });
+
+  testWidgets('no marker on Kick, nor without the scope on Twitch', (
+    tester,
+  ) async {
+    await pumpSheet(tester, platforms: const [ChatType.Kick]);
+    expect(find.byKey(const Key('stream-info-marker')), findsNothing);
+    twitch.accessState.value = StreamInfoAccess.missingScope;
+    await pumpSheet(tester);
+    expect(find.byKey(const Key('stream-info-marker')), findsNothing);
   });
 }
