@@ -7,8 +7,9 @@ Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-ag
 ## 2026-11-30 - Native chat defect batch A (five small defects)
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` § Batch A
-(Threadwell 7c2ea5db). Each defect verified in the code and by a test
-that failed before the fix.
+(Threadwell 7c2ea5db). Each defect verified in the code; the A1 and A2
+tests were run against the old code and failed there (A3-A5 tests were
+written with the fix - their old-code behavior is read from the diff).
 
 - **A1 Twitch pin race** (`af43586e`): `_fetchPinnedMessage`, `pinMessage`
   and `unpinMessage` read the channel after the token await and wrote
@@ -22,13 +23,16 @@ that failed before the fix.
   record. One refresh per session now (`identical` record check, the
   in-flight future cleared only if it is still the same); a stale answer
   throws a private error no sign-out path handles, and `init` returns
-  on it.
+  on it (any refresh failure of an ended session counts as stale, also
+  offline).
 - **A3 Twitch user card** (`2e641c41`): the brief was slightly off - the
   service turned every non-200 into null and the sheet's `catch (_)` hid
   the rest. The card now takes its token from the new
   `TwitchChatStore.accessTokenForRead()` (refreshes; null + log on
   failure); error answers are logged (status only), "no data" answers
-  aren't (empty `data`, the subscription check's 404). Also: Check User
+  aren't (empty `data`, the subscription check's 404). The follower
+  lookup runs only in the own / a moderated channel - Helix 401s
+  `user_id` otherwise, which would now log like a dead token. Also: Check User
   Subscription requires `user_id` (Helix reference, 400 without it) -
   the service never sent it, so the own card's sub row could never show.
   Facts: dev.twitch.tv/docs/api/reference (users, channels,

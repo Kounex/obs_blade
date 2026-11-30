@@ -113,7 +113,8 @@ match what a BYO app registers), else note "not a defect" with the
 evidence.
 
 Status: done 2026-11-30 - all five real, one commit each (`af43586e` A1,
-`80c9aa78` A2, `2e641c41` A3, `53027e8e` A4, `d03181f2` A5) + docs;
+`80c9aa78` A2, `2e641c41` A3, `53027e8e` A4, `d03181f2` A5) + two
+follow-ups from the end review (A3 follower gate, A2 offline stale) + docs;
 changelog 2026-11-30 "Native chat defect batch A". A3 also sends the
 `user_id` Check User Subscription requires (the own card's sub row never
 showed). A5 fixed for the empty-client-id build only; the
@@ -244,7 +245,11 @@ _Items are appended as agents report._
   back in while the old session's refresh is out - the new session stays.
 - **A3:** open a Twitch user card after the token expired (> 4 h without
   chat open) - facts load; the own card shows the sub row in a channel
-  you subscribe to; Settings → Logs is quiet for a non-sub (404).
+  you subscribe to; Settings → Logs is quiet for a non-sub (404) and
+  for the own card in the own channel (Helix's answer to checking your
+  own sub there isn't documented).
+- **A3:** a viewer card in a channel you don't moderate shows no "Followed
+  since" row and logs nothing.
 - **A5:** a build with `--dart-define=KICK_OAUTH_CLIENT_ID=` and a BYO Kick
   app registering `https://localhost/kick-callback`: sign-in via paste
   works.
