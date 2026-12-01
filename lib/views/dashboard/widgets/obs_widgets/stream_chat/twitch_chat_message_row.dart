@@ -14,6 +14,7 @@ import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dar
 import 'package:obs_blade/types/classes/twitch/twitch_chat_badges.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_link.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mention_spans.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_message_display.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_notice_chrome.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_notice_visibility.dart';
@@ -349,40 +350,18 @@ class TwitchChatMessageRow extends StatelessWidget {
     final String? userId = mention.userId.isNotEmpty
         ? mention.userId
         : this.room?.mentionUserIdFor?.call(mention.userLogin);
-    final style = TextStyle(
-      fontWeight: FontWeight.w700,
-      color:
-          (userId == null
-              ? null
-              : mentionColorForFragment(
-                  mentionUserId: userId,
-                  broadcasterUserId: this.event.broadcasterUserId,
-                  chatterHex: this._mentionHexFor?.call(userId),
-                )) ??
-          (Theme.of(context).extension<AppTextColors>() ??
-                  AppTextColors.standard)
-              .highlightText,
-    );
-    if (this.onMentionTap == null) {
-      return TextSpan(text: fragment.text, style: style);
-    }
     final resolve = this.room?.resolveMentionUserId;
-    if (userId == null && resolve == null) {
-      return TextSpan(text: fragment.text, style: style);
-    }
-    return WidgetSpan(
-      alignment: PlaceholderAlignment.middle,
-      child: Builder(
-        builder: (spanContext) => Pressable(
-          haptic: true,
-          onTap: () async {
-            final id = userId ?? await resolve!(mention.userLogin);
-            if (id == null || !spanContext.mounted) return;
-            this.onMentionTap!(id);
-          },
-          child: Text(fragment.text, style: style),
-        ),
+    return chatMentionSpan(
+      text: fragment.text,
+      style: chatMentionStyle(
+        context,
+        userId: userId,
+        broadcasterId: this.event.broadcasterUserId,
+        chatterHex: userId == null ? null : this._mentionHexFor?.call(userId),
       ),
+      userId: userId,
+      resolve: resolve == null ? null : () => resolve(mention.userLogin),
+      onTap: this.onMentionTap,
     );
   }
 

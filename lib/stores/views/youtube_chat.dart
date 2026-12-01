@@ -748,6 +748,76 @@ abstract class _YouTubeChatStore with Store {
         kYouTubeChatScopes.every(auth.scopes.contains);
   }
 
+  /// Lowercase handle (no `@`) -> channel id for @mentions (null = YouTube
+  /// has no such handle), from the buffer and lookups
+  final Map<String, String?> _mentionIds = <String, String?>{};
+  final Map<String, Future<String?>> _mentionLookups =
+      <String, Future<String?>>{};
+
+  /// The channel id behind @[handle] (no `@`) when someone with that
+  /// handle as their display name has a row in the open chat, or it was
+  /// looked up - tap of a mention. YouTube sends mentions as plain text.
+  String? mentionChannelIdFor(String handle) {
+    final key = handle.toLowerCase();
+    if (this._mentionIds.containsKey(key)) return this._mentionIds[key];
+    for (final message in this.messages.reversed) {
+      final id = message.authorChannelId;
+      if (id == null) continue;
+      if (youTubeMentionHandle(message.authorName)?.toLowerCase() == '@$key') {
+        return this._mentionIds[key] = id;
+      }
+    }
+    return null;
+  }
+
+  /// [mentionChannelIdFor], else `channels.list?forHandle=` (1 unit, only
+  /// on a tap) with the sign-in or the API key; null without either. A
+  /// failed request isn't remembered (the next tap asks again); "no such
+  /// handle" is.
+  Future<String?> resolveMentionChannelId(String handle) {
+    final key = handle.toLowerCase();
+    final known = this.mentionChannelIdFor(handle);
+    if (known != null || this._mentionIds.containsKey(key)) {
+      return Future.value(known);
+    }
+    return this._mentionLookups[key] ??= this._lookUpMention(key).whenComplete(
+      () {
+        /// A block, not `=>`: remove() returns this very future, and
+        /// whenComplete would wait on it forever
+        this._mentionLookups.remove(key);
+      },
+    );
+  }
+
+  Future<String?> _lookUpMention(String key) async {
+    try {
+      String? id;
+      if (this.isSignedIn) {
+        try {
+          id = await this._chatService.channelIdForHandle(
+            key,
+            accessToken: await this.accessTokenForCall(),
+          );
+        } on YouTubeApiException catch (e) {
+          if (e.statusCode != 401) rethrow;
+          id = await this._chatService.channelIdForHandle(
+            key,
+            accessToken: await this.accessTokenForCall(rejected: e),
+          );
+        }
+      } else {
+        final apiKey = YouTubeLiveChatService.resolveApiKey();
+        if (apiKey.isEmpty) return null;
+        id = await this._chatService.channelIdForHandle(key, apiKey: apiKey);
+      }
+      this._mentionIds[key] = id;
+      return id;
+    } catch (e) {
+      GeneralHelper.logFailure('YouTube mention: handle lookup failed', e);
+      return null;
+    }
+  }
+
   /// Writes (send / delete / ban) require a signed-in, scoped token of an
   /// account that has a channel - a channel-less Google account has
   /// nothing to write or moderate as ([signedInWithoutChannel]).

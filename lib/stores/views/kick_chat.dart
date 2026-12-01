@@ -431,6 +431,84 @@ abstract class _KickChatStore with Store {
     };
   }
 
+  /// Lowercase username -> Kick user id for @mentions (null = Kick has no
+  /// such channel), from the buffer and verified lookups
+  final Map<String, int?> _mentionIds = <String, int?>{};
+  final Map<String, Future<String?>> _mentionLookups =
+      <String, Future<String?>>{};
+
+  /// The user id behind @[name] when someone with that username (or
+  /// slug) has a row in the open chat, or it was looked up - colour and
+  /// tap of a mention. Kick sends mentions as plain text.
+  String? mentionUserIdFor(String name) {
+    final key = name.toLowerCase();
+    if (this._mentionIds.containsKey(key)) {
+      return this._mentionIds[key]?.toString();
+    }
+    for (final message in this.messages.reversed) {
+      final sender = message.sender;
+      final id = sender?.id;
+      if (id == null) continue;
+      if (sender?.username?.toLowerCase() == key ||
+          sender?.slug?.toLowerCase() == key) {
+        this._mentionIds[key] = id;
+        return id.toString();
+      }
+    }
+    return null;
+  }
+
+  /// [mentionUserIdFor], else kick.com's channel lookup by slug (the
+  /// username, `_` also tried as `-`), accepted only when the channel's
+  /// username is [name] - a slug guess never opens a stranger's card. A
+  /// failed request isn't remembered (the next tap asks again); "no such
+  /// channel" is.
+  Future<String?> resolveMentionUserId(String name) {
+    final key = name.toLowerCase();
+    final known = this.mentionUserIdFor(name);
+    if (known != null || this._mentionIds.containsKey(key)) {
+      return Future.value(known);
+    }
+    return this._mentionLookups[key] ??= this._lookUpMention(key).whenComplete(
+      () {
+        /// A block, not `=>`: remove() returns this very future, and
+        /// whenComplete would wait on it forever
+        this._mentionLookups.remove(key);
+      },
+    );
+  }
+
+  Future<String?> _lookUpMention(String key) async {
+    final base = extractKickChannelSlug(key);
+    if (base == null) return null;
+    try {
+      for (final slug in {base, base.replaceAll('_', '-')}) {
+        final info = await this._channelService.resolveChannel(slug);
+        final id = info?.userId;
+        if (id != null && info?.username?.toLowerCase() == key) {
+          this._mentionIds[key] = id;
+          return id.toString();
+        }
+      }
+    } catch (e) {
+      GeneralHelper.logFailure('Kick mention: channel lookup failed', e);
+      return null;
+    }
+    this._mentionIds[key] = null;
+    return null;
+  }
+
+  /// A chatter's `#RRGGBB` name colour from their newest row in the open
+  /// chat (mention colour), null when they have none there.
+  String? chatterColorFor(String userId) {
+    for (final message in this.messages.reversed) {
+      if (message.sender?.id?.toString() == userId) {
+        return message.sender?.identity?.color;
+      }
+    }
+    return null;
+  }
+
   /// [slug]'s resolved channel: [channelInfo] for the selected channel,
   /// the buffer's for one switched away from (null until it resolved).
   KickChannelInfo? channelInfoFor(String slug) =>

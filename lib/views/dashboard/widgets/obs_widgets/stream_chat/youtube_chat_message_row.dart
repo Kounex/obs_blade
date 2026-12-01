@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mention_spans.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/utils/icons/jam_icons.dart';
@@ -69,6 +70,11 @@ class YouTubeChatMessageRow extends StatelessWidget {
   /// on `message.authorChannelId != null`.
   final VoidCallback? onAuthorTap;
 
+  /// Tap on an @mention in the message (YouTube channel id, resolved through
+  /// [room]) - the chat views open the card. Null: mentions are coloured
+  /// text only.
+  final ValueChanged<String>? onMentionTap;
+
   /// Light gray wash while this row is the open mod-sheet target.
   final bool highlighted;
 
@@ -90,6 +96,7 @@ class YouTubeChatMessageRow extends StatelessWidget {
     required this.settingsBox,
     this.onMessageLongPress,
     this.onAuthorTap,
+    this.onMentionTap,
     this.highlighted = false,
     this.showTimestamp = false,
     this.leading,
@@ -274,15 +281,35 @@ class YouTubeChatMessageRow extends StatelessWidget {
     );
   }
 
-  List<InlineSpan> _messageSpans(BuildContext context) => youTubeEmojiTextSpans(
-    context,
-    ChatFilterSettings.of(this.settingsBox).display(
-      this.message.snippet.textMessageDetails?.messageText ??
-          this.message.displayText ??
-          '',
-    ),
-    emojiSize: this._emojiSize,
-  );
+  List<InlineSpan> _messageSpans(BuildContext context) => [
+    for (final run in splitChatMentions(
+      ChatFilterSettings.of(this.settingsBox).display(
+        this.message.snippet.textMessageDetails?.messageText ??
+            this.message.displayText ??
+            '',
+      ),
+      kYouTubeMentionPattern,
+    ))
+      if (run.isMention)
+        this._mentionSpan(context, run)
+      else
+        ...youTubeEmojiTextSpans(context, run.text, emojiSize: this._emojiSize),
+  ];
+
+  /// YouTube sends mentions as plain text: @handle, resolved through the
+  /// room (buffer, then `channels.list?forHandle=` on tap)
+  InlineSpan _mentionSpan(BuildContext context, ChatMentionRun run) {
+    final handle = run.name!;
+    final channelId = this.room?.mentionUserIdFor?.call(handle);
+    final resolve = this.room?.resolveMentionUserId;
+    return chatMentionSpan(
+      text: run.text,
+      style: chatMentionStyle(context),
+      userId: channelId,
+      resolve: resolve == null ? null : () => resolve(handle),
+      onTap: this.onMentionTap,
+    );
+  }
 
   double get _emojiSize => NativeChatAppearance.emoteSize(this.settingsBox);
 

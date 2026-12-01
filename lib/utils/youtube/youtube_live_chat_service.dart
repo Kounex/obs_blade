@@ -562,6 +562,36 @@ class YouTubeLiveChatService {
     return snippet is Map ? Map<String, dynamic>.from(snippet) : null;
   }
 
+  /// `channels.list?forHandle=` (1 unit): the channel id behind an
+  /// @handle (with or without the `@`), for an @mention in chat. Signed in
+  /// ([accessToken]) or with an [apiKey]. Null when YouTube has no channel
+  /// with that handle.
+  Future<String?> channelIdForHandle(
+    String handle, {
+    String? accessToken,
+    String? apiKey,
+  }) async {
+    final response = await this._client.get(
+      this._uri('channels', {
+        'part': 'id',
+        'forHandle': handle.startsWith('@') ? handle : '@$handle',
+      }, apiKey: accessToken == null ? apiKey : null),
+      headers: this._headers(accessToken: accessToken),
+    );
+    if (response.statusCode != 200) {
+      throw YouTubeLiveChatService._errorFor(
+        response,
+        'Looking up the channel',
+      );
+    }
+    final body = json.decode(response.body);
+    final items = body is Map ? body['items'] : null;
+    if (items is! List || items.isEmpty) return null;
+    final item = items.first;
+    final id = item is Map ? item['id'] : null;
+    return id is String && id.isNotEmpty ? id : null;
+  }
+
   /// `videos.update?part=snippet` (50 units, `youtube` scope): writes
   /// [snippet] to [videoId]. YouTube deletes every mutable snippet
   /// property the body leaves out ("the property's existing value will be

@@ -2605,4 +2605,85 @@ void main() {
       expect(store.resumeGapBoundaries, isEmpty);
     });
   });
+
+  group('@mentions (plain text on Kick)', () {
+    test('a username with a row in the open chat: its id and colour, no '
+        'lookup', () async {
+      store.messages.add(
+        KickChatMessage.fromJson(
+          messageData('m1', senderId: 77, username: 'Bob_Ross'),
+        ),
+      );
+      expect(store.mentionUserIdFor('bob_ross'), '77');
+      expect(store.chatterColorFor('77'), '#FFAE76');
+      expect(await store.resolveMentionUserId('BOB_ROSS'), '77');
+      expect(channelService.resolveCalls, 0);
+    });
+
+    test('someone who did not chat: looked up by slug, verified by '
+        'username, remembered', () async {
+      channelService.channels['some-one'] = KickChannelInfo(
+        id: 5,
+        userId: 500,
+        slug: 'some-one',
+        username: 'Some_One',
+        chatroom: const KickChatroom(id: 9),
+      );
+      expect(await store.resolveMentionUserId('Some_One'), '500');
+      final calls = channelService.resolveCalls;
+      expect(store.mentionUserIdFor('some_one'), '500');
+      expect(await store.resolveMentionUserId('some_one'), '500');
+      expect(channelService.resolveCalls, calls);
+    });
+
+    test(
+      'a slug guess whose channel belongs to someone else is refused',
+      () async {
+        channelService.channels['bob'] = KickChannelInfo(
+          id: 5,
+          userId: 500,
+          slug: 'bob',
+          username: 'NotBob',
+          chatroom: const KickChatroom(id: 9),
+        );
+        expect(await store.resolveMentionUserId('bob'), isNull);
+      },
+    );
+
+    test('no such channel is remembered; a failed request is not', () async {
+      expect(await store.resolveMentionUserId('ghost'), isNull);
+      final calls = channelService.resolveCalls;
+      expect(await store.resolveMentionUserId('ghost'), isNull);
+      expect(channelService.resolveCalls, calls);
+
+      channelService.resolveThrows = Exception('offline');
+      expect(await store.resolveMentionUserId('flaky'), isNull);
+      channelService.resolveThrows = null;
+      channelService.channels['flaky'] = KickChannelInfo(
+        id: 6,
+        userId: 600,
+        slug: 'flaky',
+        username: 'flaky',
+        chatroom: const KickChatroom(id: 10),
+      );
+      expect(await store.resolveMentionUserId('flaky'), '600');
+    });
+
+    test('two taps at once share one lookup', () async {
+      channelService.channels['twice'] = KickChannelInfo(
+        id: 7,
+        userId: 700,
+        slug: 'twice',
+        username: 'twice',
+        chatroom: const KickChatroom(id: 11),
+      );
+      final calls = channelService.resolveCalls;
+      final results = await Future.wait([
+        store.resolveMentionUserId('twice'),
+        store.resolveMentionUserId('twice'),
+      ]);
+      expect(results, ['700', '700']);
+      expect(channelService.resolveCalls, calls + 1);
+    });
+  });
 }

@@ -448,6 +448,8 @@ class _NativeYouTubeChatViewState extends State<NativeYouTubeChatView> {
                       settingsBox: settingsBox,
                       room: room,
                       highlighted: this._modTargetMessageId == message.id,
+                      onMentionTap: (id) =>
+                          showYouTubeUserCardSheet(context, channelId: id),
                       onMessageLongPress: message.isTombstoned
                           ? null
                           /// Author-less rows ("Live chat has ended") have

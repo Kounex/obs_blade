@@ -151,7 +151,12 @@ void main() {
       expect(room.canModerate, store.canWrite);
       expect(room.canModerate, isTrue);
       expect(room.lifecycleVersion, 0);
-      expect(room.mentionHexFor, isNull);
+
+      /// Kick sends @mentions as plain text: the row resolves names (and
+      /// their colour) through the store
+      expect(room.mentionHexFor, isNotNull);
+      expect(room.mentionUserIdFor, isNotNull);
+      expect(room.resolveMentionUserId, isNotNull);
     });
   });
 

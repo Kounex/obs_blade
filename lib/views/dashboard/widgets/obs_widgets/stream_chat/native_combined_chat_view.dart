@@ -607,6 +607,9 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
                   fallbackAvatarUrl: payload.authorProfileImageUrl,
                 ),
 
+          onMentionTap: (id) =>
+              showYouTubeUserCardSheet(context, channelId: id),
+
           /// Same gate as the YouTube view: the sheet for a writer when
           /// the row has an author, else Copy when there is text
           onMessageLongPress:
@@ -633,6 +636,8 @@ class _NativeCombinedChatViewState extends State<NativeCombinedChatView> {
                   userId: authorId,
                   fallbackName: payload.authorName,
                 ),
+          onMentionTap: (id) =>
+              showKickUserCardSheet(context, userId: int.parse(id)),
           onMessageLongPress: payload.isTombstoned || system
               ? null
               : () => this._openKickActions(item.key, payload),

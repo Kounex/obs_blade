@@ -62,14 +62,16 @@ class ChatRowContext {
   /// toasts on the action).
   final bool canModerate;
 
-  /// Twitch: a mentioned chatter's `#RRGGBB` from this room's recent
-  /// history ([TwitchChatStore.chatterColor]). Null elsewhere.
+  /// A mentioned chatter's `#RRGGBB` from this room's recent history
+  /// (Twitch [TwitchChatStore.chatterColor], Kick
+  /// [KickChatStore.chatterColorFor]). Null on YouTube (no name colours).
   final String? Function(String userId)? mentionHexFor;
 
-  /// Twitch: the user id behind an @login whose mention fragment has none
-  /// (recent-messages history) - [mentionUserIdFor] from what the store
-  /// already knows (colour, tap), [resolveMentionUserId] also asks Twitch
-  /// (tap). Null elsewhere.
+  /// The user id behind an @name in a message: [mentionUserIdFor] from
+  /// what the store already knows (colour, tap), [resolveMentionUserId]
+  /// also asks the platform (tap, cached). Twitch: names whose mention
+  /// fragment has no id (recent-messages history); Kick: usernames (id as
+  /// a string); YouTube: handles without the `@` (channel id).
   final String? Function(String login)? mentionUserIdFor;
   final Future<String?> Function(String login)? resolveMentionUserId;
 
@@ -122,6 +124,9 @@ class ChatRowContext {
               ?.toString(),
       selfDisplayNames: [store.selfUsername],
       canModerate: room == selected && store.canWrite,
+      mentionHexFor: store.chatterColorFor,
+      mentionUserIdFor: store.mentionUserIdFor,
+      resolveMentionUserId: store.resolveMentionUserId,
     );
   }
 
@@ -135,6 +140,8 @@ class ChatRowContext {
       sourceChannel: room,
       selfDisplayNames: [store.selfChannelTitle],
       canModerate: room == selected && store.canWrite,
+      mentionUserIdFor: store.mentionChannelIdFor,
+      resolveMentionUserId: store.resolveMentionChannelId,
     );
   }
 

@@ -424,6 +424,8 @@ class _NativeKickChatViewState extends State<NativeKickChatView> {
                       settingsBox: settingsBox,
                       room: room,
                       highlighted: this._modTargetMessageId == message.id,
+                      onMentionTap: (id) =>
+                          showKickUserCardSheet(context, userId: int.parse(id)),
                       onMessageLongPress:
                           message.isTombstoned ||
                               message.type == KickChatMessageType.system

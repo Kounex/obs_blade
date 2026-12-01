@@ -111,6 +111,27 @@ class FakeYouTubeAuthService extends YouTubeAuthService {
 }
 
 class FakeYouTubeLiveChatService extends YouTubeLiveChatService {
+  /// handle (no `@`, as asked) → channel id; missing = no such handle
+  final Map<String, String?> handleIds = <String, String?>{};
+  final List<({String handle, String? accessToken, String? apiKey})>
+  handleCalls = [];
+  Object? handleThrows;
+
+  @override
+  Future<String?> channelIdForHandle(
+    String handle, {
+    String? accessToken,
+    String? apiKey,
+  }) async {
+    this.handleCalls.add((
+      handle: handle,
+      accessToken: accessToken,
+      apiKey: apiKey,
+    ));
+    if (this.handleThrows != null) throw this.handleThrows!;
+    return this.handleIds[handle];
+  }
+
   /// videoId → activeLiveChatId; a missing key resolves to null (not
   /// live / no active chat).
   final Map<String, String?> liveChatIds = <String, String>{};

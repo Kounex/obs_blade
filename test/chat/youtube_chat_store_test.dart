@@ -2981,6 +2981,63 @@ void main() {
       expect(resolver.calls, hasLength(6));
     });
   });
+
+  group('@mentions (plain text on YouTube)', () {
+    YouTubeChatMessage byHandle(String channelId, String name) =>
+        YouTubeChatMessage(
+          id: 'm-$channelId',
+          snippet: YouTubeChatMessageSnippet(
+            type: YouTubeChatMessageType.textMessage,
+            publishedAt: DateTime.utc(2026, 12, 1),
+            authorChannelId: channelId,
+          ),
+          authorDetails: YouTubeChatAuthorDetails(
+            channelId: channelId,
+            displayName: name,
+          ),
+        );
+
+    test(
+      'a handle with a row in the open chat: its channel, no lookup',
+      () async {
+        store.messages.add(byHandle('UCjohn', '@John.Smith'));
+        expect(store.mentionChannelIdFor('john.smith'), 'UCjohn');
+        expect(await store.resolveMentionChannelId('John.Smith'), 'UCjohn');
+        expect(chatService.handleCalls, isEmpty);
+      },
+    );
+
+    test('signed in: one lookup with the token, then remembered (also "no '
+        'such handle")', () async {
+      await seedAuth();
+      chatService.handleIds['carol'] = 'UCcarol';
+      expect(await store.resolveMentionChannelId('Carol'), 'UCcarol');
+      expect(chatService.handleCalls.single.accessToken, 'access-1');
+      expect(await store.resolveMentionChannelId('carol'), 'UCcarol');
+      expect(await store.resolveMentionChannelId('ghost'), isNull);
+      expect(await store.resolveMentionChannelId('ghost'), isNull);
+      expect(chatService.handleCalls.length, 2);
+    });
+
+    test('a failed lookup is not remembered', () async {
+      await seedAuth();
+      chatService.handleThrows = Exception('offline');
+      expect(await store.resolveMentionChannelId('dave'), isNull);
+      chatService.handleThrows = null;
+      chatService.handleIds['dave'] = 'UCdave';
+      expect(await store.resolveMentionChannelId('dave'), 'UCdave');
+    });
+
+    test('signed out: the API key is used', () async {
+      await Hive.box(
+        HiveKeys.Settings.name,
+      ).put(SettingsKeys.YouTubeApiKey.name, 'user-key');
+      chatService.handleIds['erin'] = 'UCerin';
+      expect(await store.resolveMentionChannelId('erin'), 'UCerin');
+      expect(chatService.handleCalls.single.apiKey, 'user-key');
+      expect(chatService.handleCalls.single.accessToken, isNull);
+    });
+  });
 }
 
 /// Answers per channel path: a video id (live), null (offline) or an

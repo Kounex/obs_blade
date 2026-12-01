@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mention_spans.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/types/classes/kick/kick_chat_message.dart';
@@ -49,6 +50,11 @@ class KickChatMessageRow extends StatelessWidget {
   /// this on `message.authorId != null` (system rows have no sender).
   final VoidCallback? onAuthorTap;
 
+  /// Tap on an @mention in the message (Kick user id, resolved through
+  /// [room]) - the chat views open the card. Null: mentions are coloured
+  /// text only.
+  final ValueChanged<String>? onMentionTap;
+
   /// Light gray wash while this row is the open mod-sheet target.
   final bool highlighted;
 
@@ -76,6 +82,7 @@ class KickChatMessageRow extends StatelessWidget {
     required this.settingsBox,
     this.onMessageLongPress,
     this.onAuthorTap,
+    this.onMentionTap,
     this.highlighted = false,
     this.emoteStore,
     this.showTimestamp = false,
@@ -244,15 +251,45 @@ class KickChatMessageRow extends StatelessWidget {
           ),
         );
       } else {
-        spans.addAll(
-          this._thirdPartyTextSpans(
-            context,
-            ChatFilterSettings.of(this.settingsBox).display(fragment.text),
-          ),
-        );
+        final text = ChatFilterSettings.of(
+          this.settingsBox,
+        ).display(fragment.text);
+        for (final run in splitChatMentions(text, kKickMentionPattern)) {
+          spans.addAll(
+            run.isMention
+                ? [this._mentionSpan(context, run)]
+                : this._thirdPartyTextSpans(context, run.text),
+          );
+        }
       }
     }
     return spans;
+  }
+
+  /// Kick sends mentions as plain text: @username, resolved through the
+  /// room (buffer, then a verified channel lookup on tap)
+  InlineSpan _mentionSpan(BuildContext context, ChatMentionRun run) {
+    final name = run.name!;
+    final userId = this.room?.mentionUserIdFor?.call(name);
+    final resolve = this.room?.resolveMentionUserId;
+    final hex = userId == null ? null : this.room?.mentionHexFor?.call(userId);
+    final style = chatMentionStyle(
+      context,
+      userId: userId,
+      broadcasterId: this._broadcasterId,
+      chatterHex: hex,
+    );
+    return chatMentionSpan(
+      text: run.text,
+      style: style.copyWith(
+        color: hex == null
+            ? style.color
+            : this._readable(context, style.color!),
+      ),
+      userId: userId,
+      resolve: resolve == null ? null : () => resolve(name),
+      onTap: this.onMentionTap,
+    );
   }
 
   /// Third-party (7TV) emotes arrive as plain text within a text

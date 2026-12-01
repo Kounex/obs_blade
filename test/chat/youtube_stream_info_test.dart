@@ -129,6 +129,51 @@ void main() {
     });
   });
 
+  group('channelIdForHandle (service, @mentions)', () {
+    test(
+      'GET channels?part=id&forHandle=@handle with the token; the id',
+      () async {
+        late http.BaseRequest seen;
+        final service = YouTubeLiveChatService(
+          client: MockClient((request) async {
+            seen = request;
+            return http.Response(
+              json.encode({
+                'items': [
+                  {'id': 'UCjohn'},
+                ],
+              }),
+              200,
+            );
+          }),
+        );
+        expect(
+          await service.channelIdForHandle('john.smith', accessToken: 'tok'),
+          'UCjohn',
+        );
+        expect(seen.url.path, '/youtube/v3/channels');
+        expect(seen.url.queryParameters, {
+          'part': 'id',
+          'forHandle': '@john.smith',
+        });
+        expect(seen.headers['Authorization'], 'Bearer tok');
+      },
+    );
+
+    test('with an API key instead; no channel is null', () async {
+      late http.BaseRequest seen;
+      final service = YouTubeLiveChatService(
+        client: MockClient((request) async {
+          seen = request;
+          return http.Response(json.encode({'items': []}), 200);
+        }),
+      );
+      expect(await service.channelIdForHandle('@ghost', apiKey: 'k'), isNull);
+      expect(seen.url.queryParameters['key'], 'k');
+      expect(seen.url.queryParameters['forHandle'], '@ghost');
+    });
+  });
+
   group('videos snippet (service)', () {
     test('getVideoSnippet: GET videos?part=snippet with the token, no '
         'API key; the whole snippet back', () async {

@@ -5,6 +5,44 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-01 - @mentions on Kick and YouTube
+
+Owner request after the Twitch history fix: Kick and YouTube send
+mentions as plain text, so an @name was neither coloured nor tappable
+anywhere (live or history). Now:
+- `splitChatMentions` (`chat_mention_spans.dart`): an `@` counts only at
+  the start or after whitespace, so `kick.com/@x` / `youtube.com/@x`
+  links and e-mail addresses stay whole. Kick names `[A-Za-z0-9_]{1,25}`;
+  YouTube handles any letters / digits / `_ - . ·`, a trailing `.` / `-`
+  / `·` is the sentence's.
+- `KickChatStore.mentionUserIdFor` / `chatterColorFor`: a buffered row of
+  that username (or slug) gives id + colour; `resolveMentionUserId` on
+  tap asks kick.com (`GET /api/v2/channels/{slug}`, anonymous, `_` also
+  tried as `-`) and accepts a channel only when its username equals the
+  mention - a slug guess never opens a stranger's card (with mod actions).
+- `YouTubeChatStore.mentionChannelIdFor`: a buffered author whose display
+  name is that @handle; `resolveMentionChannelId` on tap runs
+  `channels.list?part=id&forHandle=` (1 unit, `GET channels` already
+  metered) with the sign-in (401 -> one refresh + retry) or the API key;
+  none of those -> no lookup.
+- Both: "no such name" is cached, a failed request is not (next tap asks
+  again), concurrent taps share one lookup. `ChatMentionLink` ignores a
+  second tap while looking up and shows "Couldn't find @name" instead of
+  doing nothing (Twitch's history mentions use it too now).
+- Taps wired in the Kick / YouTube chat views and Combined, like Twitch;
+  other surfaces show the mention colour only.
+Bug caught by the store tests before shipping:
+`whenComplete(() => map.remove(key))` returns the removed future itself,
+which `whenComplete` then waits on - the lookup never finished. Block body
+now. Tests: `chat_mention_spans_test.dart` (splitter incl. `/@` links,
+dotted / non-Latin handles; Kick + YouTube row taps, lookup on tap,
+not-found message, double tap), Kick / YouTube store mention groups,
+`channelIdForHandle` service tests.
+Device check: Kick - tap @someone who chatted (card at once) and someone
+who didn't (card after a moment), a `kick.com/@x` link opens the link;
+YouTube - @handle of a chatter, of a non-chatter (Settings -> Logs:
+`channels.list` +1), a non-existent handle -> "Couldn't find".
+
 ## 2026-12-01 - Activity: choose what goes into "To thank"
 
 Owner request while dogfooding 4.4.0: a toggle for which events land in
@@ -41,8 +79,10 @@ that login, cached) for colour and tap, and on a tap with no local match
 `TwitchUserService.fetchUserByLogin`, no new scope) before opening the
 card. Twitch knowing no such login (renamed / banned): the tap does
 nothing instead of an empty card. Wired through `ChatRowContext.twitch`
-(`mentionUserIdFor`, `resolveMentionUserId`), so every Twitch row surface
-(chat, Combined, search, user card history, mentions sheet) gets it.
+(`mentionUserIdFor`, `resolveMentionUserId`). Taps work where the row
+gets `onMentionTap`: the Twitch chat view and Combined; search, the user
+card history and the mentions sheet only get the colour (corrected in
+the entry above - this line first said every surface).
 Tests: three row tests in `native_twitch_chat_view_test.dart` (the first
 fails on the old code: the card got ''), `fetchUserByLogin` service tests.
 Device check: tap an @mention in the join history - the card of that
