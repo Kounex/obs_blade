@@ -1,24 +1,30 @@
-4.3.1 test build 1 - remote access polish. Needs a Pro device paired with a PC (OBS Blade Remote app on the PC).
+4.4.0 test build 1 - native chat batch + stream info. Includes everything from 4.3.1 (remote access update prompts, Start OBS wait, pairing hint, relay restart). Full device list: docs/superpowers/specs/2026-11-30-native-chat-batch.md "Device check (collected)".
 
-OBS BLADE REMOTE UPDATE (NEW)
-- PC on an older OBS Blade Remote than the latest (0.4.3 today; e.g. keep 0.4.2 installed): connect -> once the dashboard is up, an "Update OBS Blade Remote" dialog with both versions, Share Link / Later
-- Later, disconnect, connect again: no dialog this time; the globe in the dashboard bar has a small dot
-- Globe -> the Remote Access sheet shows an "Update available" card under the PC with "Share Link to Your PC" and the page link
-- Share Link: the share sheet opens with obs-blade.kounex.com/remote (AirDrop it to the Mac / send it to yourself); iPad: the popover is anchored
-- Update the PC to the latest: dot and card are gone after the next connect / opening the sheet
-- PC already on the latest: none of this shows
+FIRST
+- Upgrade over the store version: saved connections, chats, settings, Pro kept. Pre-update Twitch / Kick sessions: chat works unchanged; new features ask "Sign in again" and upgrade without reopening.
+- Kick app: channel:read + channel:write enabled if its settings list scopes; then "Allow stream tools" in Stream info.
 
-START OBS
-- On mobile data, quit OBS on the PC, connect -> "OBS isn't running" -> Start OBS, lock the phone right away for ~1 min, unlock -> it connects (or the overlay is still up and connects once OBS is ready)
-- With OBS Blade Remote quit on the PC: "Couldn't confirm OBS started"
-- Start OBS with the app open the whole time still connects
-- PC on an older OBS Blade Remote: the "OBS isn't running" dialog also names the update
+STREAM INFO (Twitch / Kick / YouTube tabs, mod sheet "You" + native chat options)
+- Title + category save shows on the site, live and offline.
+- Tags: add / remove / remove all on each platform. Kick offline: tags shown or the "didn't send" note? Kick: does an empty list clear? Spaces / 30+ chars? Twitch: a tag with _ or - (accepted on twitch.tv = our rule too strict); AutoMod refusal wording.
+- Twitch content labels + branded content on / off match twitch.tv; a Mature category shows "Set by the category".
+- YouTube (live only): title, description (line breaks, emoji), tags, category in the phone's language - Studio keeps everything else (language, audio language). Not live: "Not live on YouTube". Settings > Logs: videos.update 50 per save, videoCategories.list 1 per sheet.
+- Clock button next to Title: recent + starred, survive a restart, shared across tabs.
+- Combined with own Twitch + Kick + YouTube: options "Stream info" opens on "All", one Save sets all three; unsaved category on the Twitch tab stays unsaved.
+- Marker (Twitch) + OBS chapter (Hybrid MP4 / MOV recording); Kick / YouTube show the chapter also when the platform side can't load.
 
-PAIRING HINT
-- On the Wi-Fi, quit OBS Blade Remote on the PC, globe -> Set Up Remote Access: after ~6 s a hint says what's missing on the PC, with the download link; Cancel still there
-- Start OBS Blade Remote while it waits: the hint goes and it pairs
+TWITCH
+- Raid: search, start, countdown matches twitch.tv, reopen sheet mid-countdown, Cancel, Raid Now on twitch.tv.
+- Shoutout from the user card and mod sheet; cooldown texts.
+- Polls + predictions (Affiliate): start, banners above the pins, End / Lock / pick winner / refund; one started on twitch.tv shows up; kill + reopen keeps the banner.
+- Chatters list from the channel mod sheet (broadcaster / mod), Load more.
 
-RELAY RESTART
-- Connected through the relay while the relay updates (rare, at night around 04:00): back within a few seconds instead of a long reconnect
+MENTIONS & SEARCH
+- @ tile badge on mentions from each platform; tap one in another channel opens it and flashes the row; Combined jumps to the right platform.
+- Search: an hour-old word, "Show older matches", from: / has:link / is:deleted, iOS curly quotes.
 
-Also: upgrade over the store version keeps saved connections, pairing and settings.
+OTHER
+- Timeout presets editor (native chat options), used by every mod sheet.
+- YouTube "You": not live -> "isn't live right now", start a stream -> connects within ~90 s.
+- YouTube Mention @handle; token refresh after > 1 h in the background, send at once.
+- 320 pt phone + tablet, keyboard up in the sheets.

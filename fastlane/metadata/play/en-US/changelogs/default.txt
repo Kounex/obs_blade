@@ -1,8 +1,10 @@
-4.3.1: remote access, smoother:
+4.4.0: run your stream from the chat:
 
-- OBS Blade tells you when OBS Blade Remote on your PC has an update - share the download link straight to your PC
-- Start OBS from the app keeps waiting while you switch to another app
-- Setting up remote access says what's missing on the PC if it takes a while
-- Back faster after a short break in the connection to the relay
+- Stream info: title, category and tags on Twitch, Kick and YouTube, plus YouTube's description and Twitch's content labels
+- One title for every platform in Combined, recent and starred titles
+- Twitch: raids, shoutouts, polls, predictions, markers and chatters list
+- Mentions and highlights in one place, search the whole session
+- Timeout presets and Mention on YouTube
+- Remote access: PC app update hints, faster reconnects
 
 Keep it coming on GitHub!
