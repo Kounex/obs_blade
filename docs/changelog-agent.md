@@ -4,6 +4,45 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E3 follow-up: removed messages stay removed in search
+
+Coordinator: two of E3's "noticed" items are the ban fix's class - a
+message a mod removed stayed readable and searchable.
+
+- **Single deletes** (`4de36a2e`): Kick `MessageDeletedEvent`, YouTube
+  `messageDeletedEvent`, a YouTube delete from the mod sheet (its poll
+  echo is deduped, so it marks itself) and Twitch's `channel.moderate`
+  delete only looked at the live buffer. A delete of a message already
+  in the session history now marks that copy
+  (`ChatHistoryStore.markMessageDeleted`: the room's rows newest first,
+  stops at the hit - deletes hit recent rows; an actor learnt later is
+  added). Twitch `channel.chat.message_delete` already reached it via
+  the author index.
+- **`/clear`** (`110fad4e`): Kick's clear drops the buffer, so open
+  results kept showing the cleared messages as normal (Twitch's clear
+  tombstones its rows - those dimmed already). The search controller
+  watches each room's live list: a live result that leaves other than
+  by eviction (stores record first, then remove) is marked removed and
+  drawn deleted; a channel switch moves the selection first and is left
+  alone. Both platforms' `/clear` also mark the room's older history
+  rows deleted (`markRoomDeleted` - not an erase; one pass over the
+  history per clear), so they don't stay searchable either. The Kick
+  store test that pinned "a pre-clear history row stays undeleted" now
+  pins the opposite.
+- **Tests** (each fails on the code before it): history store
+  (`markMessageDeleted` by id / room / actor, `markRoomDeleted`), Kick
+  store (delete of an evicted row, clear reaches history), YouTube store
+  (poll delete + mod-sheet delete of history rows), Twitch store
+  (`channel.moderate` delete of a history row with actor, `/clear`),
+  controller (clear marks removed, switch doesn't, eviction isn't a
+  removal), sheet (Kick clear with results open draws the row deleted).
+- **Device check:** Kick and YouTube: search a word, let the chat run
+  past 500 messages, have a mod delete that old message on the site -
+  search again: it shows deleted. Kick: with search results open, a mod
+  runs `/clear` - the listed rows turn deleted; `/clear`, then search an
+  older word - deleted. Twitch: `/clear`, search an older word - deleted.
+- **Gate** `test/chat`: 2273 passed, 7 skipped, 0 failures, CLEAN.
+
 ## 2026-12-01 - E3: search operators over the session history + Twitch chatters list
 
 Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` E3. Code
@@ -119,9 +158,7 @@ fixes), plus this docs commit.
   pre-filled search later).
 - **Noticed, not fixed:** a Twitch live result keeps the instance it was
   found with if the IRC first-msg flag lands after the search (the
-  FIRST MESSAGE frame shows after ↻); Kick `/clear` leaves results
-  listed until ↻; a Kick / YouTube single delete of an evicted row stays
-  as it was at eviction (the events carry no author to find it by).
+  FIRST MESSAGE frame shows after ↻) - left as is (coordinator).
 - **Device check:**
   - Search: a long session (or Session history set to 10k and a busy
     chat) - a word from an hour ago is found below the live rows, "Show

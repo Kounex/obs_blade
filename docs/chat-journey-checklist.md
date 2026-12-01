@@ -129,6 +129,13 @@ must not be found twice (2026-12-01: E3 search). A dimmed / restyled copy
 of a span keeps all of it - a link's `WidgetSpan` without its baseline
 failed to build every deleted message with a link (2026-12-01).
 
+Every removal (delete, purge, `/clear`) reaches every copy of the
+message: the live buffer, the session history (the event may name only
+the message id - find it there too) and open search results. A copy that
+stays readable is a removed message that isn't removed (2026-12-01: E3
+follow-up - Kick / YouTube single deletes and Kick `/clear` missed the
+history and open results).
+
 Rows without an author (YouTube `chatEnded`, platform notices): no mod
 sheet, no Ban / Timeout - there is no one to act on (2026-11-30).
 
