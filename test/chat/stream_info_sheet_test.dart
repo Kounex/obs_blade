@@ -306,6 +306,31 @@ void main() {
     expect(find.text('Chapter added to the OBS recording'), findsOneWidget);
   });
 
+  testWidgets('Kick / YouTube: an OBS chapter on its own while OBS is '
+      'connected; none when it isn\'t', (tester) async {
+    await pumpSheet(tester, platforms: const [ChatType.Kick]);
+    expect(
+      find.byKey(const Key('stream-info-chapter-section')),
+      findsNothing,
+      reason: 'OBS not connected',
+    );
+
+    runInAction(() => obs.stateValue.value = ObsChapterState.notRecording);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('OBS isn\'t recording'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('stream-info-chapter')));
+    expect(obs.chapters, isEmpty, reason: 'disabled while not recording');
+
+    runInAction(() => obs.stateValue.value = ObsChapterState.ready);
+    await tester.pumpAndSettle();
+    await tester.enterText(field('stream-info-marker-note'), 'Boss fight');
+    await tapVisible(tester, find.byKey(const Key('stream-info-chapter')));
+    expect(obs.chapters, ['Boss fight']);
+    expect(kick.markers, isEmpty, reason: 'no platform marker on Kick');
+    expect(find.text('Chapter added to the OBS recording'), findsOneWidget);
+    expect(find.byKey(const Key('stream-info-marker')), findsNothing);
+  });
+
   testWidgets('no marker on Kick, nor without the scope on Twitch', (
     tester,
   ) async {

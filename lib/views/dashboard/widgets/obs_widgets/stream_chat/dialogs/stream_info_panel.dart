@@ -348,6 +348,10 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       if (this.widget.backend.supportsMarkers && controller.canEdit)
         ...this._markerSection(context, info),
 
+      /// No platform marker (Kick / YouTube): the OBS chapter on its own
+      /// - it needs no platform permission
+      if (!this.widget.backend.supportsMarkers) this._chapterSection(context),
+
       ?this._raidSection(info.isLive),
     ];
   }
@@ -476,6 +480,71 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       ],
     ];
   }
+
+  /// What a tap on "Add chapter" will do (Kick / YouTube tab)
+  String _chapterHint(ObsChapterState obs) => switch (obs) {
+    ObsChapterState.ready =>
+      'Adds a chapter to the running OBS recording (Hybrid MP4 or Hybrid '
+          'MOV).',
+    ObsChapterState.notRecording =>
+      'OBS isn\'t recording - start a recording to add chapters.',
+    ObsChapterState.paused =>
+      'The recording is paused - chapters work again once it resumes.',
+    ObsChapterState.unsupportedObs =>
+      'This OBS can\'t add chapters (needs OBS 30.2 or newer).',
+    ObsChapterState.notConnected => '',
+  };
+
+  /// The OBS chapter without a platform marker (Kick / YouTube): shown
+  /// while connected to OBS, enabled while it records
+  Widget _chapterSection(BuildContext context) => Observer(
+    builder: (context) {
+      final controller = this._controller;
+      final obs = controller.obs.state;
+      if (obs == ObsChapterState.notConnected) return const SizedBox.shrink();
+      final outcome = controller.markerOutcome;
+      return Column(
+        key: const Key('stream-info-chapter-section'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ChannelModSectionHeader('OBS chapter'),
+          NativeChatTextField(
+            key: const Key('stream-info-marker-note'),
+            controller: this._marker,
+            enabled: !controller.markerRunning,
+            hintText: 'Chapter name (optional)',
+            maxLength: kStreamMarkerNoteMaxLength,
+            textInputAction: TextInputAction.done,
+            applyOpticalOffset: false,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ChannelModActionRow(
+            key: const Key('stream-info-chapter'),
+            icon: CupertinoIcons.bookmark,
+            label: 'Add chapter',
+            trailing: controller.markerRunning
+                ? const CupertinoActivityIndicator()
+                : null,
+            onTap: controller.markerActionEnabled
+                ? () {
+                    FocusScope.of(context).unfocus();
+                    controller.addMarker(this._marker.text);
+                  }
+                : null,
+          ),
+          if (outcome == null && !controller.markerRunning)
+            ChannelModNote(this._chapterHint(obs)),
+          if (obsChapterResultText(outcome?.obs) case final text?)
+            this._outcomeLine(
+              context,
+              key: const Key('stream-info-marker-obs'),
+              ok: outcome?.obs == ObsChapterResult.added,
+              text: text,
+            ),
+        ],
+      );
+    },
+  );
 
   Widget _outcomeLine(
     BuildContext context, {
