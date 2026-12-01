@@ -24,12 +24,11 @@ import '../../types/enums/settings_keys.dart';
 /// at runtime. Read by the user-card sheets and, page by page, by chat
 /// search ([ChatHistoryStore.search]); the timeline doesn't read it.
 ///
-/// Deletes after eviction: a timeout / ban purge (and a Twitch delete
-/// that names its author) reaches the retained rows too
-/// ([ChatHistoryStore.markDeleted]) - otherwise the snapshot would keep
-/// a purged troll's older messages looking undeleted in search and the
-/// user card. A Kick / YouTube single delete of an evicted row (no author
-/// in the event) stays as it was at eviction.
+/// Deletes after eviction: a timeout / ban purge and a single delete
+/// reach the retained rows too ([ChatHistoryStore.markDeleted] by author,
+/// [ChatHistoryStore.markMessageDeleted] by message, newest first) -
+/// otherwise a removed message would stay readable and searchable in the
+/// history as if it had never been removed.
 ///
 /// Erase semantics: the platform stores call [clearChannel] when a
 /// channel leaves the user's list, [clearPlatform] on logout / invalid
@@ -419,21 +418,59 @@ class ChatHistoryStore {
     var changed = 0;
     for (final entry in list) {
       if (only != null && !only(entry.message)) continue;
-      final previous = entry._tombstone;
-      if (previous.isDeleted && previous.marker == tombstone.marker) continue;
-      entry._tombstone = ChatHistoryTombstone(
-        isDeleted: true,
-        marker: tombstone.marker,
-        actor: tombstone.actor ?? previous.actor,
-      );
-      changed++;
+      if (_stamp(entry, tombstone)) changed++;
     }
-    if (changed > 0) {
-      for (final listener in List.of(this._tombstoneListeners)) {
-        listener();
-      }
-    }
+    if (changed > 0) this._tombstonesChanged();
     return changed;
+  }
+
+  /// A single delete the event names only by its message (Kick
+  /// `MessageDeletedEvent`, YouTube `messageDeletedEvent`, Twitch
+  /// `channel.moderate` delete) of a row already in the history: [room]'s
+  /// rows newest first until [matches] finds it - deletes hit recent
+  /// rows, so the scan stops early; a miss looks at the whole room once.
+  /// Returns whether it changed.
+  bool markMessageDeleted({
+    required ChatHistoryRoom room,
+    required bool Function(Object message) matches,
+    required ChatHistoryTombstone tombstone,
+  }) {
+    for (var i = this._global.length - 1; i >= 0; i--) {
+      final entry = this._global.elementAt(i);
+      if (entry.platform != room.platform ||
+          entry.channelKey != room.channel ||
+          !matches(entry.message)) {
+        continue;
+      }
+      final changed = _stamp(entry, tombstone);
+      if (changed) this._tombstonesChanged();
+      return changed;
+    }
+    return false;
+  }
+
+  /// [entry] takes [tombstone] unless it shows it already; a known actor
+  /// is kept when [tombstone] has none, a newly known one is added.
+  static bool _stamp(ChatHistoryEntry entry, ChatHistoryTombstone tombstone) {
+    final previous = entry._tombstone;
+    final actor = tombstone.actor ?? previous.actor;
+    if (previous.isDeleted &&
+        previous.marker == tombstone.marker &&
+        previous.actor == actor) {
+      return false;
+    }
+    entry._tombstone = ChatHistoryTombstone(
+      isDeleted: true,
+      marker: tombstone.marker,
+      actor: actor,
+    );
+    return true;
+  }
+
+  void _tombstonesChanged() {
+    for (final listener in List.of(this._tombstoneListeners)) {
+      listener();
+    }
   }
 
   /// A channel leaving the user's list: retaining its rows would defeat

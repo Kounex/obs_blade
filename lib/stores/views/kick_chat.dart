@@ -1461,7 +1461,18 @@ abstract class _KickChatStore with Store {
     final index = this.messages.indexWhere(
       (message) => message.id == messageId,
     );
-    if (index < 0) return;
+    if (index < 0) {
+      /// Already in the session history: found by its id
+      if (this.selectedChannelSlug case final slug?) {
+        this._chatHistory?.markMessageDeleted(
+          room: (platform: ChatHistoryPlatform.kick, channel: slug),
+          matches: (message) =>
+              message is KickChatMessage && message.id == messageId,
+          tombstone: const ChatHistoryTombstone(isDeleted: true),
+        );
+      }
+      return;
+    }
     this.messages[index] = this.messages[index].copyWith(isTombstoned: true);
   }
 

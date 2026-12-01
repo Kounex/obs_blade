@@ -2188,6 +2188,39 @@ void main() {
       expect(purged(), isTrue);
     });
 
+    test('a delete of a row already in the history marks that copy - from '
+        'the poll and from the mod sheet', () async {
+      configure();
+      await seedAuth();
+      await connectWith(ytMessage('m1'));
+      final label = store.selectedChannelLabel!;
+      for (final id in ['old-a', 'old-b']) {
+        history.record(
+          platform: ChatHistoryPlatform.youtube,
+          channelKey: label,
+          authorKey: 'chan-9',
+          message: ytMessage(id, author: 'chan-9'),
+        );
+      }
+      bool deleted(String id) => history
+          .historyFor(
+            platform: ChatHistoryPlatform.youtube,
+            channelKey: label,
+            authorKey: 'chan-9',
+          )
+          .firstWhere((e) => (e.message as YouTubeChatMessage).id == id)
+          .tombstone
+          .isDeleted;
+
+      chatService.pushPollResponse(page([ytTombstone('old-a')]));
+      await until(() => deleted('old-a'));
+      expect(deleted('old-a'), isTrue);
+      expect(deleted('old-b'), isFalse);
+
+      expect(await store.deleteMessage('old-b'), isTrue);
+      expect(deleted('old-b'), isTrue);
+    });
+
     test(
       'locally-initiated delete + echoed tombstone does not double-apply',
       () async {

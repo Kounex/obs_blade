@@ -3077,7 +3077,27 @@ abstract class _TwitchChatStore with Store {
     final visible = this.messages.any(
       (message) => message.messageId == messageId,
     );
-    if (!visible) return;
+    if (!visible) {
+      /// Already in the session history: found by its id (this event
+      /// doesn't name the author), the actor added
+      final changed =
+          this._chatHistory?.markMessageDeleted(
+            room: (
+              platform: ChatHistoryPlatform.twitch,
+              channel: this.effectiveBroadcasterIdSafe,
+            ),
+            matches: (message) =>
+                message is ChatMessageEvent && message.messageId == messageId,
+            tombstone: ChatHistoryTombstone(
+              isDeleted: true,
+              marker: chatTombstoneMarker(const ChatTombstoneInfo.deleted()),
+              actor: actorName,
+            ),
+          ) ??
+          false;
+      if (changed) this.lifecycleVersion++;
+      return;
+    }
     final tombstoned = this._stampTombstone(
       messageId,
       const ChatTombstoneInfo.deleted(),

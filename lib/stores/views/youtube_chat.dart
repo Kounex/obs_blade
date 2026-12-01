@@ -2042,9 +2042,22 @@ abstract class _YouTubeChatStore with Store {
     final index = this.messages.indexWhere(
       (message) => message.id == tombstone.id,
     );
-    if (index < 0) return;
+    if (index < 0) {
+      this._deleteInHistory(label, tombstone.id);
+      return;
+    }
     this.messages[index] = this.messages[index].copyWith(isTombstoned: true);
   }
+
+  /// A delete of a row already in the session history: found by its id
+  /// (the event doesn't name the author).
+  void _deleteInHistory(String label, String messageId) =>
+      this._chatHistory?.markMessageDeleted(
+        room: (platform: ChatHistoryPlatform.youtube, channel: label),
+        matches: (message) =>
+            message is YouTubeChatMessage && message.id == messageId,
+        tombstone: const ChatHistoryTombstone(isDeleted: true),
+      );
 
   /// `userBannedEvent` — tombstone every buffered message of the banned
   /// author (Twitch precedent: purge = tombstone, not removal). The event
@@ -2507,6 +2520,9 @@ abstract class _YouTubeChatStore with Store {
     );
     if (index >= 0) {
       this.messages[index] = this.messages[index].copyWith(isTombstoned: true);
+    } else if (label.isNotEmpty) {
+      /// Deleted from a card's older rows: the echo is deduped above
+      this._deleteInHistory(label, messageId);
     }
     return true;
   }

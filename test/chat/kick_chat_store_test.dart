@@ -2035,6 +2035,25 @@ void main() {
       expect(retained(7), 1);
     });
 
+    test('MessageDeletedEvent of a row already in the history marks that '
+        'copy deleted', () async {
+      await connectWithEvicted();
+      bool deleted() => history
+          .historyFor(
+            platform: ChatHistoryPlatform.kick,
+            channelKey: 'aaa',
+            authorKey: '7',
+          )
+          .single
+          .tombstone
+          .isDeleted;
+      expect(deleted(), isFalse);
+
+      pusher().emitEvent(deletedEvent('old-1'));
+      await until(deleted);
+      expect(deleted(), isTrue);
+    });
+
     test('rows evicted after a /clear land in history with their '
         'tombstone', () async {
       await connectWithEvicted();

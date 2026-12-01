@@ -693,6 +693,59 @@ void main() {
       );
     });
 
+    test('markMessageDeleted finds a row by id, newest first', () {
+      final store = feed(6)
+        ..record(
+          platform: ChatHistoryPlatform.kick,
+          channelKey: 'slug',
+          authorKey: '7',
+          message: kickMessage('k1', 7),
+        );
+      var heard = 0;
+      store.addTombstoneListener(() => heard++);
+      const deleted = ChatHistoryTombstone(isDeleted: true);
+      expect(
+        store.markMessageDeleted(
+          room: (platform: ChatHistoryPlatform.twitch, channel: 'b1'),
+          matches: (m) => m is ChatMessageEvent && m.messageId == 't2',
+          tombstone: deleted,
+        ),
+        isTrue,
+      );
+      bool isDeleted(String id) => store
+          .search(
+            rooms: {(platform: ChatHistoryPlatform.twitch, channel: 'b1')},
+            where: (e) => idOf(e) == id,
+          )
+          .entries
+          .single
+          .tombstone
+          .isDeleted;
+      expect(isDeleted('t2'), isTrue);
+      expect(isDeleted('t3'), isFalse);
+      expect(heard, 1);
+
+      /// Unknown id, or the right id in another room: nothing
+      expect(
+        store.markMessageDeleted(
+          room: (platform: ChatHistoryPlatform.kick, channel: 'slug'),
+          matches: (m) => m is ChatMessageEvent && m.messageId == 't3',
+          tombstone: deleted,
+        ),
+        isFalse,
+      );
+
+      /// An actor learnt later is added
+      expect(
+        store.markMessageDeleted(
+          room: (platform: ChatHistoryPlatform.twitch, channel: 'b1'),
+          matches: (m) => m is ChatMessageEvent && m.messageId == 't2',
+          tombstone: const ChatHistoryTombstone(isDeleted: true, actor: 'Mod'),
+        ),
+        isTrue,
+      );
+    });
+
     test('markDeleted with only: one message, actor kept', () {
       final store = ChatHistoryStore(cap: 100)
         ..record(

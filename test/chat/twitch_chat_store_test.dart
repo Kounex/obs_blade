@@ -1285,6 +1285,30 @@ void main() {
       expect(rows('u3').single.tombstone.actor, 'Cool_Mod');
     });
 
+    test('a channel.moderate delete of a history-only row reaches the '
+        'session history', () {
+      final channel = store.effectiveBroadcasterIdSafe;
+      for (final id in ['old1', 'old2']) {
+        history.record(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: channel,
+          authorKey: 'u9',
+          message: chatMessage(id, 'u9'),
+        );
+      }
+      List<ChatHistoryEntry> rows() => history.historyFor(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: channel,
+        authorKey: 'u9',
+      );
+      final version = store.lifecycleVersion;
+      store.applyModerationDelete('old1', 'Cool_Mod');
+      expect(rows()[0].tombstone.isDeleted, isTrue);
+      expect(rows()[0].tombstone.actor, 'Cool_Mod');
+      expect(rows()[1].tombstone.isDeleted, isFalse);
+      expect(store.lifecycleVersion, greaterThan(version));
+    });
+
     test(
       'chat clear tombstones everything and banners between old and new',
       () {
