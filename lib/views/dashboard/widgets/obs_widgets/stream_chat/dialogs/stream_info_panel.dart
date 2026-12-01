@@ -25,6 +25,7 @@ import '../youtube_device_code_dialog.dart';
 import 'channel_mod_chrome.dart';
 import 'stream_info_raid_section.dart';
 import 'stream_tags_editor.dart';
+import 'stream_title_picker.dart';
 
 /// The "Stream info…" action row (channel mod panels, the sheet's own
 /// entry points).
@@ -330,41 +331,54 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
         Theme.of(context).extension<AppTextColors>() ?? AppTextColors.standard;
     return [
       this._statusRow(context, info),
-      const ChannelModSectionHeader('Title'),
-      NativeChatTextField(
-        key: const Key('stream-info-title'),
-        controller: this._title,
-        enabled: editable,
-        minLines: 1,
-        maxLines: 3,
-        hintText: 'Stream title',
-        textInputAction: TextInputAction.done,
-        applyOpticalOffset: false,
-        onChanged: controller.setTitle,
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.xs),
-        child: Row(
+
+      /// Recent and starred titles open under the field; a pick fills
+      /// the draft like typing would
+      StreamTitlePicker(
+        current: controller.titleDraft,
+        problemOf: controller.titleProblemFor,
+        onPick: editable ? controller.setTitle : null,
+        accent: this._platform.brandColor,
+        history: controller.titleHistory,
+        field: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: controller.isDirty && controller.titleProblem != null
-                  ? Text(
-                      controller.titleProblem!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: this._errorColor(context),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
+            NativeChatTextField(
+              key: const Key('stream-info-title'),
+              controller: this._title,
+              enabled: editable,
+              minLines: 1,
+              maxLines: 3,
+              hintText: 'Stream title',
+              textInputAction: TextInputAction.done,
+              applyOpticalOffset: false,
+              onChanged: controller.setTitle,
             ),
-            if (max != null)
-              Text(
-                '$length / $max',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: length > max
-                      ? this._errorColor(context)
-                      : textColors.textTertiary,
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: controller.isDirty && controller.titleProblem != null
+                        ? Text(
+                            controller.titleProblem!,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: this._errorColor(context)),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  if (max != null)
+                    Text(
+                      '$length / $max',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: length > max
+                            ? this._errorColor(context)
+                            : textColors.textTertiary,
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),

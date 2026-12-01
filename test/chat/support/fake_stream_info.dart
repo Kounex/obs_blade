@@ -7,6 +7,7 @@ import 'package:obs_blade/utils/stream_info/obs_chapter_port.dart';
 import 'package:obs_blade/utils/kick/kick_stream_info_service.dart'
     show kKickTagRules;
 import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
+import 'package:obs_blade/utils/stream_info/stream_title_history.dart';
 import 'package:obs_blade/utils/twitch/twitch_stream_info_service.dart'
     show kTwitchContentLabels, kTwitchTagRules;
 
@@ -185,4 +186,13 @@ class FakeObsChapterPort implements ObsChapterPort {
     if (gate != null) await gate.future;
     return this.answer;
   }
+}
+
+/// A [StreamTitleHistory] that only notes what the controller records
+/// (no settings box)
+class RecordingTitleHistory extends StreamTitleHistory {
+  final List<String> recorded = [];
+
+  @override
+  Future<void> record(String title) async => this.recorded.add(title);
 }

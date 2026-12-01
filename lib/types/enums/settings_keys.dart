@@ -570,7 +570,13 @@ enum SettingsKeys {
   /// Remote release the "update available" prompt was shown for - once
   /// per release; the sheet and the globe keep showing it. Not a
   /// "dont-show" key: the data reset of those mustn't bring it back
-  RemoteUpdatePrompted;
+  RemoteUpdatePrompted,
+
+  /// [String]: the stream info sheet's title history as JSON
+  /// (`{"recent": [...], "starred": [...]}`, newest first): the last 10
+  /// titles saved on any platform plus up to 20 starred ones. Missing /
+  /// unreadable = none (`stream_title_history.dart`)
+  StreamTitleHistory;
 
   String get name => const {
     // SettingsKeys.HasUserSeenIntro: 'has-user-seen-intro',
@@ -715,5 +721,6 @@ enum SettingsKeys {
     SettingsKeys.ActivityKickRelay: 'activity-kick-relay',
     SettingsKeys.ActivityChatTabSegment: 'activity-chat-tab-segment',
     SettingsKeys.ChatTimeoutPresets: 'chat-timeout-presets',
+    SettingsKeys.StreamTitleHistory: 'stream-title-history',
   }[this]!;
 }

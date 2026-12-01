@@ -17,15 +17,21 @@ void main() {
   var created = false;
 
   late FakeObsChapterPort obs;
+  late RecordingTitleHistory history;
 
   StreamInfoController make({StreamInfoAccess? access}) {
     if (access != null) backend.accessState.value = access;
-    return controller = StreamInfoController(backend, obs: obs)..syncSession();
+    return controller = StreamInfoController(
+      backend,
+      obs: obs,
+      titleHistory: history,
+    )..syncSession();
   }
 
   setUp(() {
     backend = FakeStreamInfoBackend();
     obs = FakeObsChapterPort();
+    history = RecordingTitleHistory();
     created = false;
   });
   tearDown(() {
@@ -121,6 +127,59 @@ void main() {
       await pumpEventQueue();
       expect(backend.loads, 2);
       expect(controller.canEdit, isTrue);
+    });
+  });
+
+  group('title history', () {
+    test('a save that changed the title records it (trimmed); the problem '
+        'check works on any text', () async {
+      make();
+      await pumpEventQueue();
+      controller.setTitle('  New title  ');
+      await controller.save();
+      expect(history.recorded, ['New title']);
+      expect(controller.titleProblemFor('x' * 141), contains('140'));
+      expect(controller.titleProblemFor('  '), 'The title can\'t be empty');
+      expect(controller.titleProblemFor('Fine'), isNull);
+    });
+
+    test('nothing recorded: a refused save, a save without a title change, '
+        'a title that only differs in outer spaces', () async {
+      make();
+      await pumpEventQueue();
+      backend.saveAnswer = const StreamToolException(
+        StreamToolFailure.rateLimited,
+      );
+      controller.setTitle('Refused');
+      await controller.save();
+      expect(controller.saveError, isNotNull);
+      expect(history.recorded, isEmpty);
+
+      backend.saveAnswer = null;
+      controller
+        ..setTitle('Speedrun night')
+        ..pickCategory(const StreamCategory(id: '2', name: 'Just Dance'));
+      await controller.save();
+      expect(backend.saves.last.title, isNull);
+      expect(history.recorded, isEmpty);
+
+      controller.setTitle('  Speedrun night ');
+      expect(controller.isDirty, isFalse);
+      await controller.save();
+      expect(history.recorded, isEmpty);
+    });
+
+    test('the sheet closed while the save was out: the platform took the '
+        'title, so it is recorded', () async {
+      make();
+      await pumpEventQueue();
+      final gate = backend.saveGate = Completer<void>();
+      controller.setTitle('Closed mid-save');
+      final saving = controller.save();
+      controller.dispose();
+      gate.complete();
+      await saving;
+      expect(history.recorded, ['Closed mid-save']);
     });
   });
 

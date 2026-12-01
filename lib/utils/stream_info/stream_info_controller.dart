@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import '../../types/classes/chat/stream_info.dart';
 import '../general_helper.dart';
 import 'obs_chapter_port.dart';
 import 'stream_info_backend.dart';
+import 'stream_title_history.dart';
 
 /// A marker's note: Twitch takes a description of up to 140 characters
 /// (Create Stream Marker); the same text names the OBS chapter.
@@ -44,8 +46,15 @@ class StreamInfoController extends ChangeNotifier {
   final StreamInfoBackend backend;
   final ObsChapterPort obs;
 
-  StreamInfoController(this.backend, {ObsChapterPort? obs})
-    : obs = obs ?? const LiveObsChapterPort();
+  /// Where a saved title is recorded (the title picker's recent titles)
+  final StreamTitleHistory titleHistory;
+
+  StreamInfoController(
+    this.backend, {
+    ObsChapterPort? obs,
+    StreamTitleHistory? titleHistory,
+  }) : obs = obs ?? const LiveObsChapterPort(),
+       titleHistory = titleHistory ?? StreamTitleHistory();
 
   /// Bumped by [syncSession] resets and [dispose] - in-flight answers of
   /// an older epoch are dropped
@@ -261,8 +270,12 @@ class StreamInfoController extends ChangeNotifier {
   String get _trimmedTitle => this.titleDraft.trim();
 
   /// Why the title can't be saved as typed, null when it can
-  String? get titleProblem {
-    final title = this._trimmedTitle;
+  String? get titleProblem => this.titleProblemFor(this.titleDraft);
+
+  /// Why [text] (trimmed) can't be this platform's title, null when it
+  /// can - the title picker marks history entries with it
+  String? titleProblemFor(String text) {
+    final title = text.trim();
     if (title.isEmpty) return 'The title can\'t be empty';
     final max = this.backend.titleMaxLength;
     if (max != null && title.length > max) {
@@ -461,6 +474,12 @@ class StreamInfoController extends ChangeNotifier {
     this._notify();
     try {
       await this.backend.save(edit);
+
+      /// The platform has the new title, whatever happened to the sheet
+      /// meanwhile (closed, signed out) - it goes into the history first
+      if (edit.title case final title?) {
+        unawaited(this.titleHistory.record(title));
+      }
       if (!this._current(epoch, session)) return;
       final updated = info.applying(edit, settableLabels: this._settableLabels);
 
