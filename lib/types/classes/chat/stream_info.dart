@@ -47,7 +47,7 @@ class StreamInfoSnapshot {
   /// Twitch `is_branded_content`
   final bool? brandedContent;
 
-  /// The stream's description (YouTube `snippet.description`, F3)
+  /// The stream's description (YouTube `snippet.description`)
   final String? description;
 
   const StreamInfoSnapshot({
@@ -130,6 +130,11 @@ class StreamInfoEdit {
       'StreamInfoEdit(${[if (this.title != null) 'title', if (this.category != null) 'category', if (this.tags != null) 'tags', if (this.contentLabels != null) 'contentLabels', if (this.brandedContent != null) 'brandedContent', if (this.description != null) 'description'].join(', ')})';
 }
 
+/// How the sheet offers the category: not at all, a search over the
+/// platform's catalogue (Twitch games, Kick categories) or a pick from a
+/// short list the platform hands out whole (YouTube's video categories)
+enum StreamCategoryInput { none, search, list }
+
 /// A platform's tag rules for the tags editor: what one tag may be and how
 /// many fit. [tagRule] / [listRule] add the platform's own rules (Twitch:
 /// letters and numbers only; YouTube: a total length) and return the
@@ -146,12 +151,19 @@ class StreamTagRules {
   final String? Function(String tag)? tagRule;
   final String? Function(List<String> tags)? listRule;
 
+  /// A length budget for the whole list (YouTube: 500), counted by
+  /// [totalOf] - the editor shows what's left. Null: no budget
+  final int? maxTotal;
+  final int Function(List<String> tags)? totalOf;
+
   const StreamTagRules({
     required this.platform,
     this.maxCount,
     this.maxLength,
     this.tagRule,
     this.listRule,
+    this.maxTotal,
+    this.totalOf,
   });
 
   /// Tags are told apart without case (Twitch and Kick show one per word)

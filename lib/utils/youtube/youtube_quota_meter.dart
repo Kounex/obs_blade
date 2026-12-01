@@ -10,7 +10,8 @@ import '../general_helper.dart';
 /// calls go out, and one when the quota ran out ([logNow]).
 ///
 /// Costs are Google's table (developers.google.com/youtube/v3/
-/// determine_quota_cost, 2026-10-20; `liveBroadcasts.list` 2026-11-30); `liveChatMessages.list` and
+/// determine_quota_cost, 2026-10-20; `liveBroadcasts.list` 2026-11-30, `videos.update` and
+/// `videoCategories.list` 2026-12-01); `liveChatMessages.list` and
 /// `streamList` at 5 measured on the obs-blade key (2026-10-19).
 /// `search.list` has its own daily bucket now (Cloud Monitoring shows it
 /// as `search_list`) - counted, not added to the key's units. An
@@ -41,6 +42,7 @@ class YouTubeQuotaMeter {
     'GET videos': ('videos.list', 1),
     'PUT videos': ('videos.update', 50),
     'GET liveBroadcasts': ('liveBroadcasts.list', 1),
+    'GET videoCategories': ('videoCategories.list', 1),
     'GET channels': ('channels.list', 1),
     'GET subscriptions': ('subscriptions.list', 1),
     'GET search': ('search.list (own bucket)', 0),

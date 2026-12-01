@@ -17,8 +17,9 @@ import 'combined_channel_mod_sheet.dart' show CombinedPlatformTab;
 import 'stream_info_panel.dart';
 
 /// Platforms with a stream info sheet: title / category (+ Twitch
-/// markers and raids); YouTube the current broadcast's title only
-/// (`videos.update` round trip - see `docs/youtube-native-chat-audit.md`).
+/// markers and raids); YouTube the current broadcast's title,
+/// description, tags and video category (`videos.update` round trip - see
+/// `docs/youtube-native-chat-audit.md`).
 const Set<ChatType> kStreamInfoPlatforms = {
   ChatType.Twitch,
   ChatType.Kick,

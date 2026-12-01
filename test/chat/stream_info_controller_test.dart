@@ -384,7 +384,7 @@ void main() {
       expect(backend.saves.single.brandedContent, isNull);
     });
 
-    test('Kick: tags only; YouTube: none of them', () async {
+    test('Kick: tags only; YouTube: tags, no labels / branded', () async {
       backend = FakeStreamInfoBackend(
         platform: ChatType.Kick,
         titleMaxLength: null,
@@ -404,8 +404,11 @@ void main() {
         ..loadAnswer = full;
       make();
       await pumpEventQueue();
-      expect(controller.supportsTags, isFalse);
-      controller.setTags(const []);
+      expect(controller.supportsTags, isTrue);
+      expect(controller.supportsContentLabels, isFalse);
+      expect(controller.supportsBrandedContent, isFalse);
+      controller.setContentLabel('SexualThemes', true);
+      controller.setBrandedContent(true);
       expect(controller.isDirty, isFalse);
     });
 

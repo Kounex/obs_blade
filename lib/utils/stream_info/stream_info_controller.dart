@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../models/enums/chat_type.dart';
@@ -89,6 +91,14 @@ class StreamInfoController extends ChangeNotifier {
   bool markerRunning = false;
   StreamMarkerOutcome? markerOutcome;
 
+  /// The categories a [StreamCategoryInput.list] backend offers - asked
+  /// once a sheet, after the first successful load (the current
+  /// category's name is in it). Kept across session changes: it depends
+  /// on the device's region, not the account. Null until it arrived.
+  List<StreamCategory>? categoryOptions;
+  bool categoryOptionsLoading = false;
+  StreamToolException? categoryOptionsError;
+
   StreamInfoAccess get access => this.backend.access;
 
   bool get canEdit => this.access == StreamInfoAccess.ready;
@@ -173,6 +183,9 @@ class StreamInfoController extends ChangeNotifier {
         ..titleDraft = snapshot.title
         ..categoryDraft = null
         .._fillExtraDrafts(snapshot);
+      if (this.categoryOptions == null && this.categoryOptionsError == null) {
+        this.loadCategoryOptions();
+      }
     } on StreamToolException catch (e) {
       if (!current()) return;
       this.loadError = e;
@@ -180,6 +193,42 @@ class StreamInfoController extends ChangeNotifier {
     }
     this.loading = false;
     this._notify();
+  }
+
+  /// Asks for the category list ([StreamCategoryInput.list] backends
+  /// only; once it arrived, never again). A failure is kept in
+  /// [categoryOptionsError] - the picker offers this again as a retry;
+  /// the rest of the panel works without it.
+  Future<void> loadCategoryOptions() async {
+    if (this.backend.categoryInput != StreamCategoryInput.list ||
+        this.categoryOptions != null ||
+        this.categoryOptionsLoading) {
+      return;
+    }
+    this
+      ..categoryOptionsLoading = true
+      ..categoryOptionsError = null;
+    this._notify();
+    try {
+      final options = await this.backend.listCategories();
+      if (this._disposed) return;
+      this.categoryOptions = List.unmodifiable(options);
+    } on StreamToolException catch (e) {
+      if (this._disposed) return;
+      this.categoryOptionsError = e;
+      this._log('category list failed', e);
+    }
+    this.categoryOptionsLoading = false;
+    this._notify();
+  }
+
+  /// [category]'s name: from the category list when the id is there
+  /// (YouTube's snapshot carries only the id), else the name it has
+  String categoryName(StreamCategory category) {
+    for (final option in this.categoryOptions ?? const <StreamCategory>[]) {
+      if (option.id == category.id) return option.name;
+    }
+    return category.name;
   }
 
   /// [refreshLive] is out
@@ -276,6 +325,15 @@ class StreamInfoController extends ChangeNotifier {
       this.supportsDescription &&
       this.descriptionDraft != (this.info!.description ?? '');
 
+  /// The description's size in UTF-8 bytes (what YouTube's limit counts)
+  int get descriptionBytes => utf8.encode(this.descriptionDraft).length;
+
+  /// Why the description can't be saved as typed - only once it was
+  /// changed (a description set elsewhere goes back as it is)
+  String? get descriptionProblem => this._descriptionChanged
+      ? this.backend.descriptionProblem(this.descriptionDraft)
+      : null;
+
   bool get tagsChanged => this._tagsChanged;
   bool get contentLabelsChanged => this._contentLabelsChanged;
   bool get brandedContentChanged => this._brandedContentChanged;
@@ -292,13 +350,19 @@ class StreamInfoController extends ChangeNotifier {
       this._brandedContentChanged ||
       this._descriptionChanged;
 
+  /// No changed field breaks a platform rule (a tag still being typed
+  /// is checked when Save adds it)
+  bool get draftsValid =>
+      (!this._titleChanged || this.titleProblem == null) &&
+      (!this._tagsChanged || this.tagsProblem == null) &&
+      this.descriptionProblem == null;
+
   bool get canSave =>
       this.canEdit &&
       this.info != null &&
       this.isDirty &&
       !this.saving &&
-      (!this._titleChanged || this.titleProblem == null) &&
-      (!this._tagsChanged || this.tagsProblem == null);
+      this.draftsValid;
 
   /// Every edit clears the last save's result
   void _edited() {
@@ -543,8 +607,8 @@ String streamToolFailureText(ChatType platform, StreamToolException error) {
       '$name refused - sign in to $name again to allow this.',
     StreamToolFailure.notLive =>
       platform == ChatType.YouTube
-          ? 'Not live on YouTube - the title can be changed here while '
-                'your stream is on air.'
+          ? 'Not live on YouTube - the stream info can be changed here '
+                'while your stream is on air.'
           : 'Not live - $name sets markers only during a live stream.',
     StreamToolFailure.noVod =>
       'Markers need past broadcasts: turn on "Store past broadcasts" in '

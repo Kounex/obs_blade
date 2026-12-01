@@ -8,7 +8,9 @@ import 'channel_mod_chrome.dart';
 
 /// A stream's tags as chips (tap one to remove it) with an add field
 /// under them. Checks each tag against the platform's [rules] before it
-/// joins the list and says why one is refused; the list itself goes out
+/// joins the list and says why one is refused, and shows the count (a
+/// platform's maximum) or what's left of a length budget (YouTube's 500
+/// characters, the typed tag included); the list itself goes out
 /// through [onChanged] - the owner keeps it. Plain values in, so any
 /// stream info panel (one platform or several) can use it.
 class StreamTagsEditor extends StatefulWidget {
@@ -63,6 +65,16 @@ class StreamTagsEditorState extends State<StreamTagsEditor> {
   void dispose() {
     this._input.dispose();
     super.dispose();
+  }
+
+  /// What's left of the rules' length budget with the typed tag added;
+  /// null without a budget
+  int? get _budgetLeft {
+    final max = this.widget.rules.maxTotal;
+    final totalOf = this.widget.rules.totalOf;
+    if (max == null || totalOf == null) return null;
+    final typed = this._input.text.trim();
+    return max - totalOf([...this.widget.tags, if (typed.isNotEmpty) typed]);
   }
 
   /// Adds what's typed in the field. True when there was nothing to add
@@ -158,7 +170,8 @@ class StreamTagsEditorState extends State<StreamTagsEditor> {
                   applyOpticalOffset: false,
                   prefixIcon: const Icon(CupertinoIcons.tag, size: 16.0),
                   onChanged: (text) {
-                    if (this._problem != null) {
+                    if (this._problem != null ||
+                        this.widget.rules.maxTotal != null) {
                       this.setState(() => this._problem = null);
                     }
                     this.widget.onInputChanged?.call(text);
@@ -200,6 +213,19 @@ class StreamTagsEditorState extends State<StreamTagsEditor> {
                       color: tags.length > max
                           ? destructive
                           : textColors.textTertiary,
+                    ),
+                  ),
+                ],
+                if (this._budgetLeft case final left?) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    left >= 0
+                        ? '$left ${left == 1 ? 'character' : 'characters'} left'
+                        : '${-left} ${left == -1 ? 'character' : 'characters'} '
+                              'over',
+                    key: const Key('stream-tags-budget'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: left < 0 ? destructive : textColors.textTertiary,
                     ),
                   ),
                 ],

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:hive_ce/hive.dart';
 import 'package:http/http.dart' as http;
+import 'package:obs_blade/types/classes/chat/stream_info.dart';
 import 'package:obs_blade/types/classes/youtube/youtube_chat_message.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
@@ -584,8 +585,53 @@ class YouTubeLiveChatService {
       body: json.encode({'id': videoId, 'snippet': snippet}),
     );
     if (response.statusCode != 200) {
-      throw YouTubeLiveChatService._errorFor(response, 'Saving the title');
+      throw YouTubeLiveChatService._errorFor(
+        response,
+        'Saving the stream info',
+      );
     }
+  }
+
+  /// `videoCategories.list?part=snippet&regionCode=..&hl=..` (1 unit):
+  /// the categories a video in [regionCode] (ISO 3166-1 alpha-2) can be
+  /// filed under, named in [hl] (an `i18nLanguages` code; YouTube's
+  /// default `en_US` when null). Only `snippet.assignable == true` ones -
+  /// the others can't be set ("Indicates whether videos can be
+  /// associated with the category", videoCategory resource, checked
+  /// 2026-12-01); entries without an id or title are skipped. The list
+  /// isn't paged in practice (one region has ~30); `nextPageToken` isn't
+  /// followed (the method documents no `pageToken` parameter).
+  Future<List<StreamCategory>> listVideoCategories({
+    required String accessToken,
+    required String regionCode,
+    String? hl,
+  }) async {
+    final response = await this._client.get(
+      this._uri('videoCategories', {
+        'part': 'snippet',
+        'regionCode': regionCode,
+        'hl': ?hl,
+      }),
+      headers: this._headers(accessToken: accessToken),
+    );
+    if (response.statusCode != 200) {
+      throw YouTubeLiveChatService._errorFor(
+        response,
+        'Listing video categories',
+      );
+    }
+    final body = json.decode(response.body);
+    final items = body is Map ? body['items'] : null;
+    if (items is! List) return const [];
+    return [
+      for (final item in items)
+        if (item case {
+          'id': final String id,
+          'snippet': {'title': final String title, 'assignable': true},
+        })
+          if (id.isNotEmpty && title.isNotEmpty)
+            StreamCategory(id: id, name: title),
+    ];
   }
 
   /// `videos.list?part=liveStreamingDetails` — resolves a video id's

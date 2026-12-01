@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import '../../models/enums/chat_type.dart';
 import '../../stores/views/kick_chat.dart';
@@ -42,9 +43,10 @@ abstract class StreamInfoBackend {
   /// Stream markers (Twitch only - Kick has no marker API)
   bool get supportsMarkers;
 
-  /// A category to show and change (YouTube: no - its API offers only
-  /// the broad video categories, not the game)
-  bool get supportsCategory;
+  /// How the category is shown and changed: a search (Twitch games, Kick
+  /// categories) or a list picked from (YouTube's broad video categories
+  /// - [listCategories])
+  StreamCategoryInput get categoryInput;
 
   /// Why [title] (trimmed, non-empty, within [titleMaxLength]) breaks a
   /// platform rule beyond its length; null when it doesn't
@@ -60,8 +62,15 @@ abstract class StreamInfoBackend {
   /// A "branded content" flag to show and change (Twitch)
   bool get supportsBrandedContent;
 
-  /// A description to show and change (none yet - YouTube's comes in F3)
+  /// A description to show and change (YouTube)
   bool get supportsDescription;
+
+  /// The description's limit in UTF-8 bytes (YouTube: 5000), null when
+  /// the platform documents none
+  int? get descriptionMaxBytes;
+
+  /// Why [description] (as typed) can't be saved; null when it can
+  String? descriptionProblem(String description);
 
   /// Identity of the signed-in session - an answer that comes back after
   /// it changed (sign-out, another account) is dropped. Null signed out.
@@ -83,6 +92,10 @@ abstract class StreamInfoBackend {
   Future<void> save(StreamInfoEdit edit);
 
   Future<List<StreamCategory>> searchCategories(String query);
+
+  /// Every category [categoryInput] `list` offers (YouTube: the
+  /// assignable video categories of the device's region)
+  Future<List<StreamCategory>> listCategories();
 
   /// The marker's offset in seconds (null when the answer had none).
   Future<int?> createMarker(String? description);
@@ -107,7 +120,7 @@ class TwitchStreamInfoBackend implements StreamInfoBackend {
   bool get supportsMarkers => true;
 
   @override
-  bool get supportsCategory => true;
+  StreamCategoryInput get categoryInput => StreamCategoryInput.search;
 
   @override
   String? titleRuleProblem(String title) => null;
@@ -123,6 +136,12 @@ class TwitchStreamInfoBackend implements StreamInfoBackend {
 
   @override
   bool get supportsDescription => false;
+
+  @override
+  int? get descriptionMaxBytes => null;
+
+  @override
+  String? descriptionProblem(String description) => null;
 
   @override
   String? get sessionKey => this.store.isLoggedIn ? this.store.user?.id : null;
@@ -236,6 +255,9 @@ class TwitchStreamInfoBackend implements StreamInfoBackend {
       );
 
   @override
+  Future<List<StreamCategory>> listCategories() async => const [];
+
+  @override
   Future<int?> createMarker(String? description) {
     final userId = this._broadcasterId;
     return this._withToken(
@@ -273,7 +295,7 @@ class KickStreamInfoBackend implements StreamInfoBackend {
   bool get supportsMarkers => false;
 
   @override
-  bool get supportsCategory => true;
+  StreamCategoryInput get categoryInput => StreamCategoryInput.search;
 
   @override
   String? titleRuleProblem(String title) => null;
@@ -290,6 +312,12 @@ class KickStreamInfoBackend implements StreamInfoBackend {
 
   @override
   bool get supportsDescription => false;
+
+  @override
+  int? get descriptionMaxBytes => null;
+
+  @override
+  String? descriptionProblem(String description) => null;
 
   @override
   String? get sessionKey =>
@@ -342,6 +370,9 @@ class KickStreamInfoBackend implements StreamInfoBackend {
       this._guard(() => this.service.searchCategories(query));
 
   @override
+  Future<List<StreamCategory>> listCategories() async => const [];
+
+  @override
   Future<int?> createMarker(String? description) =>
       throw const StreamToolException(StreamToolFailure.failed);
 }
@@ -350,22 +381,105 @@ class KickStreamInfoBackend implements StreamInfoBackend {
 /// characters", videos resource, checked 2026-12-01).
 const int kYouTubeTitleMaxLength = 100;
 
-/// YouTube: the title of the own channel's current broadcast, edited on
-/// its video - `videos.list` reads the whole snippet, `videos.update`
-/// writes it back with only the title changed (YouTube deletes every
-/// snippet field a `videos.update` leaves out). Not `liveBroadcasts.
-/// update`: it insists on a scheduled start in the future, which a
-/// running stream doesn't have. No category (the API has only YouTube's
-/// broad video categories, not the game) and no markers. Costs: load 2
-/// units (`liveBroadcasts.list` + `videos.list`), save 51 (`videos.list`
-/// again right before the write, so an edit made in YouTube Studio since
-/// the sheet opened isn't undone, + `videos.update`).
+/// `snippet.description`: "maximum length of 5000 bytes and may contain
+/// all valid UTF-8 characters except < and >" - bytes, so an emoji or an
+/// umlaut takes more than one (videos resource, checked 2026-12-01).
+const int kYouTubeDescriptionMaxBytes = 5000;
+
+/// `snippet.tags[]`: "maximum length of 500 characters" for the whole
+/// list - see [youTubeTagsLength] (videos resource, checked 2026-12-01).
+const int kYouTubeTagsMaxTotal = 500;
+
+/// How YouTube counts [tags] against [kYouTubeTagsMaxTotal]: "the
+/// commas between items in a list count toward the limit", and "if a
+/// tag contains a space, the API server handles the tag value as though
+/// it were wrapped in quotation marks, and the quotation marks count
+/// toward the character limit" - `Foo-Baz` is 7, `Foo Baz` 9. Characters
+/// are counted as Unicode code points (the docs say characters here,
+/// bytes only for the description).
+int youTubeTagsLength(List<String> tags) {
+  var total = tags.isEmpty ? 0 : tags.length - 1;
+  for (final tag in tags) {
+    total += tag.runes.length + (tag.contains(' ') ? 2 : 0);
+  }
+  return total;
+}
+
+/// Why [description] breaks `snippet.description`'s rules (5000 UTF-8
+/// bytes, no `<` / `>`); null when it doesn't
+String? youTubeDescriptionProblem(String description) {
+  if (utf8.encode(description).length > kYouTubeDescriptionMaxBytes) {
+    return 'YouTube descriptions are up to $kYouTubeDescriptionMaxBytes '
+        'bytes (an emoji or accented letter takes 2-4)';
+  }
+  if (description.contains('<') || description.contains('>')) {
+    return 'YouTube descriptions can\'t contain < or >';
+  }
+  return null;
+}
+
+/// YouTube's tags: no count or per-tag limit documented, 500 characters
+/// for the list. A comma can't be in a tag - YouTube's count reads it as
+/// the line between two.
+final StreamTagRules kYouTubeTagRules = StreamTagRules(
+  platform: 'YouTube',
+  tagRule: (tag) => tag.contains(',')
+      ? 'A YouTube tag can\'t contain a comma - add each tag on its own'
+      : null,
+  listRule: (tags) => youTubeTagsLength(tags) > kYouTubeTagsMaxTotal
+      ? 'YouTube takes up to $kYouTubeTagsMaxTotal characters of tags in '
+            'all (commas, and quotes around a tag with a space, count)'
+      : null,
+  maxTotal: kYouTubeTagsMaxTotal,
+  totalOf: youTubeTagsLength,
+);
+
+/// `regionCode` for `videoCategories.list`: the device's country when it
+/// is an ISO 3166-1 alpha-2 code, else US (a numeric region like `419`
+/// or none at all)
+String youTubeCategoryRegion(Locale locale) {
+  final country = locale.countryCode;
+  return country != null && RegExp(r'^[A-Za-z]{2}$').hasMatch(country)
+      ? country.toUpperCase()
+      : 'US';
+}
+
+/// `hl` for `videoCategories.list`: the device's language code (YouTube
+/// takes `i18nLanguages` codes - `de`, `fr`, ...); null (YouTube's
+/// default, English) when it isn't a plain language code
+String? youTubeCategoryLanguage(Locale locale) {
+  final language = locale.languageCode.toLowerCase();
+  return RegExp(r'^[a-z]{2,3}$').hasMatch(language) && language != 'und'
+      ? language
+      : null;
+}
+
+/// YouTube: the stream info of the own channel's current broadcast,
+/// edited on its video - `videos.list` reads the whole snippet,
+/// `videos.update` writes it back with only the changed fields replaced
+/// (YouTube deletes every snippet field a `videos.update` leaves out).
+/// Not `liveBroadcasts.update`: it insists on a scheduled start in the
+/// future, which a running stream doesn't have. Title, description,
+/// tags and the video category (a pick from `videoCategories.list` - the
+/// broad categories, not the game); no markers. Costs: load 2 units
+/// (`liveBroadcasts.list` + `videos.list`), the category list 1 (once a
+/// sheet), save 51 (`videos.list` again right before the write, so an
+/// edit made in YouTube Studio since the sheet opened isn't undone, +
+/// `videos.update`).
 class YouTubeStreamInfoBackend implements StreamInfoBackend {
   final YouTubeChatStore store;
   final YouTubeLiveChatService service;
 
-  YouTubeStreamInfoBackend(this.store, {YouTubeLiveChatService? service})
-    : service = service ?? YouTubeLiveChatService();
+  /// The device's locale for the category list (test seam)
+  final Locale Function() deviceLocale;
+
+  YouTubeStreamInfoBackend(
+    this.store, {
+    YouTubeLiveChatService? service,
+    Locale Function()? deviceLocale,
+  }) : service = service ?? YouTubeLiveChatService(),
+       deviceLocale =
+           deviceLocale ?? (() => PlatformDispatcher.instance.locale);
 
   /// The video the last [load] found (the broadcast id is its video id)
   String? _videoId;
@@ -380,7 +494,7 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
   bool get supportsMarkers => false;
 
   @override
-  bool get supportsCategory => false;
+  StreamCategoryInput get categoryInput => StreamCategoryInput.list;
 
   /// "Must not contain < or >" (videos resource, `snippet.title`)
   @override
@@ -389,9 +503,8 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
       ? 'YouTube titles can\'t contain < or >'
       : null;
 
-  /// Title only for now (description and tags: F3)
   @override
-  StreamTagRules? get tagRules => null;
+  StreamTagRules? get tagRules => kYouTubeTagRules;
 
   @override
   List<StreamContentLabel> get contentLabelOptions => const [];
@@ -400,7 +513,14 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
   bool get supportsBrandedContent => false;
 
   @override
-  bool get supportsDescription => false;
+  bool get supportsDescription => true;
+
+  @override
+  int? get descriptionMaxBytes => kYouTubeDescriptionMaxBytes;
+
+  @override
+  String? descriptionProblem(String description) =>
+      youTubeDescriptionProblem(description);
 
   /// The signed-in channel - a Google account without one has no stream
   @override
@@ -437,6 +557,12 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
     }
   }
 
+  /// The category id as a [StreamCategory] - its name comes from the
+  /// category list (the panel looks it up), `Category <id>` until then
+  static StreamCategory? _category(Object? id) => id is String && id.isNotEmpty
+      ? StreamCategory(id: id, name: 'Category $id')
+      : null;
+
   @override
   Future<StreamInfoSnapshot> load() async {
     this._videoId = null;
@@ -455,18 +581,36 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
     }
     this._videoId = broadcast.id;
     final title = snippet['title'];
+    final description = snippet['description'];
+    final tags = snippet['tags'];
     return StreamInfoSnapshot(
       title: title is String ? title : '',
       isLive: broadcast.lifeCycleStatus == 'live',
+
+      /// The owner's snippet leaves `tags` out when there are none - the
+      /// whole snippet is here, so a missing key is "no tags", not unknown
+      tags: tags is List
+          ? List.unmodifiable(tags.whereType<String>())
+          : const [],
+      description: description is String ? description : '',
+      category: _category(snippet['categoryId']),
     );
   }
 
-  /// Only the title - the other fields aren't offered on YouTube
+  /// Re-reads the snippet and replaces only the fields [edit] carries;
+  /// every other one goes back as read. Tags go out as the full list -
+  /// `[]` when the user removed them all (an explicit empty list rather
+  /// than a missing key, which YouTube would read as "delete" too).
   @override
   Future<void> save(StreamInfoEdit edit) async {
+    final changes = <String, Object>{
+      'title': ?edit.title,
+      'description': ?edit.description,
+      'tags': ?edit.tags,
+      'categoryId': ?edit.category?.id,
+    };
+    if (changes.isEmpty) return;
     final videoId = this._videoId;
-    final title = edit.title;
-    if (title == null) return;
     if (videoId == null) {
       throw const StreamToolException(StreamToolFailure.notFound);
     }
@@ -476,7 +620,7 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
     if (snippet == null) {
       throw const StreamToolException(StreamToolFailure.notFound);
     }
-    snippet['title'] = title;
+    snippet.addAll(changes);
     await this._withToken(
       (token) =>
           this.service.updateVideoSnippet(videoId, snippet, accessToken: token),
@@ -485,6 +629,33 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
 
   @override
   Future<List<StreamCategory>> searchCategories(String query) async => const [];
+
+  /// The device region's assignable categories, named in the device's
+  /// language. A region / language YouTube refuses (400) or one without
+  /// categories asks once more for the US list in YouTube's default
+  /// language (English).
+  @override
+  Future<List<StreamCategory>> listCategories() async {
+    final locale = this.deviceLocale();
+    final region = youTubeCategoryRegion(locale);
+    final hl = youTubeCategoryLanguage(locale);
+    final isFallback = region == 'US' && hl == null;
+    Future<List<StreamCategory>> ask(String region, String? hl) =>
+        this._withToken(
+          (token) => this.service.listVideoCategories(
+            accessToken: token,
+            regionCode: region,
+            hl: hl,
+          ),
+        );
+    try {
+      final categories = await ask(region, hl);
+      if (categories.isNotEmpty || isFallback) return categories;
+    } on StreamToolException catch (e) {
+      if (e.kind != StreamToolFailure.invalid || isFallback) rethrow;
+    }
+    return ask('US', null);
+  }
 
   @override
   Future<int?> createMarker(String? description) =>

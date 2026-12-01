@@ -91,4 +91,24 @@ void main() {
     YouTubeQuotaMeter.logNow();
     expect(YouTubeQuotaMeter.summary(), isNull);
   });
+
+  test('stream info calls: videoCategories.list at 1, videos.update at '
+      '50', () {
+    for (final (method, path) in [
+      ('GET', 'videoCategories'),
+      ('PUT', 'videos'),
+    ]) {
+      YouTubeQuotaMeter.recordRequest(
+        http.Request(
+          method,
+          Uri.parse('https://www.googleapis.com/youtube/v3/$path?part=snippet'),
+        ),
+      );
+    }
+    expect(
+      YouTubeQuotaMeter.summary(),
+      'YouTube API: ≈51 units in 0 min since 13:20 - videos.update 1×50, '
+      'videoCategories.list 1×1',
+    );
+  });
 }

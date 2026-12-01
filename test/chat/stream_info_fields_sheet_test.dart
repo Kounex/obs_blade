@@ -57,6 +57,8 @@ void main() {
           ..loadAnswer = const StreamInfoSnapshot(
             title: 'Morning stream',
             isLive: true,
+            tags: [],
+            description: '',
           );
   });
 
@@ -381,10 +383,13 @@ void main() {
     expect(find.byKey(const Key('stream-tags-input')), findsOneWidget);
   });
 
-  testWidgets('YouTube: no tags, labels or branded content', (tester) async {
+  testWidgets('YouTube: tags (F3) but no labels or branded content', (
+    tester,
+  ) async {
     await pumpSheet(tester, platform: ChatType.YouTube);
-    expect(find.text('Tags'), findsNothing);
-    expect(find.byKey(const Key('stream-tags-input')), findsNothing);
+    expect(find.text('Tags'), findsOneWidget);
+    expect(find.byKey(const Key('stream-tags-input')), findsOneWidget);
+    expect(find.byKey(const Key('stream-tags-count')), findsNothing);
     expect(find.byKey(const Key('stream-info-labels-summary')), findsNothing);
     expect(find.byType(Switch), findsNothing);
   });

@@ -39,17 +39,18 @@ class StreamInfoActionRow extends StatelessWidget {
     icon: CupertinoIcons.pencil_outline,
     label: switch (this.platform) {
       ChatType.Twitch => 'Stream info: title, category, markers, raid…',
-      ChatType.YouTube => 'Stream info: title…',
+      ChatType.YouTube => 'Stream info: title, description, tags…',
       _ => 'Stream info: title, category…',
     },
     onTap: this.onTap,
   );
 }
 
-/// One platform's stream info: the own channel's title, category and the
-/// extra fields its backend supports - tags (Twitch, Kick), content
-/// labels and branded content (Twitch) - edited and saved together, and
-/// on Twitch the marker action. State lives in a
+/// One platform's stream info: the own channel's title, category (a
+/// search, or YouTube's list picker) and the extra fields its backend
+/// supports - description (YouTube), tags (all three), content labels
+/// and branded content (Twitch) - edited and saved together, and on
+/// Twitch the marker action. State lives in a
 /// [StreamInfoController]; the panel follows the platform store's sign-in
 /// state (a sign-in that lands while the sheet is open reloads it).
 class StreamInfoPanel extends StatefulWidget {
@@ -82,14 +83,11 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     obs: this.widget.obs,
   );
   final TextEditingController _title = TextEditingController();
+  final TextEditingController _description = TextEditingController();
   final TextEditingController _marker = TextEditingController();
   final TextEditingController _search = TextEditingController();
   ReactionDisposer? _sessionReaction;
   Timer? _searchDebounce;
-
-  /// The draft the title field was last filled from - a reload / save
-  /// refills it, the user's typing doesn't
-  StreamInfoSnapshot? _filledFrom;
 
   final GlobalKey<StreamTagsEditorState> _tags =
       GlobalKey<StreamTagsEditorState>();
@@ -101,6 +99,9 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   /// The content labels' switches are shown (collapsed to one summary
   /// row by default)
   bool _labelsExpanded = false;
+
+  /// YouTube's category list is open under the category row
+  bool _categoryOpen = false;
 
   ChatType get _platform => this.widget.backend.platform;
 
@@ -129,11 +130,15 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       this._tags.currentState?.clearInput();
       this._tagPending = false;
     }
-    if (!identical(info, this._filledFrom)) {
-      this._filledFrom = info;
-      if (this._title.text != this._controller.titleDraft) {
-        this._title.text = this._controller.titleDraft;
-      }
+
+    /// The fields follow their drafts: typing makes them equal (nothing
+    /// to do), a reload, save or Discard changes the draft and refills
+    /// the field
+    if (this._title.text != this._controller.titleDraft) {
+      this._title.text = this._controller.titleDraft;
+    }
+    if (this._description.text != this._controller.descriptionDraft) {
+      this._description.text = this._controller.descriptionDraft;
     }
     if (this._controller.query.isEmpty && this._search.text.isNotEmpty) {
       this._search.clear();
@@ -149,6 +154,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       ..removeListener(this._onController)
       ..dispose();
     this._title.dispose();
+    this._description.dispose();
     this._marker.dispose();
     this._search.dispose();
     super.dispose();
@@ -362,9 +368,14 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
           ],
         ),
       ),
-      if (this.widget.backend.supportsCategory) ...[
+      if (controller.supportsDescription)
+        ...this._descriptionSection(context, editable: editable),
+      if (this.widget.backend.categoryInput != StreamCategoryInput.none) ...[
         const ChannelModSectionHeader('Category'),
-        ...this._categorySection(context, info, editable: editable),
+        if (this.widget.backend.categoryInput == StreamCategoryInput.list)
+          ...this._categoryPicker(context, info, editable: editable)
+        else
+          ...this._categorySection(context, info, editable: editable),
       ],
       if (this.widget.backend.tagRules case final rules?) ...[
         const ChannelModSectionHeader('Tags'),
@@ -688,6 +699,152 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     ];
   }
 
+  /// YouTube's description: a multi-line field with its size in UTF-8
+  /// bytes (what the 5000 limit counts) and the rule's reason once changed
+  List<Widget> _descriptionSection(
+    BuildContext context, {
+    required bool editable,
+  }) {
+    final controller = this._controller;
+    final max = this.widget.backend.descriptionMaxBytes;
+    final bytes = controller.descriptionBytes;
+    final problem = controller.descriptionProblem;
+    final textColors =
+        Theme.of(context).extension<AppTextColors>() ?? AppTextColors.standard;
+    return [
+      const ChannelModSectionHeader('Description'),
+      NativeChatTextField(
+        key: const Key('stream-info-description'),
+        controller: this._description,
+        enabled: editable,
+        minLines: 3,
+        maxLines: 8,
+        hintText: 'What the stream is about, links, chapters…',
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        applyOpticalOffset: false,
+        onChanged: controller.setDescription,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.xs),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: problem != null
+                  ? Text(
+                      problem,
+                      key: const Key('stream-info-description-problem'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: this._errorColor(context),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            if (max != null) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                '$bytes / $max bytes',
+                key: const Key('stream-info-description-bytes'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: bytes > max
+                      ? this._errorColor(context)
+                      : textColors.textTertiary,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// YouTube's category: one row with the current category's name that
+  /// opens the list YouTube hands out (assignable categories of the
+  /// device's region); a pick closes it again
+  List<Widget> _categoryPicker(
+    BuildContext context,
+    StreamInfoSnapshot info, {
+    required bool editable,
+  }) {
+    final controller = this._controller;
+    final current = controller.categoryDraft ?? info.category;
+    final pending =
+        controller.categoryDraft != null &&
+        controller.categoryDraft != info.category;
+    final open = this._categoryOpen && editable;
+    return [
+      this._expandRow(
+        context,
+        key: const Key('stream-info-category-picker'),
+        textKey: const Key('stream-info-category'),
+        icon: CupertinoIcons.square_grid_2x2,
+        text: current == null
+            ? 'No category'
+            : controller.categoryName(current),
+        pending: pending,
+        expanded: open,
+        onTap: editable
+            ? () {
+                FocusScope.of(context).unfocus();
+                if (!open && controller.categoryOptionsError == null) {
+                  controller.loadCategoryOptions();
+                }
+                this.setState(() => this._categoryOpen = !open);
+              }
+            : null,
+      ),
+      if (open) ...this._categoryOptions(context, current),
+    ];
+  }
+
+  List<Widget> _categoryOptions(BuildContext context, StreamCategory? current) {
+    final controller = this._controller;
+    if (controller.categoryOptionsLoading) return [this._spinner()];
+    if (controller.categoryOptionsError case final error?) {
+      return [
+        ChannelModNote(
+          'The category list didn\'t load - '
+          '${streamToolFailureText(this._platform, error)}',
+        ),
+        ChannelModActionRow(
+          key: const Key('stream-info-category-retry'),
+          icon: CupertinoIcons.arrow_clockwise,
+          label: 'Try again',
+          onTap: controller.loadCategoryOptions,
+        ),
+      ];
+    }
+    final options = controller.categoryOptions ?? const <StreamCategory>[];
+    if (options.isEmpty) {
+      return [
+        ChannelModNote(
+          '${this._platform.text} sent no categories to pick from.',
+        ),
+      ];
+    }
+    return [
+      for (final category in options)
+        Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.xs),
+          child: Semantics(
+            selected: category == current,
+            child: ChannelModActionRow(
+              key: Key('stream-info-category-${category.id}'),
+              icon: category == current
+                  ? CupertinoIcons.checkmark_alt
+                  : CupertinoIcons.circle,
+              label: category.name,
+              onTap: () {
+                this._controller.pickCategory(category);
+                this.setState(() => this._categoryOpen = false);
+              },
+            ),
+          ),
+        ),
+    ];
+  }
+
   List<Widget> _searchResults(BuildContext context, StreamCategory? current) {
     final controller = this._controller;
     if (controller.query.length < 2) return const [];
@@ -820,15 +977,45 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     required List<StreamContentLabel> setByPlatform,
     required bool pending,
   }) {
-    final theme = Theme.of(context);
     final expanded = this._labelsExpanded;
+    return this._expandRow(
+      context,
+      key: const Key('stream-info-labels-summary'),
+      textKey: const Key('stream-info-labels-summary-text'),
+      icon: CupertinoIcons.exclamationmark_shield,
+      text: 'Content labels: $summary',
+      notes: [
+        for (final label in setByPlatform)
+          '${label.name} · set by the category',
+      ],
+      pending: pending,
+      expanded: expanded,
+      onTap: () => this.setState(() => this._labelsExpanded = !expanded),
+    );
+  }
+
+  /// A one-line summary row that opens / closes what's under it (content
+  /// labels, YouTube's category list): icon, [text] with [notes] under
+  /// it, "not saved" while [pending], a chevron. Null [onTap] = locked.
+  Widget _expandRow(
+    BuildContext context, {
+    required Key key,
+    required Key textKey,
+    required IconData icon,
+    required String text,
+    List<String> notes = const [],
+    required bool pending,
+    required bool expanded,
+    required VoidCallback? onTap,
+  }) {
+    final theme = Theme.of(context);
     return Semantics(
       button: true,
       expanded: expanded,
       child: Pressable(
-        key: const Key('stream-info-labels-summary'),
+        key: key,
         haptic: true,
-        onTap: () => this.setState(() => this._labelsExpanded = !expanded),
+        onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(
             minHeight: kMinInteractiveDimensionCupertino,
@@ -847,26 +1034,15 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
           ),
           child: Row(
             children: [
-              Icon(
-                CupertinoIcons.exclamationmark_shield,
-                size: 18.0,
-                color: theme.textTheme.bodyMedium?.color,
-              ),
+              Icon(icon, size: 18.0, color: theme.textTheme.bodyMedium?.color),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Content labels: $summary',
-                      key: const Key('stream-info-labels-summary-text'),
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    for (final label in setByPlatform)
-                      Text(
-                        '${label.name} · set by the category',
-                        style: theme.textTheme.bodySmall,
-                      ),
+                    Text(text, key: textKey, style: theme.textTheme.bodyMedium),
+                    for (final note in notes)
+                      Text(note, style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
@@ -874,14 +1050,16 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
                 const SizedBox(width: AppSpacing.sm),
                 Text('not saved', style: theme.textTheme.bodySmall),
               ],
-              const SizedBox(width: AppSpacing.xs),
-              Icon(
-                expanded
-                    ? CupertinoIcons.chevron_up
-                    : CupertinoIcons.chevron_down,
-                size: 16.0,
-                color: theme.textTheme.bodySmall?.color,
-              ),
+              if (onTap != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  expanded
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 16.0,
+                  color: theme.textTheme.bodySmall?.color,
+                ),
+              ],
             ],
           ),
         ),
@@ -944,7 +1122,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
             controller.canEdit &&
             controller.info != null &&
             !controller.saving &&
-            (!controller.isDirty || controller.titleProblem == null));
+            controller.draftsValid);
     final accent =
         this._platform.brandColor ?? Theme.of(context).colorScheme.secondary;
     return [

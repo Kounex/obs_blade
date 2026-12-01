@@ -50,6 +50,9 @@ void main() {
           ..loadAnswer = const StreamInfoSnapshot(
             title: 'Morning stream',
             isLive: true,
+            tags: [],
+            description: '',
+            category: StreamCategory(id: '20', name: 'Category 20'),
           );
   });
 
@@ -174,8 +177,8 @@ void main() {
     expect(kick.loads, 0);
   });
 
-  testWidgets('YouTube: title only (no category), saves the title; not '
-      'live says when it works', (tester) async {
+  testWidgets('YouTube: the category is a picker, not a search; saves '
+      'the title alone; not live says when it works', (tester) async {
     await tester.pumpWidget(
       wrap(
         StreamInfoSheet(
@@ -187,15 +190,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Morning stream'), findsOneWidget);
-    expect(find.text('Category'), findsNothing);
-    expect(find.byKey(const Key('stream-info-category')), findsNothing);
+    expect(find.byKey(const Key('stream-info-category-search')), findsNothing);
+    expect(
+      find.byKey(const Key('stream-info-category-picker')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('stream-info-marker')), findsNothing);
 
     await tester.enterText(field('stream-info-title'), 'Evening stream');
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('stream-info-save')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('stream-info-save')));
     await tester.pumpAndSettle();
     expect(youTube.saves.single.title, 'Evening stream');
+    expect(youTube.saves.single.description, isNull);
+    expect(youTube.saves.single.tags, isNull);
     expect(youTube.saves.single.category, isNull);
     expect(find.text('Saved on YouTube'), findsOneWidget);
 
