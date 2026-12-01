@@ -265,8 +265,10 @@ edit with save / in-flight / error; Twitch pre-bundle token reads
 read-only + CTA, Kick signs out behind a confirm (no re-consent for a
 stored session). `95e697ab` marker: Twitch marker (live) + OBS chapter
 (connected + recording, `GetRecordStatus` first; Hybrid MP4 **and** MOV),
-two result lines. YouTube title edit left out (`liveBroadcasts.update`
-overwrites unsent fields, requires a future scheduled start - audit).
+two result lines. YouTube title edit left out here
+(`liveBroadcasts.update` requires a future scheduled start) - **built
+2026-12-01** on `videos.update` instead (whole-snippet round trip, see
+the audit and the D3 line below).
 Taste calls: no confirm on Save / marker, no "remove category", marker
 on the Twitch tab only. No fresh-context review agent. **Owner action:**
 enable `channel:read` / `channel:write` on the OBS Blade Kick app if its
@@ -292,6 +294,13 @@ shots spec + Done alignment fix. Taste calls: inline confirm (no dialog),
 offline targets listed below live ones (Twitch documents no refusal for
 them). Deviations: no fresh-context review agent; no raid status outside
 the sheet. Gate `test/chat`: 2013 passed, 7 skipped, 0 failures, CLEAN. Changelog 2026-11-30 "D2".
+
+**D3 (2026-12-01, after the batch): YouTube title** - the stream info
+sheet gets a YouTube tab (options → YouTube "Stream info", the YouTube
+mod panel on "You", Combined's own YouTube source): the current
+broadcast's title, saved with `videos.update` and the whole snippet read
+again right before (51 units). No category, no marker. Built and
+reviewed in the main session.
 
 ## Batch E - large features
 
@@ -416,6 +425,12 @@ dropdown keeps 160 pt). Gate: 2181 passed, 7 skipped, 0 failures, CLEAN.
 
 _Items are appended as agents report._
 
+- **D3 (YouTube title):** live on YouTube with a description, tags and a
+  category set in Studio: change the title in the sheet - the watch page
+  shows it (refresh), and description, tags, category, language and
+  audio language are unchanged in Studio. Not live: "Not live on
+  YouTube". A Studio preview (testing) is editable too. Settings → Logs'
+  quota line shows `videos.update` at 50.
 - **A1:** as a mod, switch channels fast while the pin banner loads, and
   unpin then switch - each channel shows only its own pin.
 - **A2:** YouTube signed in, token expired (app in the background > 1 h):

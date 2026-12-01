@@ -323,17 +323,29 @@ against the live docs that day:
 - Moderator enumeration for non-owners (`liveChatModerators.list` owner-only).
 - Embedding an app-owned API key as the default read path before the
   streamList quota measurement exists.
-- **Stream title edit (D1 stream info sheet, 2026-11-30): left out.**
-  `liveBroadcasts.update` (50 units, `youtube` / `force-ssl`) overwrites
-  every mutable property of the parts sent ("the property's existing
-  value will be deleted"), requires `snippet.scheduledStartTime` (+
-  `contentDetails.monitorStream.*` with `contentDetails`), and its error
-  table says `invalidScheduledStartTime`: "must be in the future" - for a
-  broadcast already live that start is in the past. Whether a full
-  snippet round trip is accepted mid-stream can't be checked without a
-  live broadcast; the title lives on the video too (`videos.update`
-  needs the whole snippet incl. `categoryId` / tags). The sheet offers
-  Twitch and Kick only; YouTube has no tab in Combined.
+- **Stream title edit: built 2026-12-01 on `videos.update`, not
+  `liveBroadcasts.update`.** The latter (50 units) requires
+  `snippet.scheduledStartTime`, and its error table says
+  `invalidScheduledStartTime`: "must be in the future" - a live broadcast's
+  start is in the past (why D1 left YouTube out on 2026-11-30). The video
+  path has no such field: `liveBroadcasts.list?broadcastStatus=active`
+  (1 unit, the current broadcast; its id is the video id) →
+  `videos.list?part=snippet` (1 unit; the owner gets `tags`, `categoryId`,
+  `defaultLanguage`, description) → `videos.update?part=snippet` (50
+  units, the `youtube` scope we already hold) with the snippet read
+  **again** right before the write and sent back whole, only `title`
+  changed - Google's update_video sample does the same; YouTube deletes
+  any mutable snippet field left out. Read-only fields in the body are
+  ignored. `YouTubeStreamInfoBackend` (`stream_info_backend.dart`): title
+  only (100 chars, no `<` / `>`), no category (the API has only the broad
+  video categories, not the game), no markers. Picks any non-ended
+  broadcast, private and `testing` included, `live` first, then newest
+  start. **Unverified until a live stream:** the live page shows the new
+  title right away; `snippet.defaultAudioLanguage` survives (the update
+  doc doesn't list it as writable - it is sent back as read);
+  categoryId round trip accepted mid-stream. Scraping was not an option:
+  the write still has to go through the API, and YouTube's developer
+  policy forbids it.
 
 ## YouTube emojis (2026-10-04)
 

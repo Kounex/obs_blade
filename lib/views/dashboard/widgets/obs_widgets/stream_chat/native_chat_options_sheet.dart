@@ -611,6 +611,7 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
       /// has none of those to toggle) - its setup is what's per platform.
       /// Signing in / out stays in the chat header.
       ChatType.YouTube => [
+        this._streamInfoRow(context, platform),
         this._navRow(
           context,
           label: 'Chat setup',
@@ -639,9 +640,11 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
         context,
         key: Key('options-stream-info-${platform.name}'),
         label: 'Stream info',
-        subtitle: platform == ChatType.Twitch
-            ? 'Your title, category, stream markers and raids'
-            : 'Your title and category',
+        subtitle: switch (platform) {
+          ChatType.Twitch => 'Your title, category, stream markers and raids',
+          ChatType.YouTube => 'Your live stream\'s title',
+          _ => 'Your title and category',
+        },
         onTap: () => this._open(_OptionsPage.streamInfo, tab: platform),
       );
     },

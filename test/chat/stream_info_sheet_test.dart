@@ -22,6 +22,7 @@ Widget wrap(Widget child) => MaterialApp(
 void main() {
   late FakeStreamInfoBackend twitch;
   late FakeStreamInfoBackend kick;
+  late FakeStreamInfoBackend youTube;
   late FakeObsChapterPort obs;
 
   setUp(() {
@@ -39,6 +40,17 @@ void main() {
             category: StreamCategory(id: '15', name: 'Just Chatting'),
             isLive: false,
           );
+    youTube =
+        FakeStreamInfoBackend(
+            platform: ChatType.YouTube,
+            session: 'UCown',
+            titleMaxLength: 100,
+            readsWithoutScope: false,
+          )
+          ..loadAnswer = const StreamInfoSnapshot(
+            title: 'Morning stream',
+            isLive: true,
+          );
   });
 
   Future<void> pumpSheet(
@@ -51,7 +63,11 @@ void main() {
         StreamInfoSheet(
           platforms: platforms,
           initial: initial,
-          backends: {ChatType.Twitch: twitch, ChatType.Kick: kick},
+          backends: {
+            ChatType.Twitch: twitch,
+            ChatType.Kick: kick,
+            ChatType.YouTube: youTube,
+          },
           obs: obs,
         ),
       ),
@@ -158,6 +174,47 @@ void main() {
     expect(kick.loads, 0);
   });
 
+  testWidgets('YouTube: title only (no category), saves the title; not '
+      'live says when it works', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        StreamInfoSheet(
+          platforms: const [ChatType.YouTube],
+          backends: {ChatType.YouTube: youTube},
+          obs: obs,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Morning stream'), findsOneWidget);
+    expect(find.text('Category'), findsNothing);
+    expect(find.byKey(const Key('stream-info-category')), findsNothing);
+    expect(find.byKey(const Key('stream-info-marker')), findsNothing);
+
+    await tester.enterText(field('stream-info-title'), 'Evening stream');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('stream-info-save')));
+    await tester.pumpAndSettle();
+    expect(youTube.saves.single.title, 'Evening stream');
+    expect(youTube.saves.single.category, isNull);
+    expect(find.text('Saved on YouTube'), findsOneWidget);
+
+    youTube.loadAnswer = const StreamToolException(StreamToolFailure.notLive);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      wrap(
+        StreamInfoSheet(
+          platforms: const [ChatType.YouTube],
+          backends: {ChatType.YouTube: youTube},
+          obs: obs,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Not live on YouTube'), findsOneWidget);
+    expect(find.byKey(const Key('stream-info-retry')), findsOneWidget);
+  });
+
   testWidgets('signed out: the sign-in row, nothing loads', (tester) async {
     twitch.signInAs(null);
     await pumpSheet(tester);
@@ -184,11 +241,7 @@ void main() {
     );
     expect(find.byKey(const Key('stream-info-tab-Twitch')), findsOneWidget);
     expect(find.byKey(const Key('stream-info-tab-Kick')), findsOneWidget);
-    expect(
-      find.byKey(const Key('stream-info-tab-YouTube')),
-      findsNothing,
-      reason: 'YouTube has no stream info sheet',
-    );
+    expect(find.byKey(const Key('stream-info-tab-YouTube')), findsOneWidget);
     expect(find.text('Kick title'), findsOneWidget);
     expect(find.text('OFFLINE'), findsOneWidget);
 

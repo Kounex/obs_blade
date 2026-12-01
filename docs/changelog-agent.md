@@ -4,6 +4,39 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - YouTube title edit in the stream info sheet
+
+D1 left YouTube out because `liveBroadcasts.update` insists on a future
+scheduled start. Editing the **video** avoids it: `liveBroadcasts.list?
+broadcastStatus=active` finds the current broadcast (its id is the video
+id), `videos.list?part=snippet` reads the owner's whole snippet, and
+`videos.update?part=snippet` writes it back with only the title changed
+(the snippet is read again right before the write, so a Studio edit made
+meanwhile isn't undone; read-only fields ride along as in Google's
+update_video sample). Docs checked 2026-12-01: scopes `youtube` /
+`force-ssl` / `youtubepartner`, 50 units, required `title` +
+`categoryId`, unsent mutable fields deleted, title <= 100 without `<>`.
+
+- `YouTubeStreamInfoBackend` + `classifyYouTubeStreamToolError`
+  (`stream_info_backend.dart`): load 2 units, save 51; title only
+  (`supportsCategory` / `titleRuleProblem` added to the backend
+  interface); a 401 expires the token and asks once more
+  (`YouTubeChatStore.accessTokenForCall`), a dead grant ends the session
+  as everywhere else; new `StreamToolFailure.quotaExceeded`; no current
+  broadcast / `liveStreamingNotEnabled` = "Not live on YouTube".
+- Service: `getVideoSnippet`, `updateVideoSnippet`; quota meter knows
+  `PUT videos` (50). Picker `pickOwnEditableBroadcast`: any non-ended
+  broadcast, private and `testing` included, `live` first.
+- Entries: options → YouTube "Stream info" (signed in with a channel),
+  "Stream info…" on the YouTube mod panel on "You", Combined's own
+  YouTube source tab.
+- Tests: `youtube_stream_info_test` (service request shapes, the round
+  trip keeps every other snippet field incl. a Studio edit since the
+  load, 401 retry, dead grant, quota / 400 / 404), sheet test (no
+  category, not-live copy), options / Combined tests now expect the
+  YouTube row.
+- Device check in the batch plan (D3).
+
 ## 2026-12-01 - E3 review fixes (curly quotes, switch-window events, later pages)
 
 Independent review of E3; each finding verified in the code, fixed, with

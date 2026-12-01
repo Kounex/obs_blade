@@ -204,7 +204,7 @@ class StreamInfoController extends ChangeNotifier {
     if (max != null && title.length > max) {
       return '${this.backend.platform.text} titles are up to $max characters';
     }
-    return null;
+    return this.backend.titleRuleProblem(title);
   }
 
   bool get _titleChanged =>
@@ -423,7 +423,10 @@ String streamToolFailureText(ChatType platform, StreamToolException error) {
     StreamToolFailure.signInAgain =>
       '$name refused - sign in to $name again to allow this.',
     StreamToolFailure.notLive =>
-      'Not live - $name sets markers only during a live stream.',
+      platform == ChatType.YouTube
+          ? 'Not live on YouTube - the title can be changed here while '
+                'your stream is on air.'
+          : 'Not live - $name sets markers only during a live stream.',
     StreamToolFailure.noVod =>
       'Markers need past broadcasts: turn on "Store past broadcasts" in '
           'your $name stream settings.',
@@ -435,9 +438,16 @@ String streamToolFailureText(ChatType platform, StreamToolException error) {
       error.detail != null
           ? '$name didn\'t accept this: ${error.detail}'
           : '$name didn\'t accept this.',
-    StreamToolFailure.notFound => '$name couldn\'t find your channel.',
+    StreamToolFailure.notFound =>
+      platform == ChatType.YouTube
+          ? 'YouTube couldn\'t find the live video - the stream may have '
+                'just ended.'
+          : '$name couldn\'t find your channel.',
     StreamToolFailure.rateLimited =>
       '$name asks to slow down - wait a moment and try again.',
+    StreamToolFailure.quotaExceeded =>
+      'YouTube API quota used up for today - try again after the daily '
+          'reset (midnight Pacific time).',
     StreamToolFailure.failed =>
       'Couldn\'t reach $name. Check the connection and try again.',
   };

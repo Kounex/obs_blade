@@ -535,6 +535,59 @@ class YouTubeLiveChatService {
     return [for (final item in items) ?YouTubeLiveBroadcast.fromJson(item)];
   }
 
+  /// `videos.list?part=snippet` with the owner's token (1 unit): the
+  /// video's whole snippet as YouTube sent it, for [updateVideoSnippet]'s
+  /// round trip - the owner gets `tags`, `categoryId`, `defaultLanguage`
+  /// and the description, everything `videos.update` would otherwise
+  /// delete. No `hl`, so `title` / `description` are the default
+  /// language's. Null when the video isn't there (deleted, not the
+  /// token's channel's private video).
+  Future<Map<String, dynamic>?> getVideoSnippet(
+    String videoId, {
+    required String accessToken,
+  }) async {
+    final response = await this._client.get(
+      this._uri('videos', {'part': 'snippet', 'id': videoId}),
+      headers: this._headers(accessToken: accessToken),
+    );
+    if (response.statusCode != 200) {
+      throw YouTubeLiveChatService._errorFor(response, 'Reading the video');
+    }
+    final body = json.decode(response.body);
+    final items = body is Map ? body['items'] : null;
+    if (items is! List || items.isEmpty) return null;
+    final item = items.first;
+    final snippet = item is Map ? item['snippet'] : null;
+    return snippet is Map ? Map<String, dynamic>.from(snippet) : null;
+  }
+
+  /// `videos.update?part=snippet` (50 units, `youtube` scope): writes
+  /// [snippet] to [videoId]. YouTube deletes every mutable snippet
+  /// property the body leaves out ("the property's existing value will be
+  /// deleted"), so [snippet] must be the whole one [getVideoSnippet]
+  /// read, changed only where meant - read-only fields in it
+  /// (`publishedAt`, `thumbnails`, `localized`, ...) are ignored, as in
+  /// Google's own update_video sample, which sends the read snippet back.
+  /// `snippet.title` and `snippet.categoryId` are required.
+  ///
+  /// Errors: 400 `invalidTitle` / `invalidDescription` / `invalidTags` /
+  /// `invalidCategoryId` / `invalidVideoMetadata`, 403 `forbidden`, 404
+  /// `videoNotFound`, quota / rate limits as typed exceptions.
+  Future<void> updateVideoSnippet(
+    String videoId,
+    Map<String, dynamic> snippet, {
+    required String accessToken,
+  }) async {
+    final response = await this._client.put(
+      this._uri('videos', {'part': 'snippet'}),
+      headers: this._headers(accessToken: accessToken, jsonBody: true),
+      body: json.encode({'id': videoId, 'snippet': snippet}),
+    );
+    if (response.statusCode != 200) {
+      throw YouTubeLiveChatService._errorFor(response, 'Saving the title');
+    }
+  }
+
   /// `videos.list?part=liveStreamingDetails` — resolves a video id's
   /// `activeLiveChatId` and `concurrentViewers` (1 quota unit total,
   /// both fields ride the same call). Empty details = not live / no

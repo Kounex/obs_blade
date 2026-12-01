@@ -63,10 +63,12 @@ chapter in a running OBS recording (`CreateRecordChapter`, Hybrid MP4 /
 MOV, `ObsChapterPort`); Kick's title / category ride
 `kKickStreamToolsScopes` (`channel:read` + `channel:write`,
 `KickStreamInfoService`). Entries: options → platform section "Stream
-info" (Twitch / Kick, signed in; Combined: the tab of an own source) and
-"Stream info…" at the top of the channel mod panel on the own channel;
-Combined opens one tab per own Twitch / Kick source. No YouTube tab
-(`liveBroadcasts.update` isn't safe mid-stream - audit). A pre-bundle
+info" (Twitch / Kick / YouTube, signed in; Combined: the tab of an own
+source) and "Stream info…" at the top of the channel mod panel on the
+own channel; Combined opens one tab per own source. YouTube's tab is
+the current broadcast's title only (`YouTubeStreamInfoBackend`:
+`videos.list` + `videos.update` round trip with the whole snippet, 51
+units a save; "not live" when no broadcast is current - audit). A pre-bundle
 Twitch token reads the info and offers "Sign in again for stream info";
 Kick signs out behind a confirm first. **Raid** (D2, Twitch tab of that
 sheet, `dialogs/stream_info_raid_section.dart`,

@@ -65,6 +65,10 @@ enum StreamToolFailure {
   /// 429.
   rateLimited,
 
+  /// YouTube's daily Data API quota is used up (`quotaExceeded`) - back
+  /// after midnight Pacific time.
+  quotaExceeded,
+
   /// Offline, 5xx, anything else.
   failed,
 }

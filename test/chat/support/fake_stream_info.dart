@@ -66,6 +66,12 @@ class FakeStreamInfoBackend implements StreamInfoBackend {
   bool get supportsMarkers => this.platform == ChatType.Twitch;
 
   @override
+  bool get supportsCategory => this.platform != ChatType.YouTube;
+
+  @override
+  String? titleRuleProblem(String title) => null;
+
+  @override
   String? get sessionKey => this.session.value;
 
   @override

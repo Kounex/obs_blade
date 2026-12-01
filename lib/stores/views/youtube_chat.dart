@@ -2755,6 +2755,22 @@ abstract class _YouTubeChatStore with Store {
     }
   }
 
+  /// A valid access token for a one-off call that reports its own
+  /// failure (the stream info sheet). With [rejected] (the last token's
+  /// 401) the token is expired first, so this refreshes - and a dead
+  /// grant ends the session, as on the chat's own calls. Throws the
+  /// refresh's [YouTubeAuthException], or a plain exception when the
+  /// session ended while it was out.
+  Future<String> accessTokenForCall({YouTubeApiException? rejected}) async {
+    if (rejected != null) await this._expireRejectedToken(rejected);
+    try {
+      return await this._validAccessToken();
+    } on YouTubeAuthException catch (e) {
+      await this._endSessionIfDead(e);
+      rethrow;
+    }
+  }
+
   /// The refresh out for [_refreshInFlightAuth]'s session - concurrent
   /// callers of the same session share it (one refresh per session).
   Future<String>? _refreshInFlight;

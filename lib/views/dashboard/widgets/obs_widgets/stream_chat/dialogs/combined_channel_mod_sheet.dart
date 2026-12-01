@@ -234,6 +234,8 @@ class _CombinedChannelModSheetState extends State<CombinedChannelModSheet> {
       key: const ValueKey('combined-mod-YouTube'),
       showTitle: false,
       onToast: this.widget.onToast,
+      hostContext: this.widget.hostContext,
+      chatType: ChatType.Combined,
     ),
     ChatType.Kick => KickChannelModPanel(
       key: const ValueKey('combined-mod-Kick'),

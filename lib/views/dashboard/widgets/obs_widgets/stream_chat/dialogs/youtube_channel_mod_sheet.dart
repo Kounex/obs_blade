@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../../../models/enums/chat_type.dart';
 import '../../../../../../shared/design/design.dart';
 import '../../../../../../shared/dialogs/confirmation.dart';
 import '../../../../../../stores/views/youtube_chat.dart';
@@ -12,6 +13,7 @@ import '../../../../../../utils/youtube/youtube_live_chat_service.dart';
 import '../native_chat_chrome.dart';
 import '../native_chat_text_field.dart';
 import 'channel_mod_chrome.dart';
+import 'stream_info_sheet.dart';
 
 /// Opens the YouTube channel mod sheet on [context] (toasts land there).
 void showYouTubeChannelModSheet(BuildContext context) =>
@@ -21,6 +23,7 @@ void showYouTubeChannelModSheet(BuildContext context) =>
       builder: (_) => ChannelModSheetFrame(
         child: YouTubeChannelModPanel(
           onToast: (message) => showChannelModToast(context, message),
+          hostContext: context,
         ),
       ),
     );
@@ -38,10 +41,18 @@ class YouTubeChannelModPanel extends StatefulWidget {
   final void Function(String message) onToast;
   final bool showTitle;
 
+  /// The chat view - the stream info sheet opens there
+  final BuildContext? hostContext;
+
+  /// The chat the panel sits in (Combined: one tab of its sheet)
+  final ChatType chatType;
+
   const YouTubeChannelModPanel({
     super.key,
     required this.onToast,
     this.showTitle = true,
+    this.hostContext,
+    this.chatType = ChatType.YouTube,
   });
 
   @override
@@ -319,6 +330,14 @@ class _YouTubeChannelModPanelState extends State<YouTubeChannelModPanel> {
           children: [
             if (this.widget.showTitle)
               Text('Moderate chat', style: baseSheetTitleStyle(context)),
+
+            /// The own channel: its live stream's title
+            if (this._store.isViewingOwnChannel)
+              StreamInfoEntryRow(
+                chatType: this.widget.chatType,
+                platform: ChatType.YouTube,
+                hostContext: this.widget.hostContext,
+              ),
             const ChannelModSectionHeader('Poll'),
             if (live)
               this._pollSection(context)

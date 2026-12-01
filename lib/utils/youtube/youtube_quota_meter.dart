@@ -39,6 +39,7 @@ class YouTubeQuotaMeter {
     'POST liveChat/moderators': ('liveChatModerators.insert', 200),
     'DELETE liveChat/moderators': ('liveChatModerators.delete', 200),
     'GET videos': ('videos.list', 1),
+    'PUT videos': ('videos.update', 50),
     'GET liveBroadcasts': ('liveBroadcasts.list', 1),
     'GET channels': ('channels.list', 1),
     'GET subscriptions': ('subscriptions.list', 1),

@@ -7,6 +7,7 @@ import '../../../../../../shared/design/design.dart';
 import '../../../../../../stores/views/combined_chat.dart';
 import '../../../../../../stores/views/kick_chat.dart';
 import '../../../../../../stores/views/twitch_chat.dart';
+import '../../../../../../stores/views/youtube_chat.dart';
 import '../../../../../../utils/modal_handler.dart';
 import '../../../../../../utils/stream_info/obs_chapter_port.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
@@ -16,10 +17,13 @@ import 'combined_channel_mod_sheet.dart' show CombinedPlatformTab;
 import 'stream_info_panel.dart';
 
 /// Platforms with a stream info sheet: title / category (+ Twitch
-/// markers and raids). YouTube has none - `liveBroadcasts.update` overwrites every
-/// snippet field it isn't sent and refuses a scheduled start in the past
-/// (see `docs/youtube-native-chat-audit.md`).
-const Set<ChatType> kStreamInfoPlatforms = {ChatType.Twitch, ChatType.Kick};
+/// markers and raids); YouTube the current broadcast's title only
+/// (`videos.update` round trip - see `docs/youtube-native-chat-audit.md`).
+const Set<ChatType> kStreamInfoPlatforms = {
+  ChatType.Twitch,
+  ChatType.Kick,
+  ChatType.YouTube,
+};
 
 /// The platforms whose stream info the user can open from [chatType]'s
 /// chat: their own channel on each platform they're signed in to - in
@@ -33,11 +37,22 @@ List<ChatType> streamInfoPlatformsFor(ChatType chatType) {
   bool kick() =>
       getIt.isRegistered<KickChatStore>() &&
       getIt<KickChatStore>().isSignedInState;
+
+  /// Signed in with a channel (a channel-less Google account has no
+  /// stream to title)
+  YouTubeChatStore? youTube() {
+    if (!getIt.isRegistered<YouTubeChatStore>()) return null;
+    final store = getIt<YouTubeChatStore>();
+    return store.isSignedInState && store.ownChannel != null ? store : null;
+  }
+
   switch (chatType) {
     case ChatType.Twitch:
       return twitch() ? const [ChatType.Twitch] : const [];
     case ChatType.Kick:
       return kick() ? const [ChatType.Kick] : const [];
+    case ChatType.YouTube:
+      return youTube() != null ? const [ChatType.YouTube] : const [];
     case ChatType.Combined:
       if (!getIt.isRegistered<CombinedChatStore>()) return const [];
       return [
@@ -48,11 +63,14 @@ List<ChatType> streamInfoPlatformsFor(ChatType chatType) {
                 ChatType.Twitch => source.key == null && twitch(),
                 ChatType.Kick =>
                   kick() && getIt<KickChatStore>().isOwnChannel(source.key),
+
+                /// The own channel is the "You" entry
+                ChatType.YouTube =>
+                  youTube()?.isOwnChannel(source.key) ?? false,
                 _ => false,
               })
             source.platform,
       ];
-    case ChatType.YouTube:
     case ChatType.Owncast:
       return const [];
   }
@@ -136,6 +154,9 @@ class _StreamInfoSheetState extends State<StreamInfoSheet> {
             ChatType.Kick => KickStreamInfoBackend(
               GetIt.instance<KickChatStore>(),
             ),
+            ChatType.YouTube => YouTubeStreamInfoBackend(
+              GetIt.instance<YouTubeChatStore>(),
+            ),
             _ => TwitchStreamInfoBackend(GetIt.instance<TwitchChatStore>()),
           };
 
@@ -190,7 +211,8 @@ class _StreamInfoSheetState extends State<StreamInfoSheet> {
       ),
       body: selected == null
           ? Text(
-              'Sign in to Twitch or Kick to edit your stream info here.',
+              'Sign in to Twitch, Kick or YouTube to edit your stream info '
+              'here.',
               style: Theme.of(context).textTheme.bodyMedium,
             )
           /// Offstage keeps every tab's panel (its state, an edit in

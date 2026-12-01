@@ -44,6 +44,7 @@ defect batch (A: pins, token refresh x3, user card, combined writes, Kick
 BYO / secret redirect; B: `ChatRowContext`, search rows) and backlog 1-5,
 8, 9 (own-channel YouTube discovery via `liveBroadcasts.list`, timeout
 presets, Twitch shoutout, stream info sheet + marker / OBS chapter, raid,
+YouTube title edit via `videos.update` (12-01, after the batch),
 Mentions & Highlights, polls + predictions, search operators over the
 session history + chatters list). Not 6 / 7 (owner). Brief, per-item
 status and the **collected device check list**:

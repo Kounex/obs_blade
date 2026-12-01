@@ -442,10 +442,9 @@ void main() {
       expect(find.textContaining('Sign out'), findsNothing);
     });
 
-    testWidgets('Stream info: on the own Kick source\'s tab, not on '
-        'YouTube\'s; it opens as a page with Back to the same tab', (
-      tester,
-    ) async {
+    testWidgets('Stream info: on the own Kick and YouTube sources\' tabs '
+        '(YouTube: title only); it opens as a page with Back to the same '
+        'tab', (tester) async {
       await tester.pumpWidget(sheet());
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
@@ -453,8 +452,9 @@ void main() {
       await tapVisible(tester, find.byKey(const Key('options-tab-YouTube')));
       expect(
         find.byKey(const Key('options-stream-info-YouTube')),
-        findsNothing,
+        findsOneWidget,
       );
+      expect(find.text('Your live stream\'s title'), findsOneWidget);
       await tapVisible(tester, find.byKey(const Key('options-tab-Kick')));
       await tapVisible(
         tester,

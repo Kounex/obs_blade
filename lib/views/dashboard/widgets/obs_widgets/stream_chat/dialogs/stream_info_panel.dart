@@ -20,6 +20,7 @@ import '../kick_setup_sheet.dart';
 import '../native_chat_chrome.dart';
 import '../native_chat_text_field.dart';
 import '../twitch_device_code_dialog.dart';
+import '../youtube_device_code_dialog.dart';
 import 'channel_mod_chrome.dart';
 import 'stream_info_raid_section.dart';
 
@@ -34,9 +35,11 @@ class StreamInfoActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ChannelModActionRow(
     icon: CupertinoIcons.pencil_outline,
-    label: this.platform == ChatType.Twitch
-        ? 'Stream info: title, category, markers, raid…'
-        : 'Stream info: title, category…',
+    label: switch (this.platform) {
+      ChatType.Twitch => 'Stream info: title, category, markers, raid…',
+      ChatType.YouTube => 'Stream info: title…',
+      _ => 'Stream info: title, category…',
+    },
     onTap: this.onTap,
   );
 }
@@ -144,6 +147,10 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   void _signIn({required bool signedIn}) {
     if (this._platform == ChatType.Twitch) {
       startTwitchLogin(this.context);
+      return;
+    }
+    if (this._platform == ChatType.YouTube) {
+      startYouTubeLogin(this.context);
       return;
     }
     final host = this.widget.hostContext ?? this.context;
@@ -333,8 +340,10 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
           ],
         ),
       ),
-      const ChannelModSectionHeader('Category'),
-      ...this._categorySection(context, info, editable: editable),
+      if (this.widget.backend.supportsCategory) ...[
+        const ChannelModSectionHeader('Category'),
+        ...this._categorySection(context, info, editable: editable),
+      ],
       if (controller.canEdit) ...this._saveSection(context),
       if (this.widget.backend.supportsMarkers && controller.canEdit)
         ...this._markerSection(context, info),

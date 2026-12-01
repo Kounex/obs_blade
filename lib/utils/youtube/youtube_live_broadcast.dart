@@ -93,3 +93,35 @@ YouTubeLiveBroadcast? pickOwnLiveBroadcast(
   }
   return best;
 }
+
+/// The broadcast whose title the stream info sheet edits: the own
+/// channel's current one from `liveBroadcasts.list?broadcastStatus=
+/// active` - not ended, any privacy (a private or unlisted stream's title
+/// is the owner's to change too), `testing` included (the Studio preview
+/// before going live). Of several, a `live` one before the rest, then the
+/// most recently started. Null: nothing current.
+YouTubeLiveBroadcast? pickOwnEditableBroadcast(
+  Iterable<YouTubeLiveBroadcast> broadcasts,
+) {
+  int rank(YouTubeLiveBroadcast b) => b.lifeCycleStatus == 'live' ? 1 : 0;
+  YouTubeLiveBroadcast? best;
+  for (final broadcast in broadcasts) {
+    if (broadcast.actualEndTime != null ||
+        broadcast.lifeCycleStatus == 'complete' ||
+        broadcast.lifeCycleStatus == 'revoked') {
+      continue;
+    }
+    final current = best;
+    if (current == null || rank(broadcast) > rank(current)) {
+      best = broadcast;
+      continue;
+    }
+    if (rank(broadcast) < rank(current)) continue;
+    final start = broadcast.actualStartTime;
+    final bestStart = current.actualStartTime;
+    if (start != null && (bestStart == null || start.isAfter(bestStart))) {
+      best = broadcast;
+    }
+  }
+  return best;
+}
