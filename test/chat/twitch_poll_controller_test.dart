@@ -120,6 +120,47 @@ void main() {
       expect(controller.result?.totalVotes, 6);
     });
 
+    test('a read whose newest poll is another one (it ended unseen) drops '
+        'the stale current - the form comes back', () async {
+      backend.latestAnswer = fakePoll(id: 'a', votes: const [1, 0]);
+      await start();
+      expect(controller.current?.id, 'a');
+
+      /// Socket down: A ended and B ran and ended on twitch.tv
+      backend.latestAnswer = fakePoll(
+        id: 'b',
+        status: TwitchPollStatus.completed,
+      );
+      backend.resyncController.add(null);
+      await pumpEventQueue();
+      expect(controller.current, isNull);
+      expect(controller.result, isNull, reason: 'B was never seen running');
+      expect(controller.canStart, isTrue);
+
+      /// Not marked ended - a later read can still bring A back
+      backend.latestAnswer = fakePoll(id: 'a', votes: const [2, 0]);
+      await controller.load();
+      expect(controller.current?.id, 'a');
+
+      /// No poll at all in the list: the held one goes too
+      backend.latestAnswer = null;
+      await controller.load();
+      expect(controller.current, isNull);
+    });
+
+    test('a newer poll that began while the read was out is kept', () async {
+      backend.latestAnswer = fakePoll(id: 'a', votes: const [1, 0]);
+      await start();
+      backend
+        ..latestGate = Completer<void>()
+        ..latestAnswer = fakePoll(id: 'b', status: TwitchPollStatus.completed);
+      final read = controller.load();
+      backend.emit(fakePoll(id: 'c'));
+      backend.latestGate!.complete();
+      await read;
+      expect(controller.current?.id, 'c');
+    });
+
     test('overdue: past the deadline + grace without an end event, one '
         'read per poll', () async {
       backend.latestAnswer = fakePoll(

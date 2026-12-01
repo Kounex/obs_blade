@@ -63,6 +63,25 @@ void main() {
     expect(controller.remaining, isNull);
   });
 
+  test('a locked one resolved on twitch.tv while backgrounded, then a '
+      'newer one ran and ended: the resume read frees the banner', () async {
+    backend.latestAnswer = fakePrediction(
+      id: 'a',
+      status: TwitchPredictionStatus.locked,
+    );
+    await start();
+    expect(controller.current?.id, 'a');
+    backend.latestAnswer = fakePrediction(
+      id: 'b',
+      status: TwitchPredictionStatus.resolved,
+      winner: 'o0',
+    );
+    backend.resyncController.add(null);
+    await pumpEventQueue();
+    expect(controller.current, isNull);
+    expect(controller.canStart, isTrue);
+  });
+
   test('the reference\'s events: begin -> progress -> lock -> end '
       '(resolved)', () async {
     await start();

@@ -182,9 +182,22 @@ abstract class TwitchVoteController<V extends TwitchVote>
         this.broadcasterType = type;
       }
       if (this.broadcasterType != TwitchBroadcasterType.normal) {
+        final held = this.current?.id;
         final latest = await this.backend.latest();
         if (!this._current(epoch, session)) return;
         if (latest != null) this.apply(latest, fromRead: true);
+
+        /// Helix lists newest first and runs one at a time: when the
+        /// newest is another one (or none), the one held here ended
+        /// while the app didn't hear it (socket down, backgrounded) -
+        /// drop it, or its banner and actions stay stuck and the form
+        /// hidden. Only if it's still the one held when the read went out
+        /// (a create answer / begin event meanwhile is newer than this
+        /// read). Not marked ended: how it ended is unknown, and a later
+        /// read or event may still bring it back.
+        if (held != null && latest?.id != held && this.current?.id == held) {
+          this.current = null;
+        }
       }
     } on TwitchVoteException catch (e) {
       if (!this._current(epoch, session)) return;
