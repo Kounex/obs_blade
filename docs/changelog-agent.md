@@ -4,6 +4,83 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - F3: YouTube description, tags and category in the stream info sheet
+
+Batch F item F3 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).
+Facts fetched 2026-12-01: developers.google.com/youtube/v3/docs/videos
+(snippet rules), videos/update, videoCategories/list, the videoCategory
+resource and videos/list (`hl`).
+
+- **Same round trip as the title**: load = `liveBroadcasts.list` +
+  `videos.list` (2 units), save = the snippet read again + **one**
+  `videos.update` with only the changed keys replaced (51 units,
+  whatever changed). A title-only save leaves description, tags and
+  category exactly as re-read - a snippet without `tags` stays without
+  the key. An edit with nothing YouTube has (labels, branded) sends
+  nothing.
+- **Description** (`snippet.description`): multi-line field (3-8 lines,
+  newline key), "N / 5000 bytes" - YouTube counts UTF-8 **bytes**, so
+  an umlaut takes 2, an emoji 4; no `<` / `>`. Checked only once changed
+  (a "<3" set in Studio doesn't block a title save).
+- **Tags** (`snippet.tags`): F2's editor with `kYouTubeTagRules` - no
+  count or per-tag limit documented; 500 characters for the list,
+  counted as documented (`youTubeTagsLength`: commas between tags, +2
+  for a tag with a space - `Foo-Baz` 7, `Foo Baz` 9; characters as code
+  points). The editor shows "N characters left" with the typed tag
+  counted (`StreamTagRules.maxTotal` / `totalOf`), refuses a tag that
+  would go over and a comma inside a tag. A snippet without `tags` is
+  "no tags" (the owner's whole snippet is there - not F2's "unknown").
+  Removing every tag sends `tags: []` - explicit; leaving the key out
+  would delete them too (unsent mutable fields are deleted), the empty
+  list says it on purpose.
+- **Category** (`snippet.categoryId`): `StreamCategoryInput` (none /
+  search / list) replaces `supportsCategory`; YouTube's is a **list
+  picker** - a summary row (name, "not saved", chevron, like the
+  content labels) that opens the assignable categories as rows with the
+  current one checked; a pick closes it. List: `videoCategories.list?
+  part=snippet&regionCode=<device country, US when not two letters>&hl=
+  <device language>` (1 unit, `snippet.assignable == true` only, entries
+  without id / title skipped), asked **once a sheet, right after the
+  first load** - taste call against "lazily": the current category's
+  name only exists in that list, so lazy would show "Category 20" until
+  the picker opens. An id not in the list reads "Category <id>". A
+  failed list: the picker says so with Try again (not re-asked on
+  reload or on opening); the rest of the sheet works. A 400 (region /
+  language refused) or an empty list asks once more for US in YouTube's
+  default language. Quota meter: `videoCategories.list` 1.
+- Also: Discard now refills the title (and description) field - the
+  title field kept the typed text before (it refilled only on a new
+  snapshot); the YouTube not-live copy says "the stream info"; the
+  entry row reads "Stream info: title, description, tags…".
+- Shots: `tool/widget_shots/youtube_stream_info_shots_test.dart`
+  (375x667, 320 pt, tablet).
+- Tests: `youtube_stream_info_test` (videoCategories request / filter /
+  missing keys, rules incl. multi-byte and spaced tags, load without
+  keys, round trips incl. title-only keeping the rest, `tags: []`,
+  invalidCategoryId, region / language and the US fallback),
+  `youtube_stream_info_fields_test` (controller: list once, failure +
+  retry, description gate; panel: description bytes, budget, picker
+  open / pick / save, unlisted id, list failure, Discard),
+  quota meter, sheet / fields / controller tests updated.
+
+**Device check**
+
+- Live on YouTube, change only the description (with line breaks, an
+  umlaut, an emoji) - the watch page and Studio show it with the same
+  line breaks; title, tags, category, language unchanged.
+- Tags: add / remove, save - Studio shows them; a tag with a space; a
+  list near 500 with non-Latin tags (if YouTube refuses at fewer
+  characters it counts bytes there too - note `invalidTags`); remove
+  every tag - cleared (`tags: []`), not refused.
+- Category: the list is in the device's language (German phone:
+  "Spiele") and region; pick another, save - Studio shows it mid-stream
+  (or note YouTube's `invalidCategoryId` / other answer). A phone set to
+  Chinese / Portuguese (Brazil) - is `hl` accepted or does the US
+  fallback show English? Settings → Logs: `videoCategories.list` 1 per
+  sheet open, `videos.update` 50 per save.
+- 320 pt phone and tablet: description field with the keyboard up,
+  scroll to Category / Tags / Save without the sheet jumping back.
+
 ## 2026-12-01 - F2: tags, content labels, branded content in the stream info sheet
 
 Batch F item F2 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).

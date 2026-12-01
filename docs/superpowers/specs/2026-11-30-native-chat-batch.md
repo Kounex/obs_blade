@@ -466,6 +466,24 @@ each; one review for the batch.
   `videoCategories.list?part=snippet&regionCode=<device country, US
   fallback>&hl=<device language>` (1 unit, once per sheet, only
   `assignable`), not a search.
+  - **Done `797bcd49`, `5ebb5ebc`** (agent) + the docs commit:
+    `StreamCategoryInput` (none / search / list) replaces
+    `supportsCategory`; `listCategories()`, `descriptionMaxBytes`,
+    `descriptionProblem` on the backend; `StreamTagRules.maxTotal` /
+    `totalOf` (editor shows "N characters left", typed tag counted);
+    `kYouTubeTagRules` (no comma in a tag). Save replaces only the
+    edit's keys on the re-read snippet (title-only keeps a missing
+    `tags` key missing); clearing sends `tags: []` (explicit - an
+    omitted key deletes too). Missing `tags` on load = no tags (whole
+    owner snippet, not F2's unknown). Taste calls: the category list is
+    asked once right after the first load, not lazily (the current
+    name only exists in it; +1 unit a sheet); picker = summary row
+    opening rows (content-label style); a 400 / empty list retries once
+    with US + YouTube's default language; `hl` = the device's bare
+    language code. Also fixed: Discard left the typed title in the
+    field. Deviation: no fresh-context review agent (batch review).
+    Gate (12 stream info / YouTube / mod panel files): 200 passed, 0
+    failures, CLEAN (load-flake retries only).
 - **F4 - recent and saved titles.** Local only (settings box, new key):
   the last 10 saved titles (any platform, deduped, newest first) plus
   starred ones; a picker next to the title field fills the draft (not
@@ -625,6 +643,17 @@ _Items are appended as agents report._
   modding a friend's - their chat unchanged; switch channels mid-clear -
   new channel untouched; "Show older matches" after a delete scrolled out
   - shows deleted.
+- **F3 (YouTube description / tags / category):** live, change only the
+  description (line breaks, umlaut, emoji) - watch page + Studio match,
+  title / tags / category / language unchanged; tags add / remove / a
+  spaced tag / remove all (`tags: []` clears, not refused); a near-500
+  list of non-Latin tags (refused early = YouTube counts bytes - note
+  `invalidTags`); category list in the device's language and region
+  (German phone: "Spiele"), a pick saves mid-stream (or note
+  `invalidCategoryId`); zh / pt-BR phone: `hl` accepted or the English
+  US fallback; Settings → Logs `videoCategories.list` 1 per sheet,
+  `videos.update` 50 per save; 320 pt + tablet with the keyboard up on
+  the description.
 - **F2:** Twitch: tags add / remove / clear all show on twitch.tv; a
   non-Latin tag saves, one AutoMod refuses - note Twitch's real 400
   wording; `_` / `-` accepted on twitch.tv itself means the local rule is

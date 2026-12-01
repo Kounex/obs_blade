@@ -323,8 +323,8 @@ against the live docs that day:
 - Moderator enumeration for non-owners (`liveChatModerators.list` owner-only).
 - Embedding an app-owned API key as the default read path before the
   streamList quota measurement exists.
-- **Stream title edit: built 2026-12-01 on `videos.update`, not
-  `liveBroadcasts.update`.** The latter (50 units) requires
+- **Stream info (title, description, tags, category): built 2026-12-01
+  on `videos.update`, not `liveBroadcasts.update`.** The latter (50 units) requires
   `snippet.scheduledStartTime`, and its error table says
   `invalidScheduledStartTime`: "must be in the future" - a live broadcast's
   start is in the past (why D1 left YouTube out on 2026-11-30). The video
@@ -337,13 +337,26 @@ against the live docs that day:
   changed - Google's update_video sample does the same; YouTube deletes
   any mutable snippet field left out. Read-only fields in the body are
   ignored. `YouTubeStreamInfoBackend` (`stream_info_backend.dart`): title
-  only (100 chars, no `<` / `>`), no category (the API has only the broad
-  video categories, not the game), no markers. Picks any non-ended
-  broadcast, private and `testing` included, `live` first, then newest
-  start. **Unverified until a live stream:** the live page shows the new
-  title right away; `snippet.defaultAudioLanguage` survives (the update
-  doc doesn't list it as writable - it is sent back as read);
-  categoryId round trip accepted mid-stream. Scraping was not an option:
+  (100 chars, no `<` / `>`), **description** (F3: 5000 **UTF-8 bytes**,
+  no `<` / `>`), **tags** (500 characters for the whole list: commas
+  between items count, a tag with a space counts its two quotes -
+  `Foo-Baz` 7, `Foo Baz` 9; no count or per-tag limit documented; the
+  owner's snippet leaves `tags` out when there are none = no tags;
+  clearing sends `tags: []` explicitly) and **category** (`categoryId`,
+  required by `videos.update` - a pick from `videoCategories.list?part=
+  snippet&regionCode=..&hl=..`, 1 unit, `snippet.assignable` only, once
+  a sheet after the load; `regionCode` and `id` are exclusive filters,
+  `hl` must be an `i18nLanguages` code, default `en_US`; a 400 / empty
+  list falls back to US in English). Only the changed keys are replaced
+  on the re-read snippet; one `videos.update` whatever changed (51
+  units a save). The categories are YouTube's broad video categories,
+  not the game. No markers. Picks any non-ended broadcast, private and
+  `testing` included, `live` first, then newest start. **Unverified
+  until a live stream:** the live page shows the new title right away;
+  `snippet.defaultAudioLanguage` survives (the update doc doesn't list
+  it as writable - it is sent back as read); categoryId change accepted
+  mid-stream; `tags: []` clears; whether the tag budget counts bytes for
+  non-Latin tags; `hl` values for zh / pt-BR devices. Scraping was not an option:
   the write still has to go through the API, and YouTube's developer
   policy forbids it.
 

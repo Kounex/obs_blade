@@ -72,9 +72,13 @@ MOV, `ObsChapterPort`); Kick's title / category / tags (`custom_tags`,
 info" (Twitch / Kick / YouTube, signed in; Combined: the tab of an own
 source) and "Stream info…" at the top of the channel mod panel on the
 own channel; Combined opens one tab per own source. YouTube's tab is
-the current broadcast's title only (`YouTubeStreamInfoBackend`:
-`videos.list` + `videos.update` round trip with the whole snippet, 51
-units a save; "not live" when no broadcast is current - audit). A pre-bundle
+the current broadcast's title, description (<= 5000 UTF-8 bytes), tags
+(500 characters for the list, budget shown) and video category (F3; a
+list picker over `videoCategories.list`, 1 unit once a sheet -
+`StreamCategoryInput.list`) (`YouTubeStreamInfoBackend`: `videos.list`
++ one `videos.update` with the whole snippet, only changed keys
+replaced, 51 units a save; "not live" when no broadcast is current -
+audit). A pre-bundle
 Twitch token reads the info and offers "Sign in again for stream info";
 Kick signs out behind a confirm first. **Raid** (D2, Twitch tab of that
 sheet, `dialogs/stream_info_raid_section.dart`,
