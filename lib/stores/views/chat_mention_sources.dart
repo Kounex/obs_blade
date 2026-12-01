@@ -9,7 +9,8 @@ import 'kick_chat.dart';
 import 'twitch_chat.dart';
 import 'youtube_chat.dart';
 
-/// One platform store as the mentions view ([ChatMentionsStore]) reads it:
+/// One platform store as the cross-room views read it (the mentions view
+/// [ChatMentionsStore], chat search's `ChatSearchController`):
 /// its live list (observed for arrivals), every room it buffers, and how
 /// to read a row - the platform specifics in one small class each, so the
 /// store itself stays platform-agnostic and the big chat stores only grow
@@ -56,6 +57,13 @@ abstract class ChatMentionSource<T extends Object> {
   /// Backfilled history (said before this session joined): listed, but
   /// not counted as new.
   bool isHistorical(T message);
+
+  /// A first-time chatter's message (search's `is:first-msg`) - only
+  /// Twitch marks them (IRC `first-msg`, `user_intro`).
+  bool isFirstMessage(T message) => false;
+
+  /// Deleted / purged as the live buffer shows it now.
+  bool isDeleted(T message);
 
   /// The signed-in account's names on this platform (self mentions).
   List<String?> get selfNames;
@@ -116,6 +124,14 @@ class TwitchMentionSource extends ChatMentionSource<ChatMessageEvent> {
 
   @override
   bool isHistorical(ChatMessageEvent message) => message.isHistorical;
+
+  @override
+  bool isFirstMessage(ChatMessageEvent message) => message.isFirstMessage;
+
+  /// Twitch keeps deletes beside the rows, not on them.
+  @override
+  bool isDeleted(ChatMessageEvent message) =>
+      this.store.isMessageDeleted(message.messageId);
 
   @override
   List<String?> get selfNames => [
@@ -194,6 +210,9 @@ class KickMentionSource extends ChatMentionSource<KickChatMessage> {
   bool isHistorical(KickChatMessage message) => message.isHistorical;
 
   @override
+  bool isDeleted(KickChatMessage message) => message.isTombstoned;
+
+  @override
   List<String?> get selfNames => [this.store.selfUsername];
 
   @override
@@ -264,6 +283,9 @@ class YouTubeMentionSource extends ChatMentionSource<YouTubeChatMessage> {
 
   @override
   bool isHistorical(YouTubeChatMessage message) => message.isHistorical;
+
+  @override
+  bool isDeleted(YouTubeChatMessage message) => message.isTombstoned;
 
   @override
   List<String?> get selfNames => [this.store.selfChannelTitle];

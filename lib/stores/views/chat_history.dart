@@ -2,6 +2,7 @@ library;
 
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:hive_ce/hive.dart';
 
 import '../../types/enums/hive_keys.dart';
@@ -20,8 +21,15 @@ import '../../types/enums/settings_keys.dart';
 /// history page) between [kChatHistoryCapMin] and [kChatHistoryCapMax],
 /// defaults to [kChatHistoryCapDefault], and persists as
 /// [SettingsKeys.ChatHistoryCap]; [ChatHistoryStore.cap] applies a change
-/// at runtime. Consumed only by the user-card sheets; chat search and
-/// the timeline deliberately don't read it.
+/// at runtime. Read by the user-card sheets and, page by page, by chat
+/// search ([ChatHistoryStore.search]); the timeline doesn't read it.
+///
+/// Deletes after eviction: a timeout / ban purge (and a Twitch delete
+/// that names its author) reaches the retained rows too
+/// ([ChatHistoryStore.markDeleted]) - otherwise the snapshot would keep
+/// a purged troll's older messages looking undeleted in search and the
+/// user card. A Kick / YouTube single delete of an evicted row (no author
+/// in the event) stays as it was at eviction.
 ///
 /// Erase semantics: the platform stores call [clearChannel] when a
 /// channel leaves the user's list, [clearPlatform] on logout / invalid
@@ -89,14 +97,47 @@ class ChatHistoryEntry {
   final String authorKey;
 
   final Object message;
-  final ChatHistoryTombstone tombstone;
 
-  const ChatHistoryEntry({
+  /// Feed order: one more per [ChatHistoryStore.record], never reused -
+  /// the search's cursor survives evictions and erases in between.
+  final int seq;
+
+  ChatHistoryTombstone _tombstone;
+
+  /// Deleted state as of eviction - or of a later purge
+  /// ([ChatHistoryStore.markDeleted]).
+  ChatHistoryTombstone get tombstone => this._tombstone;
+
+  ChatHistoryEntry({
     required this.platform,
     required this.channelKey,
     required this.authorKey,
     required this.message,
-    required this.tombstone,
+    required ChatHistoryTombstone tombstone,
+    this.seq = 0,
+  }) // A private field can't be a named initializing formal
+    // ignore: prefer_initializing_formals
+    : _tombstone = tombstone;
+}
+
+/// One room of the history: a platform plus its channel key.
+typedef ChatHistoryRoom = ({ChatHistoryPlatform platform, String channel});
+
+/// One page of [ChatHistoryStore.search], newest first.
+class ChatHistoryPage {
+  final List<ChatHistoryEntry> entries;
+
+  /// Where the next page starts (pass it as `before`) - null once the
+  /// scan reached the oldest retained entry.
+  final int? before;
+
+  /// Entries looked at for this page.
+  final int scanned;
+
+  const ChatHistoryPage({
+    required this.entries,
+    required this.before,
+    required this.scanned,
   });
 }
 
@@ -141,13 +182,32 @@ typedef _AuthorKey = ({
 /// always the front of its author queue too (per-author order is global
 /// order filtered), so both sides stay O(1).
 class ChatHistoryStore {
-  final Queue<ChatHistoryEntry> _global = Queue<ChatHistoryEntry>();
+  /// A [ListQueue]: `elementAt` is O(1), what [search] walks with.
+  final ListQueue<ChatHistoryEntry> _global = ListQueue<ChatHistoryEntry>();
   final Map<_AuthorKey, Queue<ChatHistoryEntry>> _byAuthor =
       <_AuthorKey, Queue<ChatHistoryEntry>>{};
 
   int _cap;
 
+  /// The next entry's [ChatHistoryEntry.seq].
+  int _seq = 0;
+
+  /// Entries dropped by the cap so far (not erases) - whether the search
+  /// could have found more further back.
+  int _trimmed = 0;
+
   final List<ChatBufferEvictionListener> _listeners = [];
+  final List<VoidCallback> _tombstoneListeners = [];
+
+  /// [listener] hears [markDeleted] changing retained rows.
+  void addTombstoneListener(VoidCallback listener) {
+    if (!this._tombstoneListeners.contains(listener)) {
+      this._tombstoneListeners.add(listener);
+    }
+  }
+
+  void removeTombstoneListener(VoidCallback listener) =>
+      this._tombstoneListeners.remove(listener);
 
   /// [listener] hears every eviction / erase from now on.
   void addEvictionListener(ChatBufferEvictionListener listener) {
@@ -189,6 +249,18 @@ class ChatHistoryStore {
 
   int get length => this._global.length;
 
+  /// The seq the next [record] gets - a search started now passes it as
+  /// `before` and so never sees a row evicted after it started.
+  int get nextSeq => this._seq;
+
+  /// Entries the cap dropped this session (erases not counted).
+  int get trimmedCount => this._trimmed;
+
+  /// The newest entry - during [ChatBufferEvictionListener.onBufferEvicted]
+  /// the evicted row's own entry.
+  ChatHistoryEntry? get newest =>
+      this._global.isEmpty ? null : this._global.last;
+
   /// Retain a message that left its buffer because of the cap. Hot path
   /// (runs per eviction): only O(1) work here.
   void record({
@@ -206,6 +278,7 @@ class ChatHistoryStore {
       authorKey: authorKey,
       message: message,
       tombstone: tombstone,
+      seq: this._seq++,
     );
     this._global.addLast(entry);
     final key = (platform: platform, channel: channelKey, author: authorKey);
@@ -221,6 +294,7 @@ class ChatHistoryStore {
   void _trimToCap() {
     while (this._global.length > this._cap) {
       final evicted = this._global.removeFirst();
+      this._trimmed++;
       final evictedKey = (
         platform: evicted.platform,
         channel: evicted.channelKey,
@@ -263,6 +337,104 @@ class ChatHistoryStore {
           )]
           ?.length ??
       0;
+
+  /// Entries of [rooms] that pass [where], newest first: at most [limit]
+  /// of them, looking at no more than [maxScan] entries - a caller pages
+  /// with [ChatHistoryPage.before] and yields between slices, so a scan
+  /// over 200k rows never blocks a frame and never copies the queue.
+  /// [before]: only entries older than that seq (a cursor from the last
+  /// page - still valid after evictions / erases: the position is found
+  /// again by seq). Rows evicted meanwhile are simply gone; rows recorded
+  /// meanwhile are newer than the cursor and not part of this scan.
+  ChatHistoryPage search({
+    required Set<ChatHistoryRoom> rooms,
+    required bool Function(ChatHistoryEntry entry) where,
+    int? before,
+    int limit = 100,
+    int maxScan = 2000,
+  }) {
+    final queue = this._global;
+    var index = before == null ? queue.length - 1 : this._indexBelow(before);
+    final found = <ChatHistoryEntry>[];
+    var scanned = 0;
+    int? lastSeq;
+    if (rooms.isNotEmpty) {
+      while (index >= 0 && scanned < maxScan && found.length < limit) {
+        final entry = queue.elementAt(index);
+        index--;
+        scanned++;
+        lastSeq = entry.seq;
+        if (!rooms.contains((
+          platform: entry.platform,
+          channel: entry.channelKey,
+        ))) {
+          continue;
+        }
+        if (where(entry)) found.add(entry);
+      }
+    } else {
+      index = -1;
+    }
+    return ChatHistoryPage(
+      entries: found,
+      before: index >= 0 ? (lastSeq ?? before) : null,
+      scanned: scanned,
+    );
+  }
+
+  /// Index of the newest entry with a seq below [seq], -1 when none.
+  int _indexBelow(int seq) {
+    var low = 0;
+    var high = this._global.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (this._global.elementAt(mid).seq < seq) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low - 1;
+  }
+
+  /// A purge (timeout / ban) or a delete that arrived after the rows left
+  /// their buffer: [authorKey]'s retained rows in (platform, channelKey)
+  /// take [tombstone] - all of them, or those [only] accepts (a single
+  /// delete). A row already showing the same marker is left alone; the
+  /// actor is kept when [tombstone] has none. Returns how many changed.
+  int markDeleted({
+    required ChatHistoryPlatform platform,
+    required String channelKey,
+    required String authorKey,
+    required ChatHistoryTombstone tombstone,
+    bool Function(Object message)? only,
+  }) {
+    final list =
+        this._byAuthor[(
+          platform: platform,
+          channel: channelKey,
+          author: authorKey,
+        )];
+    if (list == null) return 0;
+    var changed = 0;
+    for (final entry in list) {
+      if (only != null && !only(entry.message)) continue;
+      final previous = entry._tombstone;
+      if (previous.isDeleted && previous.marker == tombstone.marker) continue;
+      entry._tombstone = ChatHistoryTombstone(
+        isDeleted: true,
+        marker: tombstone.marker,
+        actor: tombstone.actor ?? previous.actor,
+      );
+      changed++;
+    }
+    if (changed > 0) {
+      for (final listener in List.of(this._tombstoneListeners)) {
+        listener();
+      }
+    }
+    return changed;
+  }
 
   /// A channel leaving the user's list: retaining its rows would defeat
   /// the removal. (`/clear` is NOT an erase here - see the class doc.)

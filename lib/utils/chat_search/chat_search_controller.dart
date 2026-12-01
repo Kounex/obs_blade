@@ -1,0 +1,322 @@
+import 'package:flutter/foundation.dart';
+
+import '../../models/enums/chat_type.dart';
+import '../../stores/views/chat_history.dart';
+import '../../stores/views/chat_mention_sources.dart';
+import '../chat_filter_settings.dart';
+import '../chat_search_query.dart';
+import 'chat_search_scope.dart';
+
+/// Matches gathered per page (newest first) before the search stops and
+/// offers "Show older matches".
+const int kChatSearchPageSize = 100;
+
+/// History entries looked at per slice. Measured 2026-12-01 over a full
+/// 200k history (NAS, debug JIT): a 2,000-row slice took ~1.2 ms for
+/// plain text but ~11 ms (17 ms worst) for `has:link` - the URL pattern
+/// per row. So slices are small and the scan yields a frame once
+/// [kChatSearchFrameBudget] is spent, whatever the query costs.
+const int kChatSearchSliceSize = 500;
+
+/// Scan time per frame before the search yields.
+const Duration kChatSearchFrameBudget = Duration(milliseconds: 6);
+
+/// One match: the platform's own model, the room it was said in and -
+/// once it left its live buffer - its session-history entry (the deleted
+/// state frozen at eviction, or set by a later purge).
+class ChatSearchResult {
+  final ChatSearchRoom room;
+  final Object message;
+  final String id;
+
+  /// Null while the row is in its live buffer. Set when it is evicted
+  /// with results open ([ChatSearchController] hears it): the live
+  /// buffer's delete state for the row is gone then, the entry has it.
+  ChatHistoryEntry? entry;
+
+  ChatSearchResult(this.room, this.message, this.id, {this.entry});
+
+  ChatType get platform => this.room.platform;
+
+  /// `platform|room|id` - stable row key.
+  String get key => '${this.platform.name}|${this.room.room}|${this.id}';
+}
+
+/// Chat search over a [ChatSearchScope]: the live buffers first (newest
+/// first, synchronous - a few hundred rows), then the session history
+/// ([ChatHistoryStore.search]) a slice at a time, yielding between
+/// slices, until a page of [pageSize] matches is full or the history ends.
+/// Never holds more than the matches it shows; "Show older matches"
+/// ([loadMore]) continues from the history cursor.
+///
+/// While results are open the buffers move on:
+/// - new rows aren't added (no reorder under the reader; [refresh] runs
+///   the query again) - and the history part stops at the seq it started
+///   from, so a row evicted after the start is never listed twice;
+/// - a live result that gets evicted takes its history entry (the live
+///   delete state is dropped with the row);
+/// - a channel / platform erase drops its results;
+/// - a purge that reaches retained rows redraws ([ChatHistoryStore.
+///   markDeleted]); a row the cap drops from the history meanwhile stays
+///   listed (it was there when found).
+///
+/// What the chat hides (ignored users, muted words) is counted in
+/// [hiddenCount] and left out unless [showHidden].
+class ChatSearchController extends ChangeNotifier
+    implements ChatBufferEvictionListener {
+  final ChatSearchScope scope;
+  final ChatHistoryStore? history;
+  final ChatFilterSettings Function() filters;
+  final Future<void> Function() _yield;
+  final int pageSize;
+  final int sliceSize;
+  final Duration frameBudget;
+
+  ChatSearchController({
+    required this.scope,
+    required this.history,
+    required this.filters,
+    Future<void> Function()? yieldSlice,
+    this.pageSize = kChatSearchPageSize,
+    this.sliceSize = kChatSearchSliceSize,
+    this.frameBudget = kChatSearchFrameBudget,
+  }) : _yield = yieldSlice ?? (() => Future<void>.delayed(Duration.zero)) {
+    this.history?.addEvictionListener(this);
+    this.history?.addTombstoneListener(this._tombstonesChanged);
+  }
+
+  ChatSearchQuery query = ChatSearchQuery.empty;
+  bool showHidden = false;
+
+  final List<ChatSearchResult> results = [];
+
+  /// Matches the chat hides, seen so far (only while [showHidden] is off).
+  int hiddenCount = 0;
+
+  /// Looking through the history for the current page.
+  bool searching = false;
+
+  /// History entries looked at for this query so far.
+  int historyScanned = 0;
+
+  int _generation = 0;
+  bool _disposed = false;
+
+  ChatFilterSettings? _filtersNow;
+  List<(ChatSearchRoom, Object)> _live = const [];
+  int _liveIndex = 0;
+
+  /// History cursor: only entries below this seq; null once done.
+  int? _historyBefore;
+  bool _historyDone = true;
+
+  /// Live results by `platform|id` (eviction lookups).
+  final Map<String, ChatSearchResult> _liveResults = {};
+
+  /// Whether the scan can go on ([loadMore]).
+  bool get hasMore =>
+      !this.query.isEmpty &&
+      (this._liveIndex < this._live.length || !this._historyDone);
+
+  /// The query matched nothing in the whole scope.
+  bool get noMatches =>
+      !this.query.isEmpty &&
+      !this.searching &&
+      !this.hasMore &&
+      this.results.isEmpty;
+
+  /// Whether the history was part of this search.
+  bool get historySearched =>
+      this.history != null && this.scope.historyRooms.isNotEmpty;
+
+  void setQuery(String text) {
+    final query = ChatSearchQuery.parse(text);
+    if (query.source.trim() == this.query.source.trim()) {
+      this.query = query;
+      return;
+    }
+    this.query = query;
+    this._restart();
+  }
+
+  void setShowHidden(bool value) {
+    if (value == this.showHidden) return;
+    this.showHidden = value;
+    this._restart();
+  }
+
+  /// The same query again over what the buffers hold now.
+  void refresh() => this._restart();
+
+  /// The next page of older matches.
+  Future<void> loadMore() async {
+    if (this.searching || !this.hasMore) return;
+    await this._fill(this._generation);
+  }
+
+  void _restart() {
+    final generation = ++this._generation;
+    this.results.clear();
+    this._liveResults.clear();
+    this.hiddenCount = 0;
+    this.historyScanned = 0;
+    this.searching = false;
+    this._liveIndex = 0;
+    if (this.query.isEmpty) {
+      this._live = const [];
+      this._historyDone = true;
+      this._historyBefore = null;
+      this._notify();
+      return;
+    }
+    this._filtersNow = this.filters();
+    this._live = this.scope.liveNewestFirst();
+    final history = this.history;
+    this._historyBefore = history?.nextSeq;
+    this._historyDone = history == null || this.scope.historyRooms.isEmpty;
+    this._fill(generation);
+  }
+
+  Future<void> _fill(int generation) async {
+    final target = this.results.length + this.pageSize;
+
+    /// Live rows: a snapshot of the buffers, checked synchronously
+    while (this._liveIndex < this._live.length &&
+        this.results.length < target) {
+      final (room, message) = this._live[this._liveIndex++];
+      final id = _idOf(room.source, message);
+      if (id == null) continue;
+      if (!this._accept(room.source, message, null)) continue;
+      final result = ChatSearchResult(room, message, id);
+      this.results.add(result);
+      this._liveResults['${room.platform.name}|$id'] = result;
+    }
+    if (this.results.length >= target || this._historyDone) {
+      this._notify();
+      return;
+    }
+
+    final history = this.history!;
+    final rooms = this.scope.historyRooms;
+    this.searching = true;
+    this._notify();
+    final clock = Stopwatch()..start();
+    while (true) {
+      final page = history.search(
+        rooms: rooms,
+        before: this._historyBefore,
+        limit: target - this.results.length,
+        maxScan: this.sliceSize,
+        where: (entry) {
+          final room = this.scope.roomOf(entry.platform, entry.channelKey);
+          return room != null &&
+              this._accept(room.source, entry.message, entry);
+        },
+      );
+      this.historyScanned += page.scanned;
+      for (final entry in page.entries) {
+        final room = this.scope.roomOf(entry.platform, entry.channelKey)!;
+        final id = _idOf(room.source, entry.message);
+        if (id == null) continue;
+        this.results.add(
+          ChatSearchResult(room, entry.message, id, entry: entry),
+        );
+      }
+      this._historyBefore = page.before;
+      if (page.before == null) this._historyDone = true;
+      if (this.results.length >= target || this._historyDone) break;
+      if (clock.elapsed < this.frameBudget) continue;
+      this._notify();
+      await this._yield();
+      if (this._disposed || generation != this._generation) return;
+      clock.reset();
+    }
+    this.searching = false;
+    this._notify();
+  }
+
+  /// Whether [message] matches - and isn't hidden (counted when it is).
+  bool _accept<T extends Object>(
+    ChatMentionSource<T> source,
+    Object message,
+    ChatHistoryEntry? entry,
+  ) {
+    if (message is! T) return false;
+    final content = source.contentOf(message);
+    if (content == null) return false;
+    final authors = source.authorNamesOf(message);
+    final candidate = ChatSearchCandidate(
+      authorNames: authors,
+      content: content,
+      isFirstMessage: source.isFirstMessage(message),
+      isDeleted: entry?.tombstone.isDeleted ?? source.isDeleted(message),
+    );
+    if (!this.query.matches(candidate)) return false;
+    if (!this.showHidden && this._filtersNow!.hides(authors, content)) {
+      this.hiddenCount++;
+      return false;
+    }
+    return true;
+  }
+
+  static String? _idOf<T extends Object>(
+    ChatMentionSource<T> source,
+    Object message,
+  ) => source.idOfAny(message);
+
+  void _notify() {
+    if (!this._disposed) this.notifyListeners();
+  }
+
+  void _tombstonesChanged() => this._notify();
+
+  @override
+  void onBufferEvicted(
+    ChatHistoryPlatform platform,
+    String channelKey,
+    Object message,
+  ) {
+    if (this._liveResults.isEmpty) return;
+    final room = this.scope.roomOf(platform, channelKey);
+    if (room == null) return;
+    final id = _idOf(room.source, message);
+    if (id == null) return;
+    final result = this._liveResults.remove('${room.platform.name}|$id');
+    if (result == null) return;
+    final entry = this.history?.newest;
+    if (entry != null && identical(entry.message, message)) {
+      result.entry = entry;
+    }
+    this._notify();
+  }
+
+  @override
+  void onBufferChannelCleared(ChatHistoryPlatform platform, String channelKey) {
+    this._drop(
+      (result) =>
+          result.room.source.historyPlatform == platform &&
+          result.room.room == channelKey,
+    );
+  }
+
+  @override
+  void onBufferPlatformCleared(ChatHistoryPlatform platform) {
+    this._drop((result) => result.room.source.historyPlatform == platform);
+  }
+
+  void _drop(bool Function(ChatSearchResult result) test) {
+    final before = this.results.length;
+    this.results.removeWhere(test);
+    this._liveResults.removeWhere((_, result) => test(result));
+    if (this.results.length != before) this._notify();
+  }
+
+  @override
+  void dispose() {
+    this._disposed = true;
+    this._generation++;
+    this.history?.removeEvictionListener(this);
+    this.history?.removeTombstoneListener(this._tombstonesChanged);
+    super.dispose();
+  }
+}

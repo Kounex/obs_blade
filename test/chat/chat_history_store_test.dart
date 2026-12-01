@@ -278,98 +278,95 @@ void main() {
       );
     });
 
-    test(
-      'global FIFO eviction at the cap drops the oldest across platforms '
-      'and keeps the author index consistent',
-      () {
-        const cap = 1000;
-        final store = ChatHistoryStore(cap: cap);
+    test('global FIFO eviction at the cap drops the oldest across platforms '
+        'and keeps the author index consistent', () {
+      const cap = 1000;
+      final store = ChatHistoryStore(cap: cap);
 
-        /// Platforms cycle i % 3, authors i % 50, channels i % 5: the
-        /// first 1000 records (message-0 … message-999) must be gone once
-        /// 2000 total are in, regardless of who recorded them.
-        for (var i = 0; i < cap + 1000; i++) {
-          final platform = switch (i % 3) {
-            0 => ChatHistoryPlatform.twitch,
-            1 => ChatHistoryPlatform.youtube,
-            _ => ChatHistoryPlatform.kick,
-          };
-          store.record(
-            platform: platform,
-            channelKey: 'chan-${i % 5}',
-            authorKey: 'author-${i % 50}',
-            message: 'message-$i',
-          );
-        }
+      /// Platforms cycle i % 3, authors i % 50, channels i % 5: the
+      /// first 1000 records (message-0 … message-999) must be gone once
+      /// 2000 total are in, regardless of who recorded them.
+      for (var i = 0; i < cap + 1000; i++) {
+        final platform = switch (i % 3) {
+          0 => ChatHistoryPlatform.twitch,
+          1 => ChatHistoryPlatform.youtube,
+          _ => ChatHistoryPlatform.kick,
+        };
+        store.record(
+          platform: platform,
+          channelKey: 'chan-${i % 5}',
+          authorKey: 'author-${i % 50}',
+          message: 'message-$i',
+        );
+      }
 
-        expect(store.length, cap);
+      expect(store.length, cap);
 
-        /// The FIFO cut: entries with i < 1000 are gone, everything later
-        /// retained, indexed under the right (platform, channel, author).
-        /// One pass builds the expectation; then compare index contents.
-        final expected = <String, Set<String>>{};
-        for (var i = 1000; i < cap + 1000; i++) {
-          final platform = switch (i % 3) {
-            0 => ChatHistoryPlatform.twitch,
-            1 => ChatHistoryPlatform.youtube,
-            _ => ChatHistoryPlatform.kick,
-          };
-          expected
-              .putIfAbsent(
-                '${platform.name}|chan-${i % 5}|author-${i % 50}',
-                () => <String>{},
-              )
-              .add('message-$i');
-        }
-        var actualTotal = 0;
-        for (final platform in ChatHistoryPlatform.values) {
-          for (var channel = 0; channel < 5; channel++) {
-            for (var author = 0; author < 50; author++) {
-              final entries = store.historyFor(
+      /// The FIFO cut: entries with i < 1000 are gone, everything later
+      /// retained, indexed under the right (platform, channel, author).
+      /// One pass builds the expectation; then compare index contents.
+      final expected = <String, Set<String>>{};
+      for (var i = 1000; i < cap + 1000; i++) {
+        final platform = switch (i % 3) {
+          0 => ChatHistoryPlatform.twitch,
+          1 => ChatHistoryPlatform.youtube,
+          _ => ChatHistoryPlatform.kick,
+        };
+        expected
+            .putIfAbsent(
+              '${platform.name}|chan-${i % 5}|author-${i % 50}',
+              () => <String>{},
+            )
+            .add('message-$i');
+      }
+      var actualTotal = 0;
+      for (final platform in ChatHistoryPlatform.values) {
+        for (var channel = 0; channel < 5; channel++) {
+          for (var author = 0; author < 50; author++) {
+            final entries = store.historyFor(
+              platform: platform,
+              channelKey: 'chan-$channel',
+              authorKey: 'author-$author',
+            );
+            actualTotal += entries.length;
+            final key = '${platform.name}|chan-$channel|author-$author';
+            expect(
+              entries.map((e) => e.message).toSet(),
+              expected[key] ?? <String>{},
+              reason: key,
+            );
+            expect(
+              store.countFor(
                 platform: platform,
                 channelKey: 'chan-$channel',
                 authorKey: 'author-$author',
-              );
-              actualTotal += entries.length;
-              final key = '${platform.name}|chan-$channel|author-$author';
-              expect(
-                entries.map((e) => e.message).toSet(),
-                expected[key] ?? <String>{},
-                reason: key,
-              );
-              expect(
-                store.countFor(
-                  platform: platform,
-                  channelKey: 'chan-$channel',
-                  authorKey: 'author-$author',
-                ),
-                entries.length,
-              );
-            }
+              ),
+              entries.length,
+            );
           }
         }
-        expect(actualTotal, cap);
+      }
+      expect(actualTotal, cap);
 
-        /// Recording one more evicts message-1000 (the oldest retained).
-        store.record(
-          platform: ChatHistoryPlatform.kick,
-          channelKey: 'chan-0',
-          authorKey: 'author-0',
-          message: 'message-tail',
-        );
-        expect(store.length, cap);
-        expect(
-          store
-              .historyFor(
-                platform: ChatHistoryPlatform.twitch,
-                channelKey: 'chan-0',
-                authorKey: 'author-0',
-              )
-              .map((e) => e.message),
-          isNot(contains('message-1000')),
-        );
-      },
-    );
+      /// Recording one more evicts message-1000 (the oldest retained).
+      store.record(
+        platform: ChatHistoryPlatform.kick,
+        channelKey: 'chan-0',
+        authorKey: 'author-0',
+        message: 'message-tail',
+      );
+      expect(store.length, cap);
+      expect(
+        store
+            .historyFor(
+              platform: ChatHistoryPlatform.twitch,
+              channelKey: 'chan-0',
+              authorKey: 'author-0',
+            )
+            .map((e) => e.message),
+        isNot(contains('message-1000')),
+      );
+    });
   });
 
   group('ChatHistoryStore cap', () {
@@ -380,8 +377,7 @@ void main() {
       expect(kChatHistoryCapDefault, 50000);
     });
 
-    test('lowering the cap trims the oldest immediately, index included',
-        () {
+    test('lowering the cap trims the oldest immediately, index included', () {
       /// The setter clamps to [kChatHistoryCapMin], so the trim path is
       /// exercised inside the real range (the constructor seam covers
       /// the small-number mechanics in the FIFO test above).
@@ -511,6 +507,222 @@ void main() {
         HiveKeys.Settings.name,
       ).put(SettingsKeys.ChatHistoryCap.name, 'not-an-int');
       expect(ChatHistoryStore().cap, kChatHistoryCapDefault);
+    });
+  });
+
+  group('ChatHistoryStore search (E3)', () {
+    const twitchB1 = (platform: ChatHistoryPlatform.twitch, channel: 'b1');
+
+    ChatHistoryStore feed(int count, {int? cap}) {
+      final store = ChatHistoryStore(cap: cap);
+      for (var i = 0; i < count; i++) {
+        store.record(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: 'b1',
+          authorKey: 'u${i % 3}',
+          message: twitchMessage('t$i', 'u${i % 3}'),
+        );
+      }
+      return store;
+    }
+
+    String idOf(ChatHistoryEntry entry) =>
+        (entry.message as ChatMessageEvent).messageId;
+
+    test('newest first, limited, paged by the seq cursor', () {
+      final store = feed(10);
+      final first = store.search(
+        rooms: {twitchB1},
+        where: (_) => true,
+        limit: 4,
+      );
+      expect(first.entries.map(idOf), ['t9', 't8', 't7', 't6']);
+      final second = store.search(
+        rooms: {twitchB1},
+        where: (_) => true,
+        before: first.before,
+        limit: 4,
+      );
+      expect(second.entries.map(idOf), ['t5', 't4', 't3', 't2']);
+      final last = store.search(
+        rooms: {twitchB1},
+        where: (_) => true,
+        before: second.before,
+        limit: 4,
+      );
+      expect(last.entries.map(idOf), ['t1', 't0']);
+      expect(last.before, isNull);
+    });
+
+    test('maxScan bounds one slice; the cursor continues the scan', () {
+      final store = feed(10);
+      final slice = store.search(
+        rooms: {twitchB1},
+        where: (e) => e.authorKey == 'u0',
+        maxScan: 3,
+      );
+      expect(slice.scanned, 3);
+      expect(slice.entries.map(idOf), ['t9']);
+      expect(slice.before, isNotNull);
+      final rest = store.search(
+        rooms: {twitchB1},
+        where: (e) => e.authorKey == 'u0',
+        before: slice.before,
+      );
+      expect(rest.entries.map(idOf), ['t6', 't3', 't0']);
+      expect(rest.before, isNull);
+    });
+
+    test('only the given rooms', () {
+      final store = feed(3)
+        ..record(
+          platform: ChatHistoryPlatform.kick,
+          channelKey: 'slug',
+          authorKey: '7',
+          message: kickMessage('k1', 7),
+        );
+      expect(
+        store.search(rooms: {twitchB1}, where: (_) => true).entries,
+        hasLength(3),
+      );
+      expect(
+        store
+            .search(
+              rooms: {(platform: ChatHistoryPlatform.kick, channel: 'slug')},
+              where: (_) => true,
+            )
+            .entries
+            .single
+            .message,
+        isA<KickChatMessage>(),
+      );
+      expect(store.search(rooms: {}, where: (_) => true).entries, isEmpty);
+    });
+
+    test('a cursor survives evictions and erases in between', () {
+      final store = feed(10, cap: 10);
+      final first = store.search(
+        rooms: {twitchB1},
+        where: (_) => true,
+        limit: 3,
+      );
+      expect(first.entries.map(idOf), ['t9', 't8', 't7']);
+
+      /// 5 new rows push t0..t4 out; the cursor still points below t7
+      for (var i = 10; i < 15; i++) {
+        store.record(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: 'b1',
+          authorKey: 'u',
+          message: twitchMessage('t$i', 'u'),
+        );
+      }
+      expect(store.trimmedCount, 5);
+      final next = store.search(
+        rooms: {twitchB1},
+        where: (_) => true,
+        before: first.before,
+      );
+      expect(next.entries.map(idOf), ['t6', 't5']);
+      expect(next.before, isNull);
+
+      /// Everything below the cursor gone: an empty, finished page
+      store.clearChannel(ChatHistoryPlatform.twitch, 'b1');
+      final gone = store.search(
+        rooms: {twitchB1},
+        where: (_) => true,
+        before: next.before ?? 5,
+      );
+      expect(gone.entries, isEmpty);
+      expect(gone.before, isNull);
+    });
+
+    test('newest is the just-recorded entry', () {
+      final store = feed(2);
+      expect(idOf(store.newest!), 't1');
+    });
+
+    test('markDeleted reaches an author\'s retained rows, once', () {
+      final store = feed(6);
+      var heard = 0;
+      store.addTombstoneListener(() => heard++);
+      final changed = store.markDeleted(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: 'b1',
+        authorKey: 'u0',
+        tombstone: const ChatHistoryTombstone(
+          isDeleted: true,
+          marker: ' -Banned',
+        ),
+      );
+      expect(changed, 2);
+      expect(heard, 1);
+      final rows = store.historyFor(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: 'b1',
+        authorKey: 'u0',
+      );
+      expect(rows.every((e) => e.tombstone.isDeleted), isTrue);
+      expect(rows.first.tombstone.marker, ' -Banned');
+
+      /// Same marker again: nothing to change, nobody told
+      expect(
+        store.markDeleted(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: 'b1',
+          authorKey: 'u0',
+          tombstone: const ChatHistoryTombstone(
+            isDeleted: true,
+            marker: ' -Banned',
+          ),
+        ),
+        0,
+      );
+      expect(heard, 1);
+
+      /// Another author untouched
+      expect(
+        store
+            .historyFor(
+              platform: ChatHistoryPlatform.twitch,
+              channelKey: 'b1',
+              authorKey: 'u1',
+            )
+            .any((e) => e.tombstone.isDeleted),
+        isFalse,
+      );
+    });
+
+    test('markDeleted with only: one message, actor kept', () {
+      final store = ChatHistoryStore(cap: 100)
+        ..record(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: 'b1',
+          authorKey: 'u0',
+          message: twitchMessage('a', 'u0'),
+          tombstone: const ChatHistoryTombstone(isDeleted: false, actor: 'Mod'),
+        )
+        ..record(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: 'b1',
+          authorKey: 'u0',
+          message: twitchMessage('b', 'u0'),
+        );
+      store.markDeleted(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: 'b1',
+        authorKey: 'u0',
+        tombstone: const ChatHistoryTombstone(isDeleted: true),
+        only: (m) => (m as ChatMessageEvent).messageId == 'a',
+      );
+      final rows = store.historyFor(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: 'b1',
+        authorKey: 'u0',
+      );
+      expect(rows[0].tombstone.isDeleted, isTrue);
+      expect(rows[0].tombstone.actor, 'Mod');
+      expect(rows[1].tombstone.isDeleted, isFalse);
     });
   });
 }

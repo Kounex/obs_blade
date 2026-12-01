@@ -3,30 +3,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../../models/enums/chat_type.dart';
 import '../../../../../shared/design/design.dart';
 import '../../../../../shared/general/base/adaptive_switch.dart';
-import '../../../../../stores/views/combined_chat.dart';
+import '../../../../../stores/views/chat_history.dart';
+import '../../../../../stores/views/chat_mentions.dart';
 import '../../../../../stores/views/kick_chat.dart';
 import '../../../../../stores/views/third_party_emotes.dart';
-import '../../../../../stores/views/twitch_chat.dart';
 import '../../../../../stores/views/youtube_chat.dart';
 import '../../../../../types/classes/kick/kick_chat_message.dart';
 import '../../../../../types/classes/twitch/eventsub/channel_chat_message.dart';
 import '../../../../../types/classes/youtube/youtube_chat_message.dart';
 import '../../../../../types/enums/hive_keys.dart';
-import '../../../../../utils/chat_search_helper.dart';
+import '../../../../../utils/chat_filter_settings.dart';
+import '../../../../../utils/chat_search/chat_search_controller.dart';
+import '../../../../../utils/chat_search/chat_search_scope.dart';
+import '../../../../../utils/chat_search_query.dart';
 import '../../../../../utils/modal_handler.dart';
+import 'chat_mentions_sheet.dart'
+    show confirmNativeChatEngine, showChatMessageRoom;
 import 'chat_row_context.dart';
-import 'chat_tombstone.dart';
-import 'kick_chat_message_row.dart';
-import 'native_combined_chat_view.dart' show CombinedPlatformBadge;
-import 'native_chat_appearance.dart' show ChatFilterSettings;
+import 'chat_search_widgets.dart';
+import 'dialogs/chat_user_card_sheet.dart';
+import 'dialogs/kick_user_card_sheet.dart';
+import 'dialogs/youtube_user_card_sheet.dart';
 import 'native_chat_chrome.dart';
 import 'native_chat_text_field.dart';
-import 'twitch_chat_message_row.dart';
-import 'youtube_chat_message_row.dart';
 
 /// Opens the chat search sheet — the entry behind [NativeChatOptionsSheet]'s
 /// "Search chat" row.
@@ -45,16 +49,18 @@ Future<T?> showChatSearchSheet<T extends Object>(
   ),
 );
 
-/// Search over the currently buffered chat history (no persistence across
-/// app restarts — the buffer is whatever the store still holds). Common
-/// to every native engine: a query matches a message's author name or
-/// content, case-insensitively ([chatSearchMatches]); matches render with
-/// each engine's own message row for full-fidelity look (badges, colors,
-/// emotes) and the room the chat itself draws them with
-/// ([ChatRowContext]: Kick channel emotes, self-mention wash, Twitch
-/// mention colors and live deletes) - same idiom as [AddChatSheet]'s
-/// bounded-height `SingleChildScrollView` list rather than a lazy
-/// `ListView.builder` (chat buffers are bounded, so this stays cheap).
+/// Search over the chat on screen (one platform's room, or every room
+/// Combined merges): its live buffer and the session history the cap
+/// moved its older rows to ([ChatSearchController] - bounded pages,
+/// newest first, the history scanned in slices). The query takes
+/// operators ([ChatSearchQuery]: `from:`, `has:link`, `is:first-msg`,
+/// `is:deleted`) shown as chips; while the field is empty the operators
+/// are offered as hints. Matches render with each platform's own row and
+/// the room the chat draws them with ([ChatRowContext]).
+///
+/// Tap: a row still in its buffer opens the chat there, scrolled to it
+/// and flashed ([showChatMessageRoom], E1's jump); an older one opens the
+/// chatter's card (which lists it with the rest of their messages).
 class ChatSearchSheet extends StatefulWidget {
   final ChatType chatType;
 
@@ -62,29 +68,90 @@ class ChatSearchSheet extends StatefulWidget {
   /// sheet with that page
   final VoidCallback? onBack;
 
-  const ChatSearchSheet({super.key, required this.chatType, this.onBack});
+  /// Test seam: the history scan's yield between slices.
+  final Future<void> Function()? yieldSlice;
+
+  /// The field's text when it opens (e.g. `from:name `).
+  final String? initialQuery;
+
+  const ChatSearchSheet({
+    super.key,
+    required this.chatType,
+    this.onBack,
+    this.yieldSlice,
+    this.initialQuery,
+  });
 
   @override
   State<ChatSearchSheet> createState() => _ChatSearchSheetState();
 }
 
 class _ChatSearchSheetState extends State<ChatSearchSheet> {
-  final TextEditingController _controller = TextEditingController();
-  String _query = '';
+  final TextEditingController _text = TextEditingController();
+  late final ChatSearchController _search;
 
-  /// Include what the chat hides (ignored users, muted words) - dimmed
-  bool _showHidden = false;
+  ChatHistoryStore? get _history =>
+      GetIt.instance.isRegistered<ChatHistoryStore>()
+      ? GetIt.instance<ChatHistoryStore>()
+      : null;
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = Hive.box(HiveKeys.Settings.name);
+    this._search = ChatSearchController(
+      scope: ChatSearchScope.of(this.widget.chatType),
+      history: this._history,
+      filters: () => ChatFilterSettings.of(settings),
+      yieldSlice: this.widget.yieldSlice,
+    )..addListener(this._changed);
+    if (this.widget.initialQuery case final text?) {
+      this._text.text = text;
+      this._search.setQuery(text);
+    }
+  }
+
+  void _changed() {
+    if (this.mounted) this.setState(() {});
+  }
 
   @override
   void dispose() {
-    this._controller.dispose();
+    this._search
+      ..removeListener(this._changed)
+      ..dispose();
+    this._text.dispose();
     super.dispose();
+  }
+
+  void _setText(String text) {
+    this._text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    this._search.setQuery(text);
+  }
+
+  /// A hint chip: the operator at the end of the field (`from:` waits for
+  /// the name, the others are complete).
+  void _insert(String operator) {
+    final current = this._text.text;
+    final gap = current.isEmpty || current.endsWith(' ') ? '' : ' ';
+    this._setText('$current$gap$operator${operator.endsWith(':') ? '' : ' '}');
   }
 
   @override
   Widget build(BuildContext context) {
-    final settingsBox = Hive.box(HiveKeys.Settings.name);
-    final listMaxHeight = MediaQuery.sizeOf(context).height * 0.6;
+    final textColors =
+        Theme.of(context).extension<AppTextColors>() ?? AppTextColors.standard;
+    final small = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: textColors.textTertiary);
+    final query = this._search.query;
+    final firstMessageNote = chatSearchFirstMessageNote(
+      query,
+      this._search.scope.platforms,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -105,10 +172,9 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
             padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
             child: NativeChatTextField(
               key: const Key('chat-search-field'),
-              controller: this._controller,
-              onChanged: (value) =>
-                  this.setState(() => this._query = value.trim()),
-              hintText: 'Search messages or names',
+              controller: this._text,
+              onChanged: this._search.setQuery,
+              hintText: 'Words, names or from: has:link…',
               prefixIcon: const Icon(CupertinoIcons.search, size: 16.0),
               prefixIconConstraints: const BoxConstraints(
                 minWidth: 36.0,
@@ -116,6 +182,17 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
               ),
             ),
           ),
+          if (query.operators.isNotEmpty)
+            ChatSearchOperatorChips(query: query, onChanged: this._setText)
+          else if (this._text.text.trim().isEmpty)
+            ChatSearchOperatorHints(onInsert: this._insert),
+          if (firstMessageNote != null)
+            Padding(
+              key: const Key('chat-search-first-msg-note'),
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(firstMessageNote, style: small),
+            ),
+          const SizedBox(height: AppSpacing.xs),
 
           /// Ignored users / muted words stay out of the results like
           /// they stay out of the chat - unless asked for
@@ -129,108 +206,60 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
               ),
               BaseAdaptiveSwitch(
                 key: const Key('chat-search-show-hidden'),
-                value: this._showHidden,
-                onChanged: (value) =>
-                    this.setState(() => this._showHidden = value),
+                value: this._search.showHidden,
+                onChanged: this._search.setShowHidden,
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
+
+          /// The sheet hugs its content: the results get a bounded share
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: listMaxHeight),
-            child: SingleChildScrollView(
-              child: Observer(
-                builder: (_) => this._buildResults(context, settingsBox),
-              ),
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.6,
             ),
+            child: this._results(context),
           ),
         ],
       ),
     );
   }
 
-  /// Read an observable up front — the empty-query branch below builds no
-  /// rows, which would otherwise leave the [Observer] with nothing
-  /// tracked (same fix as [AddChatSheet]'s search results).
-  int _bufferedCount() => switch (this.widget.chatType) {
-    ChatType.Twitch =>
-      GetIt.instance.isRegistered<TwitchChatStore>()
-          ? GetIt.instance<TwitchChatStore>().messages.length
-          : 0,
-    ChatType.Kick =>
-      GetIt.instance.isRegistered<KickChatStore>()
-          ? GetIt.instance<KickChatStore>().messages.length
-          : 0,
-    ChatType.YouTube =>
-      GetIt.instance.isRegistered<YouTubeChatStore>()
-          ? GetIt.instance<YouTubeChatStore>().messages.length
-          : 0,
-    ChatType.Combined =>
-      GetIt.instance.isRegistered<CombinedChatStore>()
-          ? GetIt.instance<CombinedChatStore>().timeline.length
-          : 0,
-    _ => 0,
-  };
-
-  Widget _buildResults(BuildContext context, Box settingsBox) {
-    this._bufferedCount();
-
-    /// Rows resolve third-party emote tokens at build time - this read
-    /// redraws them when a catalog lands (same as the timelines)
-    if (GetIt.instance.isRegistered<ThirdPartyEmoteStore>()) {
-      GetIt.instance<ThirdPartyEmoteStore>().catalogVersion;
-    }
+  Widget _results(BuildContext context) {
     final textColors =
         Theme.of(context).extension<AppTextColors>() ?? AppTextColors.standard;
-    if (this._query.isEmpty) {
+    final small = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: textColors.textTertiary);
+    final search = this._search;
+    if (search.query.isEmpty) {
+      final history = this._history;
       return Padding(
+        key: const Key('chat-search-prompt'),
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-        child: Center(
+        child: SizedBox(
+          width: double.infinity,
           child: Text(
-            'Type to search the buffered chat history',
+            history == null
+                ? 'Type a word or a name, or tap a filter above.'
+                : 'Type a word or a name, or tap a filter above. Searches '
+                      'this chat and the older messages this session keeps '
+                      '(up to ${NumberFormat.decimalPattern().format(history.cap)}).',
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: textColors.textTertiary),
+            style: small,
           ),
         ),
       );
     }
-
-    this._hiddenMatches = 0;
-    final rows = switch (this.widget.chatType) {
-      ChatType.Twitch => this._twitchResults(settingsBox),
-      ChatType.Kick => this._kickResults(settingsBox),
-      ChatType.YouTube => this._youTubeResults(settingsBox),
-      ChatType.Combined => this._combinedResults(settingsBox),
-      _ => const <Widget>[],
-    };
-    final hidden = this._hiddenMatches;
-
-    /// "3 hidden in chat - Show" while hidden matches are left out
-    final Widget? hiddenHint = hidden > 0 && !this._showHidden
-        ? Padding(
-            key: const Key('chat-search-hidden-hint'),
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Text(
-              hidden == 1
-                  ? '1 more match is hidden in the chat (ignored user or '
-                        'muted word)'
-                  : '$hidden more matches are hidden in the chat (ignored '
-                        'users or muted words)',
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: textColors.textTertiary),
-            ),
-          )
-        : null;
-
-    if (rows.isEmpty) {
+    if (search.noMatches) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-        child: Center(
+        child: SizedBox(
+          width: double.infinity,
           child: Column(
+            key: const Key('chat-search-empty'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Icon(
                 CupertinoIcons.search,
@@ -238,248 +267,174 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
                 color: textColors.textOrnament,
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(
-                'No matches',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: textColors.textTertiary),
-              ),
-              ?hiddenHint,
+              Text('No matches', style: small),
+              if (search.hiddenCount > 0 && !search.showHidden)
+                Padding(
+                  key: const Key('chat-search-hidden-hint'),
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(
+                    chatSearchHiddenText(search.hiddenCount, soFar: false),
+                    textAlign: TextAlign.center,
+                    style: small,
+                  ),
+                ),
             ],
           ),
         ),
       );
     }
+    return Observer(builder: (context) => this._list(context, small));
+  }
 
-    /// Message rows assume the full row width they get from `ListView` in
-    /// the live feed (left-aligned content, self-mention wash spanning
-    /// edge to edge) - a plain Column's default center cross-axis would
-    /// instead shrink-wrap and center each row.
+  /// The results. Built in an [Observer]: the rooms ([ChatRowContext],
+  /// Twitch's lifecycle version - live deletes) and the Kick / YouTube
+  /// buffers (a delete replaces the row's model there) are read here, in
+  /// the body it tracks - not in the lazy item builder.
+  Widget _list(BuildContext context, TextStyle? small) {
+    final search = this._search;
+    final settingsBox = Hive.box(HiveKeys.Settings.name);
+
+    /// Rows resolve third-party emote tokens at build time - this read
+    /// redraws them when a catalog lands (same as the timelines)
+    if (GetIt.instance.isRegistered<ThirdPartyEmoteStore>()) {
+      GetIt.instance<ThirdPartyEmoteStore>().catalogVersion;
+    }
+
+    /// The scope's rooms are the selected ones - the factories' default
+    final rooms = <String, ChatRowContext?>{
+      for (final room in search.scope.rooms)
+        '${room.platform.name}|${room.room}': ChatRowContext.forPlatform(
+          room.platform,
+        ),
+    };
+    final current = <String, Object>{
+      if (search.scope.platforms.contains(ChatType.Kick) &&
+          GetIt.instance.isRegistered<KickChatStore>())
+        for (final message in GetIt.instance<KickChatStore>().messages)
+          'Kick|${message.id}': message,
+      if (search.scope.platforms.contains(ChatType.YouTube) &&
+          GetIt.instance.isRegistered<YouTubeChatStore>())
+        for (final message in GetIt.instance<YouTubeChatStore>().messages)
+          'YouTube|${message.id}': message,
+    };
+    final results = search.results;
+    final count = results.length;
+    final showPlatform = this.widget.chatType == ChatType.Combined;
+    final trimmed = this._history?.trimmedCount ?? 0;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [...rows, ?hiddenHint],
+      children: [
+        if (count > 0)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$count ${count == 1 ? 'match' : 'matches'}'
+                  '${search.hasMore || search.searching ? ' so far' : ''}'
+                  ' · newest first',
+                  key: const Key('chat-search-count'),
+                  style: small,
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: 'Search again',
+                excludeSemantics: true,
+                child: Pressable(
+                  key: const Key('chat-search-refresh'),
+                  haptic: true,
+                  onTap: search.refresh,
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.xs),
+                    child: Icon(
+                      CupertinoIcons.arrow_clockwise,
+                      size: 16.0,
+                      color: small?.color,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        Flexible(
+          child: ListView.builder(
+            key: const Key('chat-search-results'),
+            shrinkWrap: true,
+            padding: EdgeInsets.zero,
+            itemCount: count + 1,
+            itemBuilder: (context, index) {
+              if (index == count) {
+                return ChatSearchListFooter(
+                  controller: search,
+                  trimmed: trimmed,
+                );
+              }
+              final result = results[index];
+              final room = rooms['${result.platform.name}|${result.room.room}'];
+              if (room == null) return const SizedBox.shrink();
+              final message = result.entry == null
+                  ? (current['${result.platform.name}|${result.id}'] ??
+                        result.message)
+                  : result.message;
+              return ChatSearchResultTile(
+                key: ValueKey('search-${result.key}'),
+                result: result,
+                message: message,
+                room: room,
+                settingsBox: settingsBox,
+                showPlatform: showPlatform,
+                onTap: () => this._open(result),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
-  /// Matches the chat hides, counted while [_showHidden] is off
-  int _hiddenMatches = 0;
-
-  /// A match's row as the search shows it: left out (and counted) when
-  /// the chat hides it and "Show hidden" is off, dimmed when it's on
-  Widget? _shown(Widget row, {required bool hidden}) {
-    if (!hidden) return row;
-    if (!this._showHidden) {
-      this._hiddenMatches++;
-      return null;
-    }
-    return Opacity(opacity: 0.45, child: row);
-  }
-
-  /// What the chat itself hides (ignored users, mute words in hide mode)
-  ChatFilterSettings _filters(Box settingsBox) =>
-      ChatFilterSettings.of(settingsBox);
-
-  /// A Twitch row with its delete state, like the timelines draw it.
-  /// [room] is built in the results' [Observer], so a live delete
-  /// (a [TwitchChatStore.lifecycleVersion] bump) redraws it.
-  Widget _twitchRow(
-    ChatMessageEvent event,
-    Box settingsBox,
-    String key,
-    ChatRowContext room, {
-    Widget? leading,
-  }) {
-    final store = GetIt.instance<TwitchChatStore>();
-    final tombstone = store.tombstoneInfo(event.messageId);
-    return TwitchChatMessageRow(
-      key: ValueKey(key),
-      event: event,
-      settingsBox: settingsBox,
-      leading: leading,
-      room: room,
-      isDeleted: store.isMessageDeleted(event.messageId),
-      deletedMarker: tombstone == null
-          ? ' -Deleted'
-          : chatTombstoneMarker(tombstone),
-    );
-  }
-
-  List<Widget> _twitchResults(Box settingsBox) {
-    if (!GetIt.instance.isRegistered<TwitchChatStore>()) return const [];
-    final store = GetIt.instance<TwitchChatStore>();
-    final room = ChatRowContext.twitch(store);
-    final query = this._query;
-    final filters = this._filters(settingsBox);
-    return [
-      for (final event in store.messages)
-        if (chatSearchMatches(
-          query: query,
-          author: event.chatterUserName,
-          content: event.message.text,
-        ))
-          ?this._shown(
-            this._twitchRow(
-              event,
-              settingsBox,
-              'search-${event.messageId}',
-              room,
-            ),
-            hidden: filters.hides([
-              event.chatterUserLogin,
-              event.chatterUserName,
-            ], event.message.text),
-          ),
-    ];
-  }
-
-  List<Widget> _kickResults(Box settingsBox) {
-    if (!GetIt.instance.isRegistered<KickChatStore>()) return const [];
-    final store = GetIt.instance<KickChatStore>();
-    final room = ChatRowContext.kick(store);
-    final query = this._query;
-    final filters = this._filters(settingsBox);
-    return [
-      for (final message in store.messages)
-        if (message.type != KickChatMessageType.system &&
-            chatSearchMatches(
-              query: query,
-              author: message.authorName,
-              content: message.content,
-            ))
-          ?this._shown(
-            KickChatMessageRow(
-              key: ValueKey('search-${message.id}'),
-              message: message,
-              settingsBox: settingsBox,
-              room: room,
-            ),
-            hidden: filters.hides([
-              message.sender?.username,
-              message.sender?.slug,
-            ], message.content),
-          ),
-    ];
-  }
-
-  List<Widget> _youTubeResults(Box settingsBox) {
-    if (!GetIt.instance.isRegistered<YouTubeChatStore>()) return const [];
-    final store = GetIt.instance<YouTubeChatStore>();
-    final room = ChatRowContext.youTube(store);
-    final query = this._query;
-    final filters = this._filters(settingsBox);
-    return [
-      for (final message in store.messages)
-        if (chatSearchMatches(
-          query: query,
-          author: message.authorName ?? '',
-          content: _youTubeText(message),
-        ))
-          ?this._shown(
-            YouTubeChatMessageRow(
-              key: ValueKey('search-${message.id}'),
-              message: message,
-              settingsBox: settingsBox,
-              room: room,
-            ),
-            hidden: filters.hides([message.authorName], _youTubeText(message)),
-          ),
-    ];
-  }
-
-  static String _youTubeText(YouTubeChatMessage message) =>
-      message.snippet.textMessageDetails?.messageText ??
-      message.displayText ??
-      '';
-
-  /// The combined chat's merged timeline (every platform in the combo,
-  /// in time order): its messages that match, each in its platform's row
-  /// with the platform badge - as in the combined chat itself.
-  List<Widget> _combinedResults(Box settingsBox) {
-    if (!GetIt.instance.isRegistered<CombinedChatStore>()) return const [];
-    final query = this._query;
-    final filters = this._filters(settingsBox);
-    final rows = <Widget>[];
-    void add(Widget? row) {
-      if (row != null) rows.add(row);
-    }
-
-    /// Each platform's room, built on its first row - inside the
-    /// [Observer] like the rest of the results
-    final rooms = <ChatType, ChatRowContext?>{};
-    ChatRowContext roomOf(ChatType platform) =>
-        (rooms[platform] ??= ChatRowContext.forPlatform(platform))!;
-
-    for (final item in GetIt.instance<CombinedChatStore>().timeline) {
-      final badge = CombinedPlatformBadge(platform: item.platform);
-      switch (item.payload) {
-        case final ChatMessageEvent event
-            when chatSearchMatches(
-              query: query,
-              author: event.chatterUserName,
-              content: event.message.text,
-            ):
-          add(
-            this._shown(
-              this._twitchRow(
-                event,
-                settingsBox,
-                'search-${item.key}',
-                roomOf(ChatType.Twitch),
-                leading: badge,
-              ),
-              hidden: filters.hides([
-                event.chatterUserLogin,
-                event.chatterUserName,
-              ], event.message.text),
-            ),
-          );
-        case final YouTubeChatMessage message
-            when chatSearchMatches(
-              query: query,
-              author: message.authorName ?? '',
-              content: _youTubeText(message),
-            ):
-          add(
-            this._shown(
-              YouTubeChatMessageRow(
-                key: ValueKey('search-${item.key}'),
-                message: message,
-                settingsBox: settingsBox,
-                leading: badge,
-                room: roomOf(ChatType.YouTube),
-              ),
-              hidden: filters.hides([
-                message.authorName,
-              ], _youTubeText(message)),
-            ),
-          );
-        case final KickChatMessage message
-            when message.type != KickChatMessageType.system &&
-                chatSearchMatches(
-                  query: query,
-                  author: message.authorName,
-                  content: message.content,
-                ):
-          add(
-            this._shown(
-              KickChatMessageRow(
-                key: ValueKey('search-${item.key}'),
-                message: message,
-                settingsBox: settingsBox,
-                leading: badge,
-                room: roomOf(ChatType.Kick),
-              ),
-              hidden: filters.hides([
-                message.sender?.username,
-                message.sender?.slug,
-              ], message.content),
-            ),
-          );
-        default:
-          break;
+  /// Still in its buffer (checked now - it may have left since it was
+  /// found): the chat, scrolled to it. Otherwise the chatter's card.
+  Future<void> _open(ChatSearchResult result) async {
+    final source = result.room.source;
+    final buffered =
+        result.entry == null &&
+        source.live.any((message) => source.idOfAny(message) == result.id) &&
+        GetIt.instance.isRegistered<ChatMentionsStore>();
+    if (buffered) {
+      if (!await confirmNativeChatEngine(this.context, result.platform)) {
+        return;
       }
+      if (!this.mounted) return;
+      Navigator.of(this.context).pop();
+      await showChatMessageRoom(
+        platform: result.platform,
+        room: result.room.room,
+        messageId: result.id,
+      );
+      return;
     }
-    return rows;
+    if (!this.mounted) return;
+    switch (result.message) {
+      case final ChatMessageEvent event:
+        showChatUserCardSheet(this.context, userId: event.chatterUserId);
+      case final KickChatMessage message:
+        if (message.sender?.id case final userId?) {
+          showKickUserCardSheet(
+            this.context,
+            userId: userId,
+            fallbackName: message.sender?.username,
+          );
+        }
+      case final YouTubeChatMessage message:
+        if (message.authorChannelId case final channelId?) {
+          showYouTubeUserCardSheet(
+            this.context,
+            channelId: channelId,
+            fallbackName: message.authorName,
+          );
+        }
+    }
   }
 }

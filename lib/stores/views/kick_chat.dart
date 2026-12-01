@@ -1492,6 +1492,16 @@ abstract class _KickChatStore with Store {
         this.messages[i] = message.copyWith(isTombstoned: true);
       }
     }
+
+    /// Their older rows in the session history too (search, user card)
+    if (this.selectedChannelSlug case final slug?) {
+      this._chatHistory?.markDeleted(
+        platform: ChatHistoryPlatform.kick,
+        channelKey: slug,
+        authorKey: '$userId',
+        tombstone: const ChatHistoryTombstone(isDeleted: true),
+      );
+    }
   }
 
   /// One pin per channel. Delete clears it; create replaces it with the

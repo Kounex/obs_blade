@@ -65,6 +65,27 @@ void main() {
     }
   });
 
+  /// 2026-12-01 (E3): the dim pass dropped a link span's baseline - a
+  /// deleted message with a link failed to build (all three platforms
+  /// share [dimmedChatContentSpans]); search's `is:deleted has:link`
+  /// lists exactly these.
+  testWidgets('a deleted message with a link renders dimmed', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        KickChatMessageRow(
+          message: kickMessage(
+            'm1',
+            content: 'free stuff at bit.ly/free now',
+          ).copyWith(isTombstoned: true),
+          settingsBox: settingsBox(),
+          room: const ChatRowContext(platform: ChatType.Kick),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(renderedRichText(tester), contains('free stuff at'));
+  });
+
   testWidgets('a legacy badge with text renders as a status chip', (
     tester,
   ) async {

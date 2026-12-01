@@ -2160,6 +2160,34 @@ void main() {
       expect(store.messages[2].isTombstoned, isTrue);
     });
 
+    test('userBanned reaches the author\'s session history', () async {
+      configure();
+      chatService.liveChatIds['video-a-001'] = 'chat-a';
+      chatService.pollResponses.add(page([ytMessage('m1', author: 'chan-2')]));
+      await store.init();
+      await until(() => store.messages.length == 1);
+      final label = store.selectedChannelLabel!;
+      history.record(
+        platform: ChatHistoryPlatform.youtube,
+        channelKey: label,
+        authorKey: 'chan-1',
+        message: ytMessage('old', author: 'chan-1'),
+      );
+
+      chatService.pushPollResponse(page([ytUserBanned('chan-1')]));
+      bool purged() => history
+          .historyFor(
+            platform: ChatHistoryPlatform.youtube,
+            channelKey: label,
+            authorKey: 'chan-1',
+          )
+          .single
+          .tombstone
+          .isDeleted;
+      await until(purged);
+      expect(purged(), isTrue);
+    });
+
     test(
       'locally-initiated delete + echoed tombstone does not double-apply',
       () async {

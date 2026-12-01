@@ -1246,6 +1246,45 @@ void main() {
       expect(store.lifecycleVersion, version);
     });
 
+    test('a purge and an authored delete reach the session history', () {
+      final channel = store.effectiveBroadcasterIdSafe;
+      void retain(String id, String user) => history.record(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: channel,
+        authorKey: user,
+        message: chatMessage(id, user),
+      );
+      retain('old1', 'u2');
+      retain('old2', 'u2');
+      retain('old3', 'u3');
+      final version = store.lifecycleVersion;
+
+      store.applyClearUserMessages('u2');
+      List<ChatHistoryEntry> rows(String user) => history.historyFor(
+        platform: ChatHistoryPlatform.twitch,
+        channelKey: channel,
+        authorKey: user,
+      );
+      expect(rows('u2').every((e) => e.tombstone.isDeleted), isTrue);
+      expect(rows('u3').single.tombstone.isDeleted, isFalse);
+      expect(
+        store.lifecycleVersion,
+        greaterThan(version),
+        reason: 'open search results redraw through the version',
+      );
+
+      /// A delete of a row only the history holds (Twitch names its author)
+      store.applyMessageDelete(
+        const ChatMessageDeleteEvent(
+          messageId: 'old3',
+          targetUserId: 'u3',
+          userName: 'Cool_Mod',
+        ),
+      );
+      expect(rows('u3').single.tombstone.isDeleted, isTrue);
+      expect(rows('u3').single.tombstone.actor, 'Cool_Mod');
+    });
+
     test(
       'chat clear tombstones everything and banners between old and new',
       () {

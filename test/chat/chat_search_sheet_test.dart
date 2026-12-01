@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:obs_blade/models/enums/chat_engine.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/models/kick_auth.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/models/youtube_auth.dart';
+import 'package:obs_blade/stores/views/chat_history.dart';
+import 'package:obs_blade/stores/views/chat_mentions.dart';
+import 'package:mobx/mobx.dart' show runInAction;
+import 'package:obs_blade/types/enums/settings_keys.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/kick_user_card_sheet.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
@@ -146,10 +152,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(
-      find.text('Type to search the buffered chat history'),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('chat-search-prompt')), findsOneWidget);
+    expect(find.byKey(const Key('chat-search-hints')), findsOneWidget);
     expect(renderedRichText(tester), isNot(contains('Viewer')));
   });
 
@@ -433,6 +437,175 @@ void main() {
       await tester.pump();
 
       expect(renderedRichText(tester), contains('-Deleted'));
+    });
+  });
+
+  /// E3: operators, the session history, paging and the tap.
+  group('operators and history', () {
+    late KickChatStore kick;
+    late ChatHistoryStore history;
+
+    void retain(String id, {String author = 'Old', String? content}) =>
+        history.record(
+          platform: ChatHistoryPlatform.kick,
+          channelKey: 'streamer',
+          authorKey: '2',
+          message: KickChatMessage(
+            id: id,
+            content: content ?? 'giveaway $id',
+            sender: KickChatSender(id: 2, username: author),
+          ),
+        );
+
+    setUp(() {
+      kick = KickChatStore();
+      runInAction(() => kick.selectedChannelSlug = 'streamer');
+      GetIt.instance.registerSingleton<KickChatStore>(kick);
+      history = ChatHistoryStore(cap: 10000);
+      GetIt.instance.registerSingleton<ChatHistoryStore>(history);
+    });
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(
+        wrap(
+          ChatSearchSheet(
+            chatType: ChatType.Kick,
+            yieldSlice: () => Future<void>.value(),
+          ),
+        ),
+      );
+    }
+
+    Future<void> type(WidgetTester tester, String text) async {
+      await tester.enterText(find.byKey(const Key('chat-search-field')), text);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a hint fills the field; its chip takes it out again', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(find.byKey(const Key('chat-search-hints')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('chat-search-hint-is:deleted')));
+      await tester.pumpAndSettle();
+      expect(find.text('is:deleted '), findsOneWidget);
+      expect(find.byKey(const Key('chat-search-chips')), findsOneWidget);
+      expect(find.text('Deleted'), findsOneWidget);
+
+      await tester.tap(find.text('Deleted'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chat-search-chips')), findsNothing);
+      expect(find.byKey(const Key('chat-search-hints')), findsOneWidget);
+    });
+
+    testWidgets('live rows and the session history, a page at a time', (
+      tester,
+    ) async {
+      for (var i = 0; i < 120; i++) {
+        retain('h$i');
+      }
+      kick.messages.add(kickMessage('live', content: 'giveaway live'));
+      await open(tester);
+      await type(tester, 'giveaway');
+      expect(find.text('100 matches so far · newest first'), findsOneWidget);
+      expect(renderedRichText(tester), contains('giveaway live'));
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('chat-search-more')),
+        400,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('chat-search-results')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('chat-search-more')));
+      await tester.pumpAndSettle();
+      expect(find.text('121 matches · newest first'), findsOneWidget);
+    });
+
+    testWidgets('from: and is:deleted read the retained rows', (tester) async {
+      retain('h0', author: 'Troll', content: 'spam');
+      retain('h1', author: 'Nice', content: 'hello');
+      history.markDeleted(
+        platform: ChatHistoryPlatform.kick,
+        channelKey: 'streamer',
+        authorKey: '2',
+        tombstone: const ChatHistoryTombstone(isDeleted: true),
+        only: (m) => (m as KickChatMessage).id == 'h0',
+      );
+      await open(tester);
+      await type(tester, 'from:troll is:deleted');
+      expect(find.text('From troll'), findsOneWidget);
+      expect(find.text('1 match · newest first'), findsOneWidget);
+      expect(renderedRichText(tester), contains('spam'));
+      expect(renderedRichText(tester), isNot(contains('hello')));
+    });
+
+    testWidgets('is:first-msg on Kick says why nothing can match', (
+      tester,
+    ) async {
+      await open(tester);
+      await type(tester, 'is:first-msg');
+      expect(
+        find.byKey(const Key('chat-search-first-msg-note')),
+        findsOneWidget,
+      );
+      expect(find.text('No matches'), findsOneWidget);
+    });
+
+    testWidgets('a retained row opens the chatter\'s card', (tester) async {
+      retain('h0');
+      await open(tester);
+      await type(tester, 'giveaway');
+      await tester.tap(find.byKey(const ValueKey('search-Kick|streamer|h0')));
+      await tester.pumpAndSettle();
+      expect(find.byType(KickUserCardSheet), findsOneWidget);
+    });
+
+    testWidgets('a buffered row asks its timeline to jump there', (
+      tester,
+    ) async {
+      final mentions = ChatMentionsStore(
+        settingsBox: () => Hive.box(HiveKeys.Settings.name),
+        chatHistory: () => history,
+      );
+      GetIt.instance.registerSingleton<ChatMentionsStore>(mentions);
+      await tester.runAsync(() async {
+        final box = Hive.box(HiveKeys.Settings.name);
+        await box.put(SettingsKeys.SelectedChatType.name, ChatType.Kick);
+        await box.put(SettingsKeys.SelectedChatEngine.name, ChatEngine.native);
+      });
+      kick.messages.add(kickMessage('live', content: 'giveaway live'));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const Scaffold(
+                      body: ChatSearchSheet(chatType: ChatType.Kick),
+                    ),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await type(tester, 'giveaway');
+      await tester.tap(find.byKey(const ValueKey('search-Kick|streamer|live')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ChatSearchSheet), findsNothing);
+      final jump = mentions.jumpRequest!;
+      expect(jump.platform, ChatType.Kick);
+      expect(jump.room, 'streamer');
+      expect(jump.messageId, 'live');
+      mentions.dispose();
     });
   });
 }

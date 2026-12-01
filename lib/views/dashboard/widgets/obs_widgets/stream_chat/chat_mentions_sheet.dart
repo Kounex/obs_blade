@@ -66,26 +66,38 @@ Future<void> showChatMentionsSheet(BuildContext context) async {
 }
 
 /// Show [mention]'s room and ask its timeline to scroll to the message
-/// (the sheet's row tap). In Combined: a combined source's message
-/// focuses its platform ([CombinedChatStore.focus] - the combo stays,
-/// "↩ Combined" leads back); any other room leaves Combined first
+/// (the sheet's row tap) - [showChatMessageRoom].
+Future<void> showChatMentionRoom(ChatMention mention, {Box? settingsBox}) =>
+    showChatMessageRoom(
+      platform: mention.platform,
+      room: mention.room,
+      messageId: mention.messageId,
+      settingsBox: settingsBox,
+    );
+
+/// Show [platform]'s [room] and ask its timeline to scroll to
+/// [messageId] (a mentions row, a chat search result still buffered).
+/// In Combined: a combined source's message focuses its platform
+/// ([CombinedChatStore.focus] - the combo stays, "↩ Combined" leads
+/// back); any other room leaves Combined first
 /// ([CombinedChatStore.leaveFor], so the restore can't switch the room
 /// back). Elsewhere it switches the chat type and the channel.
 /// Never touches the saved chat engine - [chatMentionNeedsNativeEngine]
-/// says when the sheet has to ask first.
-Future<void> showChatMentionRoom(
-  ChatMention mention, {
+/// says when the caller has to ask first ([confirmNativeChatEngine]).
+Future<void> showChatMessageRoom({
+  required ChatType platform,
+  required String room,
+  required String messageId,
   Box? settingsBox,
 }) async {
   final getIt = GetIt.instance;
   final box = settingsBox ?? Hive.box(HiveKeys.Settings.name);
-  final platform = mention.platform;
   final combined = lazySingletonCreated<CombinedChatStore>()
       ? getIt<CombinedChatStore>()
       : null;
 
   if (combined != null && combined.active) {
-    if (_inCombinedSources(combined, mention)) {
+    if (_inCombinedSources(combined, platform, room)) {
       if (box.get(SettingsKeys.SelectedChatType.name) != platform) {
         combined.focus(platform);
       }
@@ -98,8 +110,45 @@ Future<void> showChatMentionRoom(
 
   /// Request first: a Twitch switch awaits its EventSub move, the
   /// timeline picks the request up once the room's rows are back
-  getIt<ChatMentionsStore>().requestJump(mention);
-  await _selectRoom(mention);
+  getIt<ChatMentionsStore>().requestJumpTo(
+    platform: platform,
+    room: room,
+    messageId: messageId,
+  );
+  await _selectRoom(platform, room);
+}
+
+/// Chats on WebView (only possible from Combined, which is native-only):
+/// ask before the engine switch - a tap never changes the saved engine
+/// on its own. True when the chat may go on to [platform] (native
+/// already, or the user said yes and it is saved now); Cancel keeps
+/// everything as it is.
+Future<bool> confirmNativeChatEngine(
+  BuildContext context,
+  ChatType platform,
+) async {
+  if (!chatMentionNeedsNativeEngine()) return true;
+  var open = false;
+  await ModalHandler.showBaseDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    dialogWidget: ConfirmationDialog(
+      title: 'Open in native chat?',
+      body:
+          'Your chats are set to WebView, which can\'t show this message. '
+          'Switch to the native chat to open it in '
+          '${platform.text}? You can switch back with the '
+          'WebView / Native switch in the chat bar.',
+      noText: 'Cancel',
+      okText: 'Open in native chat',
+      onOk: (_) => open = true,
+    ),
+  );
+  if (!open) return false;
+  await Hive.box(
+    HiveKeys.Settings.name,
+  ).put(SettingsKeys.SelectedChatEngine.name, ChatEngine.native);
+  return true;
 }
 
 /// Whether showing a mention lands on a WebView chat: the engine switch
@@ -113,35 +162,37 @@ bool chatMentionNeedsNativeEngine({Box? settingsBox}) =>
     ) !=
     ChatEngine.native;
 
-bool _inCombinedSources(CombinedChatStore combined, ChatMention mention) {
+bool _inCombinedSources(
+  CombinedChatStore combined,
+  ChatType platform,
+  String room,
+) {
   final twitchUser = lazySingletonCreated<TwitchChatStore>()
       ? GetIt.instance<TwitchChatStore>().user?.id
       : null;
   return combined.activeSources.any(
     (source) =>
         !source.unavailable &&
-        source.platform == mention.platform &&
+        source.platform == platform &&
         (source.platform == ChatType.Twitch
                 ? (source.key ?? twitchUser)
                 : source.key) ==
-            mention.room,
+            room,
   );
 }
 
-Future<void> _selectRoom(ChatMention mention) async {
+Future<void> _selectRoom(ChatType platform, String room) async {
   final getIt = GetIt.instance;
-  switch (mention.platform) {
+  switch (platform) {
     case ChatType.Twitch:
       final store = getIt<TwitchChatStore>();
 
       /// The own channel is selected as null, not by its id
-      await store.selectChannel(
-        mention.room == store.user?.id ? null : mention.room,
-      );
+      await store.selectChannel(room == store.user?.id ? null : room);
     case ChatType.Kick:
-      await getIt<KickChatStore>().selectChannel(mention.room);
+      await getIt<KickChatStore>().selectChannel(room);
     case ChatType.YouTube:
-      await getIt<YouTubeChatStore>().selectChannel(mention.room);
+      await getIt<YouTubeChatStore>().selectChannel(room);
     case ChatType.Owncast:
     case ChatType.Combined:
       break;
@@ -180,28 +231,7 @@ class _ChatMentionsSheetState extends State<ChatMentionsSheet> {
   /// engine switch - a tap never changes the saved engine on its own.
   /// Cancel keeps everything as it is.
   Future<void> _open(ChatMention mention) async {
-    if (chatMentionNeedsNativeEngine()) {
-      var open = false;
-      await ModalHandler.showBaseDialog<void>(
-        context: this.context,
-        barrierDismissible: true,
-        dialogWidget: ConfirmationDialog(
-          title: 'Open in native chat?',
-          body:
-              'Your chats are set to WebView, which can\'t show this message. '
-              'Switch to the native chat to open it in '
-              '${mention.platform.text}? You can switch back with the '
-              'WebView / Native switch in the chat bar.',
-          noText: 'Cancel',
-          okText: 'Open in native chat',
-          onOk: (_) => open = true,
-        ),
-      );
-      if (!open || !this.mounted) return;
-      await Hive.box(
-        HiveKeys.Settings.name,
-      ).put(SettingsKeys.SelectedChatEngine.name, ChatEngine.native);
-    }
+    if (!await confirmNativeChatEngine(this.context, mention.platform)) return;
     if (!this.mounted) return;
     Navigator.of(this.context).pop();
     await showChatMentionRoom(mention);

@@ -199,15 +199,30 @@ abstract class _ChatMentionsStore
   void markRead() => this._unread.clear();
 
   /// Ask [mention]'s timeline to scroll to it and flash it.
-  @action
   ChatJumpRequest requestJump(ChatMention mention, {DateTime? now}) =>
-      this.jumpRequest = ChatJumpRequest(
+      this.requestJumpTo(
         platform: mention.platform,
         room: mention.room,
         messageId: mention.messageId,
-        requestedAt: now ?? DateTime.now(),
-        id: ++this._jumpIds,
+        now: now,
       );
+
+  /// Ask [platform]'s timeline showing [room] to scroll to [messageId]
+  /// and flash it - the mentions sheet, and chat search for a result
+  /// still in its buffer.
+  @action
+  ChatJumpRequest requestJumpTo({
+    required ChatType platform,
+    required String room,
+    required String messageId,
+    DateTime? now,
+  }) => this.jumpRequest = ChatJumpRequest(
+    platform: platform,
+    room: room,
+    messageId: messageId,
+    requestedAt: now ?? DateTime.now(),
+    id: ++this._jumpIds,
+  );
 
   /// The timeline handled [request] (jumped, or let it go).
   @action

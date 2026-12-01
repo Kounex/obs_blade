@@ -3012,6 +3012,24 @@ abstract class _TwitchChatStore with Store {
         this._deletedMessageActors[event.messageId] = actor;
       }
       this.lifecycleVersion++;
+    } else if (!visible) {
+      /// Already in the session history: the event names its author
+      final changed =
+          this._chatHistory?.markDeleted(
+            platform: ChatHistoryPlatform.twitch,
+            channelKey: this.effectiveBroadcasterIdSafe,
+            authorKey: event.targetUserId,
+            tombstone: ChatHistoryTombstone(
+              isDeleted: true,
+              marker: chatTombstoneMarker(const ChatTombstoneInfo.deleted()),
+              actor: event.userName,
+            ),
+            only: (message) =>
+                message is ChatMessageEvent &&
+                message.messageId == event.messageId,
+          ) ??
+          0;
+      if (changed > 0) this.lifecycleVersion++;
     }
   }
 
@@ -3121,7 +3139,21 @@ abstract class _TwitchChatStore with Store {
         changed = true;
       }
     }
-    if (changed) this.lifecycleVersion++;
+
+    /// Their older rows in the session history too - Twitch purges them
+    /// all, search and the user card shouldn't show them as standing
+    final historyChanged =
+        this._chatHistory?.markDeleted(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: this.effectiveBroadcasterIdSafe,
+          authorKey: targetUserId,
+          tombstone: ChatHistoryTombstone(
+            isDeleted: true,
+            marker: chatTombstoneMarker(info),
+          ),
+        ) ??
+        0;
+    if (changed || historyChanged > 0) this.lifecycleVersion++;
     return changed;
   }
 

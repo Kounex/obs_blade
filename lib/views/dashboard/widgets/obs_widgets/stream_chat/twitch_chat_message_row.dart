@@ -811,8 +811,13 @@ List<InlineSpan> dimmedChatContentSpans(
           style: TextStyle(color: color),
         )
       else if (span is WidgetSpan)
+        /// The baseline too: a link span sits on the baseline, and a
+        /// WidgetSpan with a baseline alignment but no baseline asserts
+        /// (2026-12-01: a deleted message with a link)
         WidgetSpan(
           alignment: span.alignment,
+          baseline: span.baseline,
+          style: span.style,
           child: Opacity(opacity: 0.5, child: span.child),
         )
       else

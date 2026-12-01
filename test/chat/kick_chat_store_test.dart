@@ -716,6 +716,45 @@ void main() {
       expect(store.messages[2].isTombstoned, isTrue);
     });
 
+    test('UserBannedEvent reaches the author\'s session history', () async {
+      await connect();
+      final slug = store.selectedChannelSlug!;
+      history.record(
+        platform: ChatHistoryPlatform.kick,
+        channelKey: slug,
+        authorKey: '1',
+        message: KickChatMessage(
+          id: 'old',
+          content: 'old',
+          sender: const KickChatSender(id: 1, username: 'user-1'),
+        ),
+      );
+      pusher().emitEvent(bannedEvent(1));
+      await until(
+        () => history
+            .historyFor(
+              platform: ChatHistoryPlatform.kick,
+              channelKey: slug,
+              authorKey: '1',
+            )
+            .single
+            .tombstone
+            .isDeleted,
+      );
+      expect(
+        history
+            .historyFor(
+              platform: ChatHistoryPlatform.kick,
+              channelKey: slug,
+              authorKey: '1',
+            )
+            .single
+            .tombstone
+            .isDeleted,
+        isTrue,
+      );
+    });
+
     test('UserUnbannedEvent does not resurrect tombstoned rows', () async {
       await connect();
       pusher().emitEvent(messageEvent('m1', senderId: 1));

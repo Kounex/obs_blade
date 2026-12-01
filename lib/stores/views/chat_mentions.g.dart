@@ -86,12 +86,22 @@ mixin _$ChatMentionsStore on _ChatMentionsStore, Store {
   }
 
   @override
-  ChatJumpRequest requestJump(ChatMention mention, {DateTime? now}) {
+  ChatJumpRequest requestJumpTo({
+    required ChatType platform,
+    required String room,
+    required String messageId,
+    DateTime? now,
+  }) {
     final _$actionInfo = _$_ChatMentionsStoreActionController.startAction(
-      name: '_ChatMentionsStore.requestJump',
+      name: '_ChatMentionsStore.requestJumpTo',
     );
     try {
-      return super.requestJump(mention, now: now);
+      return super.requestJumpTo(
+        platform: platform,
+        room: room,
+        messageId: messageId,
+        now: now,
+      );
     } finally {
       _$_ChatMentionsStoreActionController.endAction(_$actionInfo);
     }

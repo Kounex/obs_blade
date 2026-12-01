@@ -2074,6 +2074,19 @@ abstract class _YouTubeChatStore with Store {
         this.messages[i] = message.copyWith(isTombstoned: true);
       }
     }
+    this._purgeHistory(label, bannedChannelId);
+  }
+
+  /// A ban's purge reaches the author's older rows in the session history
+  /// too (search, user card).
+  void _purgeHistory(String? label, String channelId) {
+    if (label == null) return;
+    this._chatHistory?.markDeleted(
+      platform: ChatHistoryPlatform.youtube,
+      channelKey: label,
+      authorKey: channelId,
+      tombstone: const ChatHistoryTombstone(isDeleted: true),
+    );
   }
 
   /// Whether [key] was already applied — first-time keys are recorded
@@ -2557,6 +2570,7 @@ abstract class _YouTubeChatStore with Store {
         this.messages[i] = message.copyWith(isTombstoned: true);
       }
     }
+    this._purgeHistory(label, channelId);
     return true;
   }
 
