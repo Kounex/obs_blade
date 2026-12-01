@@ -445,15 +445,16 @@ each; one review for the batch.
   - Kick (`PATCH /public/v1/channels` `custom_tags`: array, maxItems 10,
     no per-tag limit documented; `GET` returns them at
     `stream.custom_tags` - check what an offline channel returns).
-  - **Done `e173f3da`** (agent): `StreamInfoEdit` save object, capability
+  - **Done `e173f3da`, `c45ea2f1`** (agent): `StreamInfoEdit` save object, capability
     getters `tagRules` / `contentLabelOptions` / `supportsBrandedContent`
     / `supportsDescription`, `StreamTagsEditor`. Taste calls: Twitch's
     label names / descriptions are the reference's en-US constants (no
     extra `GET /content_classification_labels`); labels are sent as all
-    six settable ids with `is_enabled`; Twitch tags allow letters /
-    digits of any script (the reference's "special characters" is
-    undefined); an unknown tag list (Kick without `stream`) is editable
-    with a "replaces" note, unknown labels / branded hide their section.
+    six settable ids with `is_enabled`; Twitch tags allow only letters /
+    digits of any script (the reference's "special characters" read
+    plainly); an unknown tag list (Kick without `stream`, or an empty one
+    offline) is editable with a "replaces" note, unknown labels /
+    branded hide their section; Twitch 409 maps to `invalid`.
     Offline Kick `stream` shape and clearing via `custom_tags: []` are
     device checks.
 - **F3 - more fields, YouTube.** On the existing round trip (one
@@ -624,8 +625,9 @@ _Items are appended as agents report._
   new channel untouched; "Show older matches" after a delete scrolled out
   - shows deleted.
 - **F2:** Twitch: tags add / remove / clear all show on twitch.tv; a
-  tag with `_` / `-`, a non-Latin one and one AutoMod refuses - note
-  Twitch's real 400 wording. Content labels on / off match twitch.tv; a
+  non-Latin tag saves, one AutoMod refuses - note Twitch's real 400
+  wording; `_` / `-` accepted on twitch.tv itself means the local rule is
+  too strict. Content labels on / off match twitch.tv; a
   Mature-rated category shows "Set by the category" and survives other
   saves; saving only tags doesn't undo labels changed on twitch.tv
   meanwhile. Branded content on / off; several fast toggles - note the
@@ -634,4 +636,5 @@ _Items are appended as agents report._
   remove every tag (`custom_tags: []` alone: cleared or a 400 - note
   Kick's message), a tag with spaces / 30+ characters. Pre-bundle Twitch
   token: chips without x, greyed switches, no Save, CTA upgrades. 320 pt
-  phone + tablet.
+  phone + tablet; keyboard up on the title, scroll to labels / Save - no
+  jump back.
