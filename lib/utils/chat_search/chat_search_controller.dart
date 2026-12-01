@@ -115,8 +115,17 @@ class ChatSearchController extends ChangeNotifier
       if (message == null || source.selectedRoom != room.room) return;
       final id = source.idOfAny(message);
       if (id == null) return;
-      final result = this._liveResults.remove('${room.platform.name}|$id');
-      if (result == null) return;
+      final key = '${room.platform.name}|$id';
+      final result = this._liveResults.remove(key);
+      if (result == null) {
+        /// Not listed yet - a later page meets it removed, unless its
+        /// eviction (heard first) left an entry for it
+        if (this._unscanned.contains(key) &&
+            !this._leftUnscanned.containsKey(key)) {
+          this._leftUnscanned[key] = null;
+        }
+        return;
+      }
       result.removed = true;
       this._removedChanged = true;
     }
@@ -167,6 +176,14 @@ class ChatSearchController extends ChangeNotifier
   /// Live results by `platform|id` (eviction lookups).
   final Map<String, ChatSearchResult> _liveResults = {};
 
+  /// `platform|id` of the live snapshot's rows not scanned yet.
+  final Set<String> _unscanned = {};
+
+  /// Unscanned snapshot rows that left their buffer meanwhile: evicted
+  /// (their history entry - the buffer forgot the delete state) or dropped
+  /// by a `/clear` (null). A later page lists them with that state.
+  final Map<String, ChatHistoryEntry?> _leftUnscanned = {};
+
   /// Whether the scan can go on ([loadMore]).
   bool get hasMore =>
       !this.query.isEmpty &&
@@ -212,6 +229,8 @@ class ChatSearchController extends ChangeNotifier
     final generation = ++this._generation;
     this.results.clear();
     this._liveResults.clear();
+    this._unscanned.clear();
+    this._leftUnscanned.clear();
     this.hiddenCount = 0;
     this.historyScanned = 0;
     this.searching = false;
@@ -225,6 +244,11 @@ class ChatSearchController extends ChangeNotifier
     }
     this._filtersNow = this.filters();
     this._live = this.scope.liveNewestFirst();
+    for (final (room, message) in this._live) {
+      if (_idOf(room.source, message) case final id?) {
+        this._unscanned.add('${room.platform.name}|$id');
+      }
+    }
     final history = this.history;
     this._historyBefore = history?.nextSeq;
     this._historyDone = history == null || this.scope.historyRooms.isEmpty;
@@ -240,15 +264,26 @@ class ChatSearchController extends ChangeNotifier
       final (room, message) = this._live[this._liveIndex++];
       final id = _idOf(room.source, message);
       if (id == null) continue;
-      if (!this._accept(room.source, message, null)) continue;
+      final key = '${room.platform.name}|$id';
+      this._unscanned.remove(key);
+
+      /// Left the buffer since the snapshot: with its history entry
+      /// (evicted) or as removed (a /clear)
+      final left = this._leftUnscanned.containsKey(key);
+      final entry = this._leftUnscanned.remove(key);
+      final removed = left && entry == null;
+      if (!this._accept(room.source, message, entry, removed: removed)) {
+        continue;
+      }
       final result = ChatSearchResult(
         room,
         message,
         id,
+        entry: entry,
         hidden: this._acceptedHidden,
-      );
+      )..removed = removed;
       this.results.add(result);
-      this._liveResults['${room.platform.name}|$id'] = result;
+      if (!left) this._liveResults[key] = result;
     }
     if (this.results.length >= target || this._historyDone) {
       this._notify();
@@ -312,8 +347,9 @@ class ChatSearchController extends ChangeNotifier
   bool _accept<T extends Object>(
     ChatMentionSource<T> source,
     Object message,
-    ChatHistoryEntry? entry,
-  ) {
+    ChatHistoryEntry? entry, {
+    bool removed = false,
+  }) {
     this._acceptedHidden = false;
     if (message is! T) return false;
     final content = source.contentOf(message);
@@ -323,7 +359,8 @@ class ChatSearchController extends ChangeNotifier
       authorNames: authors,
       content: content,
       isFirstMessage: source.isFirstMessage(message),
-      isDeleted: entry?.tombstone.isDeleted ?? source.isDeleted(message),
+      isDeleted:
+          removed || (entry?.tombstone.isDeleted ?? source.isDeleted(message)),
     );
     if (!this.query.matches(candidate)) return false;
     if (this._filtersNow!.hides(authors, content)) {
@@ -353,17 +390,25 @@ class ChatSearchController extends ChangeNotifier
     String channelKey,
     Object message,
   ) {
-    if (this._liveResults.isEmpty) return;
+    if (this._liveResults.isEmpty && this._unscanned.isEmpty) return;
     final room = this.scope.roomOf(platform, channelKey);
     if (room == null) return;
     final id = _idOf(room.source, message);
     if (id == null) return;
-    final result = this._liveResults.remove('${room.platform.name}|$id');
-    if (result == null) return;
-    final entry = this.history?.newest;
-    if (entry != null && identical(entry.message, message)) {
-      result.entry = entry;
+    final key = '${room.platform.name}|$id';
+    final newest = this.history?.newest;
+    final entry = newest != null && identical(newest.message, message)
+        ? newest
+        : null;
+    final result = this._liveResults.remove(key);
+    if (result == null) {
+      /// Not listed yet: a later page lists it with this entry
+      if (entry != null && this._unscanned.contains(key)) {
+        this._leftUnscanned[key] = entry;
+      }
+      return;
     }
+    if (entry != null) result.entry = entry;
     this._notify();
   }
 

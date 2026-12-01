@@ -280,6 +280,51 @@ void main() {
     expect(notified, 1);
   });
 
+  /// Review 2026-12-01: page 2 comes from the snapshot taken at the start
+  /// - a row that left its buffer in between must keep what happened to it
+  test('a snapshot row evicted before its page is listed with its history '
+      'entry', () async {
+    const deleted = Msg('l0', 'a', 'hi', deleted: true);
+    source.live.addAll([deleted, const Msg('l1', 'a', 'hi')]);
+    final c = controller(pageSize: 1)..setQuery('hi');
+    await settle(c);
+    expect(ids(c), ['l1']);
+
+    /// The store records the row (deleted as the buffer knew it), then
+    /// drops it - the live delete state is gone with it
+    history.record(
+      platform: ChatHistoryPlatform.kick,
+      channelKey: 'room',
+      authorKey: 'a',
+      message: deleted,
+      tombstone: const ChatHistoryTombstone(isDeleted: true),
+    );
+    source.live.remove(deleted);
+    await c.loadMore();
+    await settle(c);
+    expect(ids(c), ['l1', 'l0']);
+    expect(c.results.last.entry?.tombstone.isDeleted, isTrue);
+    expect(c.results.last.removed, isFalse);
+  });
+
+  test(
+    'a snapshot row a /clear dropped before its page is listed removed',
+    () async {
+      source.live.addAll([
+        const Msg('l0', 'a', 'hi'),
+        const Msg('l1', 'a', 'hi'),
+      ]);
+      final c = controller(pageSize: 1)..setQuery('hi');
+      await settle(c);
+      source.live.clear();
+      expect(c.results.single.removed, isTrue);
+      await c.loadMore();
+      await settle(c);
+      expect(ids(c), ['l1', 'l0']);
+      expect(c.results.last.removed, isTrue);
+    },
+  );
+
   test('a purge reaching retained rows redraws the results', () async {
     evict(const Msg('h0', 'troll', 'spam'));
     final c = controller()..setQuery('is:deleted');
