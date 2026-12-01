@@ -194,4 +194,47 @@ void main() {
       await unmount(tester);
     });
   }
+
+  /// Short panes: the streaming-mode chat pane on a phone (~300 pt), a
+  /// landscape phone, 320 pt - the expanded prediction under a poll keeps
+  /// its actions inside the pane
+  for (final (suffix, size, pane) in [
+    ('stream_pane', kShotPhone, 300.0),
+    ('landscape', const Size(844, 390), 330.0),
+    ('narrow_pane', const Size(320, 568), 260.0),
+  ]) {
+    testWidgets('banner in a short pane, $suffix', (tester) async {
+      final pollBackend = FakeTwitchPollBackend()
+        ..latestAnswer = TwitchPoll(
+          id: 'poll-1',
+          broadcasterId: 'user-1',
+          title: 'Which boss first?',
+          choices: const [
+            TwitchPollChoice(id: 'a', title: 'Hollow Knight', votes: 41),
+            TwitchPollChoice(id: 'b', title: 'Radiance', votes: 29),
+          ],
+          status: TwitchPollStatus.active,
+        );
+      final polls = TwitchPollController(pollBackend, now: clock.now);
+      addTearDown(polls.dispose);
+      backend.latestAnswer = prediction(status: TwitchPredictionStatus.locked);
+      await harness.shot(
+        tester,
+        'prediction_${suffix}_base',
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(height: pane, child: chat(polls)),
+        ),
+        size: size,
+      );
+      await tester.tap(find.textContaining('Do we beat').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('twitch-prediction-cancel')),
+      );
+      await tester.pumpAndSettle();
+      await snap(tester, 'prediction_$suffix');
+      await unmount(tester);
+    });
+  }
 }

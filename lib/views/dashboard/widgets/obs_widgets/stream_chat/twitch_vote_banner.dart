@@ -161,14 +161,18 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
 
         /// The first banner on top: an expanded one floats over the next
         /// Keyed slots: a banner coming / going above or below must not
-        /// hand this one's state (expanded) to another
+        /// hand this one's state (expanded) to another. Down to the pane's
+        /// bottom so an expanded banner shrinks its details to the pane
+        /// (a short streaming-mode pane) - the Align leaves taps outside
+        /// the card to the timeline.
         for (var i = banners.length - 1; i >= 0; i--)
           Positioned(
             key: ValueKey('twitch-vote-slot-${banners[i].$1}'),
             top: AppSpacing.xs + i * kChatBannerStackStep,
             left: AppSpacing.sm,
             right: AppSpacing.sm,
-            child: banners[i].$2,
+            bottom: AppSpacing.xs,
+            child: Align(alignment: Alignment.topCenter, child: banners[i].$2),
           ),
       ],
     );
@@ -289,21 +293,27 @@ class _TwitchVoteBannerFrameState extends State<TwitchVoteBannerFrame> {
                   ],
                 ],
               ),
-              AnimatedSize(
-                duration: AppMotion.reduce(context)
-                    ? Duration.zero
-                    : AppMotion.medium,
-                curve: AppMotion.emphasized,
-                alignment: Alignment.topCenter,
-                child: this._expanded
-                    ? ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: maxDetails),
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.only(top: AppSpacing.sm),
-                          child: this.widget.details,
-                        ),
-                      )
-                    : const SizedBox(width: double.infinity),
+
+              /// Takes what's left of the pane under the line (the slot
+              /// is bounded by the pane), at most [maxDetails]; scrolls
+              /// beyond - the actions at its end stay reachable
+              Flexible(
+                child: AnimatedSize(
+                  duration: AppMotion.reduce(context)
+                      ? Duration.zero
+                      : AppMotion.medium,
+                  curve: AppMotion.emphasized,
+                  alignment: Alignment.topCenter,
+                  child: this._expanded
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(maxHeight: maxDetails),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.only(top: AppSpacing.sm),
+                            child: this.widget.details,
+                          ),
+                        )
+                      : const SizedBox(width: double.infinity),
+                ),
               ),
             ],
           ),

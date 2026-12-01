@@ -253,5 +253,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('twitch-poll-end')), findsOneWidget);
     });
+
+    testWidgets('a short pane (streaming mode): the expanded prediction '
+        'under a poll keeps its actions inside the pane', (tester) async {
+      backend.latestAnswer = fakePrediction(
+        title: 'Four outcomes to make it tall',
+        points: const [300, 100, 50, 20],
+      );
+      await pumpPane(tester, 200);
+      await tester.tap(find.textContaining('Four outcomes').first);
+      await tester.pumpAndSettle();
+      final pane = tester.getRect(find.byKey(const Key('pane')));
+      final cancel = find.byKey(const Key('twitch-prediction-cancel'));
+      await tester.ensureVisible(cancel);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(cancel).bottom, lessThanOrEqualTo(pane.bottom));
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel the prediction?'), findsOneWidget);
+    });
   });
 }
