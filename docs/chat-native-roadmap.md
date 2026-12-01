@@ -75,8 +75,12 @@ API features. The full reasoning and sources are in that thread's close.
 
 ## Wave 4 — streamer actions
 
-The Pro gate shipped, so nothing blocks these anymore — pick deliberately;
-each is its own build.
+Built 2026-11-30 → 12-01 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`):
+the defect batch, backlog 1-5, 8 and 9 above - polls & predictions, raid
+out and the chatters list below included. **Still open:** the
+channel-points redemption feed (backlog 7) and OBS-aware quick sends
+(backlog 6), both deferred by the owner; the unofficial-dependency
+decision.
 
 - **Channel-points redemption feed** — EventSub
   `channel.channel_points_custom_reward_redemption.add/.update` +
@@ -122,7 +126,7 @@ each is its own build.
 
 ## Suggested order
 
-Waves 1–3 shipped 2026-08-13. Next: wave-4 item selection, then build.
+Waves 1–3 shipped 2026-08-13; wave 4 (minus redemptions) 2026-12-01. Next: owner picks among backlog 6 / 7 and the watchlist.
 
 ## Sources
 

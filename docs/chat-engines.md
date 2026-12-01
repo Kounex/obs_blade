@@ -106,10 +106,11 @@ older tokens get "Sign in again for the chatters list". Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the
-`StreamChat.hideUsernameBar` seam). Next:
-**wave-4 item selection** — the availability/entitlement gate decision is
-resolved (the Pro gate shipped via RevenueCat); what's open is picking the
-wave-4 items — see `docs/chat-native-roadmap.md` + the session handoff.
+`StreamChat.hideUsernameBar` seam). Wave 4 (2026-11-30 → 12-01):
+shoutout, raid, polls + predictions, chatters list and the stream info
+sheet shipped (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`);
+still open: channel-points redemption rows and OBS-aware quick sends -
+see `docs/chat-native-roadmap.md`.
 
 ## General native chat (all 3 engines)
 
