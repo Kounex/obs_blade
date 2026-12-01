@@ -4,6 +4,74 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - F4: recent and starred stream titles
+
+Batch F item F4 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).
+Local only - no request, no scope.
+
+- **Store** (`lib/utils/stream_info/stream_title_history.dart`):
+  `StreamTitleHistory` over the settings box, new key
+  `SettingsKeys.StreamTitleHistory` (`stream-title-history`, appended;
+  JSON `{"recent": [...], "starred": [...]}`, newest first). Recent =
+  the last 10 titles saved on any platform (trimmed, exact repeats
+  once - a re-saved title moves to the top; case and inner spaces make
+  another title). Starred = up to 20, kept apart: a starred title stays
+  when it falls off recent or is removed from it; the 21st star is
+  refused with "Up to 20 starred titles - unstar one to star another"
+  (nothing is evicted). Missing / unreadable / wrong shape = no history;
+  junk entries dropped, the next save rewrites the key. No open box
+  (tests) = empty reads, no-op writes. Reactive through
+  `box.listenable` (`changes`) like the timeout presets - an open list
+  follows a save in another tab.
+- **Recorded** by `StreamInfoController.save` when the edit carried a
+  title (`_edit()` sends it only when it changed after trim) and the
+  platform said yes - before the stale-session check: the platform took
+  it even if the sheet closed or the session changed meanwhile. Not on
+  a refused save, not on a save of other fields.
+- **Picker** (`dialogs/stream_title_picker.dart`): wraps the title field;
+  the Title header gets a "Recent" button (clock, chevron) that opens
+  the list **inline under the field** - taste call: the options sheet's
+  "pages" pop and reopen the sheet, which would drop the panel's
+  unsaved drafts, and no sheet stacks a second sheet; inline matches
+  F3's category list and the content labels. Starred part, then Recent
+  (a starred title shows once, under Starred); each row: tap = fill the
+  draft (dirty, Save enables, nothing saved) and close; star / unstar;
+  remove (recent rows). A title the tab's platform refuses
+  (`StreamInfoController.titleProblemFor` - `titleMaxLength` +
+  `titleRuleProblem`) is dimmed with the reason under it and can't be
+  filled; star / remove still work. The draft's own title has a check.
+  Hidden while read-only (pre-bundle Twitch token) and while saving.
+  Empty state: "No titles yet - every title you save shows up here (the
+  last 10). Star one to keep it."
+- For F5: `StreamTitlePicker(field:, problemOf:, onPick:, current:,
+  accent:, history:, label:)` - pass the "All" tab's own field as
+  `field`, the strictest rule as `problemOf`, the draft setter as
+  `onPick` (null hides the button).
+- Shots: `tool/widget_shots/stream_title_picker_shots_test.dart`
+  (closed, empty, Twitch and YouTube with starred + recent + a long and
+  an over-limit title; 375x667, 320 pt, tablet).
+- Tests: `stream_title_history_test` (order, dedupe, caps, star /
+  unstar / remove, two instances + restart, corrupt values, no box),
+  `stream_title_picker_test` (empty state, fill = dirty + Save records
+  on top, over-limit row on Twitch and YouTube, star / unstar / remove,
+  star cap, read-only / saving, standalone with a custom rule and a
+  write from elsewhere), `stream_info_controller_test` group "title
+  history" (recorded on success only, trimmed, not on refusal / other
+  fields / outer-space change, recorded after the sheet closed
+  mid-save).
+
+**Device check**
+
+- Save a title on Twitch, then open the sheet again - it is under
+  Recent with a check; on Kick / YouTube the same list shows it. Kill
+  and reopen the app - the list is still there.
+- Combined (Twitch + Kick tabs): save on Twitch with the Kick tab's list
+  open - Kick's list shows it after switching tabs.
+- A starred title over 100 characters on the YouTube tab: dimmed with
+  "YouTube titles are up to 100 characters", fine on Kick.
+- 320 pt phone and tablet with the keyboard up: open the list, pick,
+  Save reachable.
+
 ## 2026-12-01 - F3: YouTube description, tags and category in the stream info sheet
 
 Batch F item F3 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).

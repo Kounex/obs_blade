@@ -78,7 +78,11 @@ list picker over `videoCategories.list`, 1 unit once a sheet -
 `StreamCategoryInput.list`) (`YouTubeStreamInfoBackend`: `videos.list`
 + one `videos.update` with the whole snippet, only changed keys
 replaced, 51 units a save; "not live" when no broadcast is current -
-audit). A pre-bundle
+audit). Every tab's title has a "Recent" list (F4, local only,
+`StreamTitleHistory` in the settings box + `StreamTitlePicker`): the
+last 10 titles saved on any platform plus up to 20 starred ones; a tap
+fills the draft (not saved), a title the tab's platform refuses (limit,
+YouTube `<` `>`) is dimmed with the reason. A pre-bundle
 Twitch token reads the info and offers "Sign in again for stream info";
 Kick signs out behind a confirm first. **Raid** (D2, Twitch tab of that
 sheet, `dialogs/stream_info_raid_section.dart`,

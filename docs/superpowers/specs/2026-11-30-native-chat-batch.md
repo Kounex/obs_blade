@@ -490,6 +490,21 @@ each; one review for the batch.
   the last 10 saved titles (any platform, deduped, newest first) plus
   starred ones; a picker next to the title field fills the draft (not
   saved); titles over a platform's limit are marked, not offered.
+  - **Done `a38de616`** (agent): `StreamTitleHistory` (settings key
+    `stream-title-history`, JSON; recent 10 + starred 20 kept apart, a
+    full starred list refuses rather than evicts; unreadable = empty),
+    recorded by `StreamInfoController.save` when the edit carried a
+    title - also after the sheet closed mid-save (the platform took it).
+    `StreamTitlePicker` wraps a title field: "Recent" button in the
+    header, list inline under the field (taste call: options "pages"
+    reopen the sheet and would drop drafts; inline like F3's category
+    list); starred shown once; tap fills the draft; a title
+    `titleProblemFor` refuses is dimmed with the reason (star / remove
+    still work); hidden read-only / saving. F5 API:
+    `StreamTitlePicker(field:, problemOf:, onPick:, current:, accent:,
+    history:)`. Deviation: no fresh-context review agent (batch
+    review). Gate (11 stream info / YouTube / title files): 185 passed,
+    0 failures, CLEAN.
 - **F5 - one title for all platforms (Combined).** With more than one
   platform: an "All" tab first. One title field (strictest limit and
   rules of the platforms), Save sets and saves the title on every tab
@@ -670,3 +685,7 @@ _Items are appended as agents report._
   token: chips without x, greyed switches, no Save, CTA upgrades. 320 pt
   phone + tablet; keyboard up on the title, scroll to labels / Save - no
   jump back.
+- **F4:** a title saved on Twitch shows under Recent on every tab and
+  after an app restart; Combined: save on one tab, the other tab's list
+  has it; a starred title over 100 characters is dimmed on YouTube only;
+  320 pt + tablet with the keyboard up - pick, then Save.
