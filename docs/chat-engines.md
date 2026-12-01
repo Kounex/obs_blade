@@ -82,7 +82,17 @@ audit). Every tab's title has a "Recent" list (F4, local only,
 `StreamTitleHistory` in the settings box + `StreamTitlePicker`): the
 last 10 titles saved on any platform plus up to 20 starred ones; a tap
 fills the draft (not saved), a title the tab's platform refuses (limit,
-YouTube `<` `>`) is dimmed with the reason. A pre-bundle
+YouTube `<` `>`) is dimmed with the reason. With more than one tab
+(Combined) an **"All" tab** comes first (F5,
+`dialogs/stream_info_all_panel.dart` + `StreamTitleAllController`; the
+sheet owns the per-platform `StreamInfoController`s and their session
+reactions, the tabs share them): one title under the strictest rules of
+the platforms that can take it, prefilled when they agree (else each
+one's title listed), a row per platform (ready / loading / can't with
+the reason, a tap opens its tab), Save = `saveTitle` on each ready one
+whose title differs, in parallel - title only, a tab's other drafts stay
+drafts - with a result line each; the Combined options' "Stream info"
+row above the platform tabs opens it. A pre-bundle
 Twitch token reads the info and offers "Sign in again for stream info";
 Kick signs out behind a confirm first. **Raid** (D2, Twitch tab of that
 sheet, `dialogs/stream_info_raid_section.dart`,

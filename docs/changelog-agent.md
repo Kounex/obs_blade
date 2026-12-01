@@ -4,6 +4,106 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - F5: one title for all platforms (stream info "All" tab)
+
+Batch F item F5 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).
+No new request or scope - each platform's existing title save.
+
+- **Controllers move up**: `StreamInfoSheet` owns one
+  `StreamInfoController` per platform (created once - also for a
+  platform added by a rebuild - disposed with the sheet) and one MobX
+  reaction each that calls `syncSession` (the reaction left the panel;
+  one per controller, on whichever tab shows). `StreamInfoPanel` takes
+  the controller (`controller:`, no `backend:` / `obs:`), syncs its
+  fields once on attach and never disposes it. The Save pill is shared
+  (`StreamInfoSaveButton`).
+- **Title-only save**: `StreamInfoController.canSaveTitle(title)` /
+  `saveTitle(title)` - sets the title draft and sends
+  `StreamInfoEdit(title:)` alone, whatever else the tab has drafted
+  (category, tags, labels, branded, description stay drafts, unsent; the
+  tab's own Save sends them later, without the title). Records the
+  history like `save` (also when the session changed meanwhile - the
+  platform took it). Returns the refusal (also kept as the tab's
+  `saveError`, the draft stays) or null.
+- **"All" tab** (`dialogs/stream_info_all_panel.dart`, state in
+  `lib/utils/stream_info/stream_title_all.dart` -
+  `StreamTitleAllController` over the sheet's controllers): shown first
+  when the sheet has more than one platform (Combined with several own
+  sources); the sheet opens on it unless `initial` names a platform
+  (`ChatType.Combined` = "All" explicitly; the tab reuses
+  `CombinedPlatformTab` with the Combined type, key
+  `stream-info-tab-Combined`). One title field + the F4 picker. Rules =
+  the strictest of the **included** platforms - ready or busy (loading /
+  saving), not one that can't take a title now (taste call: a signed-out
+  YouTube doesn't cap a Twitch + Kick title at 100; with none included,
+  all count): each one's `titleProblemFor` (first refusal names its
+  platform), the counter shows the smallest `titleMaxLength` (none when
+  only Kick). Prefill while untouched: the ready platforms' title when
+  they all have the same one, else empty with "Current titles" (each
+  platform's, tap = fill); a typed / picked title stops the following
+  (taste call: ready platforms only - a read-only pre-bundle Twitch title
+  isn't what gets saved). "Platforms": a row each - "Has this title",
+  "Will be saved", "Ready" (field empty / refused), "Loading…" /
+  "Saving…", or can't with the reason (signed out; pre-bundle Twitch
+  token; Kick without stream tools / scope not granted; YouTube not live
+  or a failed load - `streamToolFailureText`); a can't row opens its tab
+  (the fix is there - no action of its own).
+- **Save**: on every ready platform whose title differs, all at once
+  (one request each, separate platforms); disabled when nothing changes,
+  the title breaks a rule, or any platform's own save is out. A result
+  line per platform sent to ("Saved on X" / that platform's failure
+  text); the platform tabs show the new title (same controllers). An
+  edit clears the lines. History: each platform records the same title,
+  F4 dedupes - one entry (tested on a real settings box).
+- **Generic entry**: Combined options, above "Per platform", a "Stream
+  info" row ("One title for Twitch, Kick and YouTube, and each
+  platform's own") while the combo has more than one own source - opens
+  the sheet on "All" (tab `ChatType.Combined` through the options run;
+  Back lands on the options' first platform tab). A platform's own
+  "Stream info" row (options tab, mod panels) still opens that
+  platform's tab.
+- **Four tabs at 320 pt**: "All" takes less width (flex 2 : 3), and
+  `CombinedPlatformTab` (shared with the combined mod sheet and options)
+  drops its badge when badge + name don't fit, before the name would
+  truncate ("Twi…", "Yo…" in the first shots).
+- "Current titles" shows while the field is the prefill or empty (after
+  a partial save the list next to a typed title was noise).
+- Tests: `stream_title_all_test` (saveTitle: title alone + other drafts
+  kept and sent later, refusal, can't cases, session change; All:
+  prefill / differing, strictest rules with YouTube left out, row
+  reasons, parallel save + partial failure, Save gating, history on a
+  real box), `stream_info_all_tab_test` (sheet: tab order / initial /
+  single platform, prefill equal / different + tap fill, strictest
+  limit and `<` `>`, ready-only save + result lines + platform tabs,
+  partial failure, a tab's category draft stays unsent, a sign-out on
+  Kick while on All, pre-bundle / no stream tools), the options row in
+  `channel_mod_panels_test`. The fake's YouTube now refuses `<` `>` in
+  titles like the real backend.
+- Shots: `tool/widget_shots/stream_info_all_shots_test.dart` (same /
+  typed, different titles with Kick loading, can't rows with an
+  over-limit title, results after a refused save; 375x667, 320 pt,
+  tablet).
+
+**Device check**
+
+- Combined with own Twitch, Kick and YouTube sources, all live: the
+  options' "Stream info" row opens on "All" with the shared title;
+  change it, Save - twitch.tv, kick.com and the YouTube watch page show
+  it; Settings → Logs shows one `videos.update` (50) for YouTube.
+- Different titles on the three: the field is empty, the list shows each;
+  tap one, edit, Save.
+- On the Twitch tab pick a category (don't save), on "All" save a title -
+  twitch.tv has the new title and the old category; the Twitch tab still
+  says "not saved" for the category; its Save then sets it.
+- YouTube not live: its row says so, the others save; Kick without
+  stream tools: its row, a tap opens the Kick tab with "Allow stream
+  tools".
+- Sign out of Kick in another sheet while "All" is open (or let the
+  token expire): the row follows.
+- 320 pt phone and tablet with the keyboard up on the "All" title: Save
+  and the result lines reachable.
+- Recent titles: one entry per combined save.
+
 ## 2026-12-01 - F4: recent and starred stream titles
 
 Batch F item F4 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).

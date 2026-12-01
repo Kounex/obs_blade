@@ -513,6 +513,26 @@ each; one review for the batch.
   controllers move up into the sheet so the tabs show the new title.
   Prefill: the shared title when all are equal, else empty with each
   platform's current title listed. Recent / saved titles (F4) there too.
+  - **Done `3a455596`** (agent): the sheet owns one `StreamInfoController`
+    per platform + its session reaction (the panel takes `controller:`);
+    `StreamInfoController.saveTitle` (title-only edit, the tab's other
+    drafts stay drafts and unsent); `StreamTitleAllController` +
+    `StreamInfoAllPanel`: "All" tab first, opened unless `initial` names
+    a platform (`ChatType.Combined` = All). Generic entry: a "Stream
+    info" row in the Combined options above "Per platform" (several own
+    sources) opens "All"; per-platform rows (options tab, mod panels)
+    keep their tab. Taste calls: rules / counter from the **included**
+    platforms (ready or loading - one that can't take a title doesn't
+    cap it); prefill and "Current titles" from the ready platforms only
+    (a read-only Twitch title isn't what gets saved), the list shows
+    while the field is the prefill or empty; a can't row opens its tab;
+    a refused platform keeps the title as its tab's draft + `saveError`;
+    four tabs on a 320 pt phone: "All" narrower, a tab drops its badge
+    before its name truncates (`CombinedPlatformTab`, shared). History:
+    one entry per save (each platform records, F4 dedupes - tested on a
+    real box). Deviation: no fresh-context review agent (batch review).
+    Gate (19 stream info / title / YouTube / mod panel / options sheet
+    files): 282 passed, 0 failures, CLEAN (load-flake retries only).
 
 ## Device check (collected)
 
@@ -685,6 +705,15 @@ _Items are appended as agents report._
   token: chips without x, greyed switches, no Save, CTA upgrades. 320 pt
   phone + tablet; keyboard up on the title, scroll to labels / Save - no
   jump back.
+- **F5:** Combined with own Twitch, Kick and YouTube sources, all live:
+  the options' "Stream info" row opens on "All" with the shared title;
+  Save - each site shows it (YouTube: one `videos.update` in Settings →
+  Logs); different titles: empty field + the list, tap one; a category
+  picked but not saved on the Twitch tab survives an "All" save (twitch.tv
+  keeps the old category, the tab still says "not saved"); YouTube not
+  live / Kick without stream tools: their rows, a tap opens the tab; a
+  Kick sign-out elsewhere while "All" is open - the row follows; 320 pt +
+  tablet with the keyboard up; Recent has one entry per save.
 - **F4:** a title saved on Twitch shows under Recent on every tab and
   after an app restart; Combined: save on one tab, the other tab's list
   has it; a starred title over 100 characters is dimmed on YouTube only;
