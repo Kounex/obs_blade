@@ -327,7 +327,7 @@ void main() {
       answers['GET /youtube/v3/videos'] = [
         videosList(ownerSnippet(description: 'Edited in Studio')),
       ];
-      await b.save(title: 'Evening stream');
+      await b.save(const StreamInfoEdit(title: 'Evening stream'));
 
       final put = calls('PUT').single;
       expect(put.url.queryParameters, {'part': 'snippet'});
@@ -340,10 +340,15 @@ void main() {
       expect(calls('GET'), hasLength(3), reason: 'list + read + re-read');
     });
 
-    test('save without a title change sends nothing', () async {
+    test('save without a title change sends nothing; no tags, labels, '
+        'branded or description offered (F3 adds YouTube\'s)', () async {
       final b = backend();
+      expect(b.tagRules, isNull);
+      expect(b.contentLabelOptions, isEmpty);
+      expect(b.supportsBrandedContent, isFalse);
+      expect(b.supportsDescription, isFalse);
       await b.load();
-      await b.save();
+      await b.save(const StreamInfoEdit());
       expect(calls('PUT'), isEmpty);
     });
 
@@ -356,7 +361,7 @@ void main() {
           googleError(401, 'authError', 'Invalid Credentials'),
           http.Response('{}', 200),
         ];
-        await b.save(title: 'Evening stream');
+        await b.save(const StreamInfoEdit(title: 'Evening stream'));
         expect(authService.refreshCalls, 1);
         expect(calls('PUT').map((r) => r.headers['Authorization']), [
           'Bearer access-1',
@@ -373,7 +378,7 @@ void main() {
         googleError(401, 'authError', 'Invalid Credentials'),
       ];
       await expectLater(
-        b.save(title: 'Evening stream'),
+        b.save(const StreamInfoEdit(title: 'Evening stream')),
         throwsA(
           isA<StreamToolException>().having(
             (e) => e.kind,
@@ -397,7 +402,7 @@ void main() {
         googleError(401, 'authError', 'Invalid Credentials'),
       ];
       await expectLater(
-        b.save(title: 'Evening stream'),
+        b.save(const StreamInfoEdit(title: 'Evening stream')),
         throwsA(
           isA<StreamToolException>().having(
             (e) => e.kind,
@@ -415,7 +420,7 @@ void main() {
         await b.load();
         answers['PUT /youtube/v3/videos'] = [answer];
         try {
-          await b.save(title: 'X');
+          await b.save(const StreamInfoEdit(title: 'X'));
         } on StreamToolException catch (e) {
           return e;
         }

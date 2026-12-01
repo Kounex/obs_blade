@@ -34,6 +34,9 @@ void main() {
         title: longTitle,
         category: StreamCategory(id: '1', name: 'Celeste'),
         isLive: true,
+        tags: ['English', 'Speedrun'],
+        contentLabels: {},
+        brandedContent: false,
       );
     kick =
         FakeStreamInfoBackend(
@@ -46,6 +49,7 @@ void main() {
             title: 'Chill Sunday',
             category: StreamCategory(id: '15', name: 'Just Chatting'),
             isLive: false,
+            tags: ['english'],
           );
     obs = FakeObsChapterPort(ObsChapterState.ready);
   });
@@ -63,9 +67,9 @@ void main() {
       );
 
   Future<void> scrollToEnd(WidgetTester tester) async {
-    await tester.drag(
-      find.byKey(const Key('stream-info-title')),
-      const Offset(0, -600),
+    await Scrollable.ensureVisible(
+      tester.element(find.byKey(const Key('stream-info-marker'))),
+      alignment: 1.0,
     );
     await tester.pumpAndSettle();
   }
@@ -108,6 +112,9 @@ void main() {
       twitch.loadAnswer = const StreamInfoSnapshot(
         title: 'Offline title',
         isLive: false,
+        tags: [],
+        contentLabels: {},
+        brandedContent: false,
       );
       obs.stateValue.value = ObsChapterState.notConnected;
       await harness.shot(

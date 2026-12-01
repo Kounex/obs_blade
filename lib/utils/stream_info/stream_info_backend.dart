@@ -50,6 +50,19 @@ abstract class StreamInfoBackend {
   /// platform rule beyond its length; null when it doesn't
   String? titleRuleProblem(String title);
 
+  /// The platform's tag rules; null when the sheet offers no tags
+  StreamTagRules? get tagRules;
+
+  /// The content labels the platform has, settable or not (Twitch CCLs);
+  /// empty when it has none
+  List<StreamContentLabel> get contentLabelOptions;
+
+  /// A "branded content" flag to show and change (Twitch)
+  bool get supportsBrandedContent;
+
+  /// A description to show and change (none yet - YouTube's comes in F3)
+  bool get supportsDescription;
+
   /// Identity of the signed-in session - an answer that comes back after
   /// it changed (sign-out, another account) is dropped. Null signed out.
   /// Reactive: reads the store's observable auth state.
@@ -65,8 +78,9 @@ abstract class StreamInfoBackend {
 
   Future<StreamInfoSnapshot> load();
 
-  /// Sends only what's given.
-  Future<void> save({String? title, StreamCategory? category});
+  /// Sends only the fields [edit] carries, in one request (YouTube: its
+  /// read-before-write round trip).
+  Future<void> save(StreamInfoEdit edit);
 
   Future<List<StreamCategory>> searchCategories(String query);
 
@@ -97,6 +111,18 @@ class TwitchStreamInfoBackend implements StreamInfoBackend {
 
   @override
   String? titleRuleProblem(String title) => null;
+
+  @override
+  StreamTagRules? get tagRules => kTwitchTagRules;
+
+  @override
+  List<StreamContentLabel> get contentLabelOptions => kTwitchContentLabels;
+
+  @override
+  bool get supportsBrandedContent => true;
+
+  @override
+  bool get supportsDescription => false;
 
   @override
   String? get sessionKey => this.store.isLoggedIn ? this.store.user?.id : null;
@@ -174,22 +200,30 @@ class TwitchStreamInfoBackend implements StreamInfoBackend {
     } on StreamToolException {
       isLive = null;
     }
-    return StreamInfoSnapshot(
-      title: info.title,
-      category: info.category,
-      isLive: isLive,
-    );
+    return info.withLive(isLive);
   }
 
+  /// Content labels go out as every settable label with its state - the
+  /// edit's set is the labels to have on (Helix adds / removes per
+  /// entry; `MatureGame` can't be sent)
   @override
-  Future<void> save({String? title, StreamCategory? category}) {
+  Future<void> save(StreamInfoEdit edit) {
     final broadcasterId = this._broadcasterId;
+    final labels = edit.contentLabels;
     return this._withToken(
       (token) => this.service.modifyChannelInfo(
         accessToken: token,
         broadcasterId: broadcasterId,
-        title: title,
-        gameId: category?.id,
+        title: edit.title,
+        gameId: edit.category?.id,
+        tags: edit.tags,
+        contentLabels: labels == null
+            ? null
+            : {
+                for (final label in kTwitchContentLabels)
+                  if (label.settable) label.id: labels.contains(label.id),
+              },
+        isBrandedContent: edit.brandedContent,
       ),
     );
   }
@@ -245,6 +279,19 @@ class KickStreamInfoBackend implements StreamInfoBackend {
   String? titleRuleProblem(String title) => null;
 
   @override
+  StreamTagRules? get tagRules => kKickTagRules;
+
+  /// Kick's API has no content labels or branded-content flag
+  @override
+  List<StreamContentLabel> get contentLabelOptions => const [];
+
+  @override
+  bool get supportsBrandedContent => false;
+
+  @override
+  bool get supportsDescription => false;
+
+  @override
   String? get sessionKey =>
       this.store.isSignedInState ? '${this.store.selfUserId}' : null;
 
@@ -280,10 +327,13 @@ class KickStreamInfoBackend implements StreamInfoBackend {
   Future<StreamInfoSnapshot> load() => this._guard(this.service.getOwnChannel);
 
   @override
-  Future<void> save({String? title, StreamCategory? category}) => this._guard(
+  Future<void> save(StreamInfoEdit edit) => this._guard(
     () => this.service.updateChannel(
-      title: title,
-      categoryId: category == null ? null : int.tryParse(category.id),
+      title: edit.title,
+      categoryId: edit.category == null
+          ? null
+          : int.tryParse(edit.category!.id),
+      customTags: edit.tags,
     ),
   );
 
@@ -338,6 +388,19 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
       title.contains('<') || title.contains('>')
       ? 'YouTube titles can\'t contain < or >'
       : null;
+
+  /// Title only for now (description and tags: F3)
+  @override
+  StreamTagRules? get tagRules => null;
+
+  @override
+  List<StreamContentLabel> get contentLabelOptions => const [];
+
+  @override
+  bool get supportsBrandedContent => false;
+
+  @override
+  bool get supportsDescription => false;
 
   /// The signed-in channel - a Google account without one has no stream
   @override
@@ -398,10 +461,11 @@ class YouTubeStreamInfoBackend implements StreamInfoBackend {
     );
   }
 
-  /// Only the title - [category] isn't offered on YouTube
+  /// Only the title - the other fields aren't offered on YouTube
   @override
-  Future<void> save({String? title, StreamCategory? category}) async {
+  Future<void> save(StreamInfoEdit edit) async {
     final videoId = this._videoId;
+    final title = edit.title;
     if (title == null) return;
     if (videoId == null) {
       throw const StreamToolException(StreamToolFailure.notFound);

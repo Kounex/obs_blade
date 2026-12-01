@@ -70,8 +70,8 @@ Chatterino forks, bots, overlays all ride it; tolerated ecosystem):
 | Delete message | `DELETE /chat/{message_id}` | `moderation:chat_message:manage` |
 | Timeout (1–10080 min; shared presets that aren't whole minutes or exceed a week are hidden on Kick) / ban | `POST /moderation/bans` (`duration?`) | `moderation:ban` |
 | Unban / remove timeout | `DELETE /moderation/bans` | `moderation:ban` |
-| Own channel's title / category / live (stream info sheet) | `GET /channels` (no params = token's channel) | `channel:read` |
-| Set title / category | `PATCH /channels` (`stream_title` minLength 1, `category_id` >= 1 - can't be removed, `custom_tags` <= 10), **204** | `channel:write` |
+| Own channel's title / category / live / tags (stream info sheet) | `GET /channels` (no params = token's channel); tags at `stream.custom_tags` - whether an offline channel's `stream` is there isn't documented (missing = unknown) | `channel:read` |
+| Set title / category / tags | `PATCH /channels` (`stream_title` minLength 1, `category_id` >= 1 - can't be removed, `custom_tags` <= 10 strings, no per-tag rule documented; whether `[]` clears them isn't documented), **204** | `channel:write` |
 | Category search | `GET /categories?q=` (deprecated 2026-01-15, "removed in due time"); successor `GET /public/v2/categories?name=` (3-100 chars, partial match undocumented) | any token |
 
 **Stream tools bundle (2026-11-30, D1):** `kKickStreamToolsScopes` =

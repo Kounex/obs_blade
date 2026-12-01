@@ -4,13 +4,20 @@ import 'package:mobx/mobx.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/types/classes/chat/stream_info.dart';
 import 'package:obs_blade/utils/stream_info/obs_chapter_port.dart';
+import 'package:obs_blade/utils/kick/kick_stream_info_service.dart'
+    show kKickTagRules;
 import 'package:obs_blade/utils/stream_info/stream_info_backend.dart';
+import 'package:obs_blade/utils/twitch/twitch_stream_info_service.dart'
+    show kTwitchContentLabels, kTwitchTagRules;
 
 /// A scriptable [StreamInfoBackend]. [session] / [accessState] are MobX
 /// observables like the stores' auth state, so the panel's reaction
 /// follows a sign-in / sign-out the way it does in the app. Each call
 /// answers from its `*Answer` (a value or a [StreamToolException] to
-/// throw) - or waits on its `*Gate` first, to land late.
+/// throw) - or waits on its `*Gate` first, to land late. The extra
+/// fields follow the real backends (Twitch: tags, labels, branded; Kick:
+/// tags; YouTube: none); a load answer without them shows none of their
+/// sections where the platform's answer must say (labels, branded).
 class FakeStreamInfoBackend implements StreamInfoBackend {
   @override
   final ChatType platform;
@@ -51,7 +58,7 @@ class FakeStreamInfoBackend implements StreamInfoBackend {
   Completer<void>? markerGate;
 
   int loads = 0;
-  final List<({String? title, StreamCategory? category})> saves = [];
+  final List<StreamInfoEdit> saves = [];
   final List<String> searches = [];
   final List<String?> markers = [];
 
@@ -72,6 +79,23 @@ class FakeStreamInfoBackend implements StreamInfoBackend {
   String? titleRuleProblem(String title) => null;
 
   @override
+  StreamTagRules? get tagRules => switch (this.platform) {
+    ChatType.Twitch => kTwitchTagRules,
+    ChatType.Kick => kKickTagRules,
+    _ => null,
+  };
+
+  @override
+  List<StreamContentLabel> get contentLabelOptions =>
+      this.platform == ChatType.Twitch ? kTwitchContentLabels : const [];
+
+  @override
+  bool get supportsBrandedContent => this.platform == ChatType.Twitch;
+
+  @override
+  bool get supportsDescription => false;
+
+  @override
   String? get sessionKey => this.session.value;
 
   @override
@@ -90,8 +114,8 @@ class FakeStreamInfoBackend implements StreamInfoBackend {
   }
 
   @override
-  Future<void> save({String? title, StreamCategory? category}) async {
-    this.saves.add((title: title, category: category));
+  Future<void> save(StreamInfoEdit edit) async {
+    this.saves.add(edit);
     final gate = this.saveGate;
     if (gate != null) await gate.future;
     if (this.saveAnswer case final StreamToolException error) throw error;

@@ -57,10 +57,16 @@ older tokens; Twitch's 400 / 403 / 429 answers (not live, not a mod,
 2 min / 60 min cooldowns) are worded per case. **Stream info sheet**
 (D1, `dialogs/stream_info_sheet.dart` + `stream_info_panel.dart`,
 `lib/utils/stream_info/`): the own channel's title (<= 140) and category
-(`GET/PATCH /helix/channels`, `GET /search/categories`) and a marker
+(`GET/PATCH /helix/channels`, `GET /search/categories`), tags (<= 10,
+each <= 25, letters / digits only; reusable `StreamTagsEditor`), content
+classification labels (a switch per settable label with Twitch's
+names; `MatureGame` shown, never sent) and the branded-content switch
+(F2, same PATCH - the controller drafts each field and sends only the
+changed ones in one request, `StreamInfoEdit`), and a marker
 (`POST /helix/streams/markers`, live only, note <= 140) that also sets a
 chapter in a running OBS recording (`CreateRecordChapter`, Hybrid MP4 /
-MOV, `ObsChapterPort`); Kick's title / category ride
+MOV, `ObsChapterPort`); Kick's title / category / tags (`custom_tags`,
+<= 10) ride
 `kKickStreamToolsScopes` (`channel:read` + `channel:write`,
 `KickStreamInfoService`). Entries: options → platform section "Stream
 info" (Twitch / Kick / YouTube, signed in; Combined: the tab of an own

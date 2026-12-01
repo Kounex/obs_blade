@@ -29,8 +29,11 @@ class StreamMarkerOutcome {
   });
 }
 
-/// State of one platform's stream info panel: load, edit (title +
-/// category, save), category search and the marker action. Every answer
+/// State of one platform's stream info panel: load, edit (title,
+/// category and the extra fields the backend supports - tags, content
+/// labels, branded content, description - each with its own draft; a
+/// save sends only the changed ones in one request), category search and
+/// the marker action. Every answer
 /// that comes back after an await is checked against the session it was
 /// asked for (sign-out, another account, the panel gone) and dropped when
 /// stale. Never throws; failures land in the `*Error` fields and in
@@ -60,6 +63,17 @@ class StreamInfoController extends ChangeNotifier {
 
   /// A category picked but not saved yet (null = unchanged)
   StreamCategory? categoryDraft;
+
+  /// The tags as edited (filled from [info]; an unknown list starts empty)
+  List<String> tagsDraft = const [];
+
+  /// The settable content labels that are on, as edited
+  Set<String> contentLabelsDraft = const {};
+
+  /// The branded-content flag as edited (null while [info] doesn't say)
+  bool? brandedContentDraft;
+
+  String descriptionDraft = '';
 
   bool saving = false;
   StreamToolException? saveError;
@@ -101,6 +115,10 @@ class StreamInfoController extends ChangeNotifier {
       ..info = null
       ..titleDraft = ''
       ..categoryDraft = null
+      ..tagsDraft = const []
+      ..contentLabelsDraft = const {}
+      ..brandedContentDraft = null
+      ..descriptionDraft = ''
       ..saving = false
       ..saveError = null
       ..saved = false
@@ -153,7 +171,8 @@ class StreamInfoController extends ChangeNotifier {
       this
         ..info = snapshot
         ..titleDraft = snapshot.title
-        ..categoryDraft = null;
+        ..categoryDraft = null
+        .._fillExtraDrafts(snapshot);
     } on StreamToolException catch (e) {
       if (!current()) return;
       this.loadError = e;
@@ -178,14 +197,7 @@ class StreamInfoController extends ChangeNotifier {
     try {
       final snapshot = await this.backend.load();
       if (!this._current(epoch, session)) return;
-      final info = this.info;
-      if (info != null) {
-        this.info = StreamInfoSnapshot(
-          title: info.title,
-          category: info.category,
-          isLive: snapshot.isLive,
-        );
-      }
+      this.info = this.info?.withLive(snapshot.isLive);
     } on StreamToolException catch (e) {
       if (!this._current(epoch, session)) return;
       this._log('live check failed', e);
@@ -207,82 +219,194 @@ class StreamInfoController extends ChangeNotifier {
     return this.backend.titleRuleProblem(title);
   }
 
+  /// The ids the user can switch (the platform sets the others)
+  Set<String> get _settableLabels => {
+    for (final label in this.backend.contentLabelOptions)
+      if (label.settable) label.id,
+  };
+
+  /// The settable labels [snapshot] has on
+  Set<String> _settableOn(StreamInfoSnapshot snapshot) =>
+      snapshot.contentLabels?.intersection(this._settableLabels) ?? const {};
+
+  /// Puts the extra fields' drafts back to [snapshot]
+  void _fillExtraDrafts(StreamInfoSnapshot snapshot) => this
+    ..tagsDraft = List.unmodifiable(snapshot.tags ?? const <String>[])
+    ..contentLabelsDraft = Set.unmodifiable(this._settableOn(snapshot))
+    ..brandedContentDraft = snapshot.brandedContent
+    ..descriptionDraft = snapshot.description ?? '';
+
   bool get _titleChanged =>
       this.info != null && this._trimmedTitle != this.info!.title;
 
   bool get _categoryChanged =>
       this.categoryDraft != null && this.categoryDraft != this.info?.category;
 
-  bool get isDirty => this._titleChanged || this._categoryChanged;
+  /// Tags editable here: the platform has them (an unknown list - Kick
+  /// offline - can still be set; it replaces whatever is there)
+  bool get supportsTags => this.backend.tagRules != null;
+
+  bool get _tagsChanged =>
+      this.supportsTags &&
+      this.info != null &&
+      !listEquals(this.tagsDraft, this.info!.tags ?? const <String>[]);
+
+  /// Content labels shown: the platform has them and its answer said
+  /// which are on (a missing list isn't sent back as "all off")
+  bool get supportsContentLabels =>
+      this.backend.contentLabelOptions.isNotEmpty &&
+      this.info?.contentLabels != null;
+
+  bool get _contentLabelsChanged =>
+      this.supportsContentLabels &&
+      !setEquals(this.contentLabelsDraft, this._settableOn(this.info!));
+
+  /// The branded flag shown: the platform has it and its answer said
+  bool get supportsBrandedContent =>
+      this.backend.supportsBrandedContent && this.info?.brandedContent != null;
+
+  bool get _brandedContentChanged =>
+      this.supportsBrandedContent &&
+      this.brandedContentDraft != this.info!.brandedContent;
+
+  bool get supportsDescription =>
+      this.backend.supportsDescription && this.info != null;
+
+  bool get _descriptionChanged =>
+      this.supportsDescription &&
+      this.descriptionDraft != (this.info!.description ?? '');
+
+  bool get tagsChanged => this._tagsChanged;
+  bool get contentLabelsChanged => this._contentLabelsChanged;
+  bool get brandedContentChanged => this._brandedContentChanged;
+  bool get descriptionChanged => this._descriptionChanged;
+
+  /// Why the tags can't be saved as they are, null when they can
+  String? get tagsProblem => this.backend.tagRules?.listProblem(this.tagsDraft);
+
+  bool get isDirty =>
+      this._titleChanged ||
+      this._categoryChanged ||
+      this._tagsChanged ||
+      this._contentLabelsChanged ||
+      this._brandedContentChanged ||
+      this._descriptionChanged;
 
   bool get canSave =>
       this.canEdit &&
       this.info != null &&
       this.isDirty &&
       !this.saving &&
-      (!this._titleChanged || this.titleProblem == null);
+      (!this._titleChanged || this.titleProblem == null) &&
+      (!this._tagsChanged || this.tagsProblem == null);
 
-  void setTitle(String title) {
-    if (title == this.titleDraft) return;
+  /// Every edit clears the last save's result
+  void _edited() {
     this
-      ..titleDraft = title
       ..saved = false
       ..saveError = null;
     this._notify();
   }
 
+  void setTitle(String title) {
+    if (title == this.titleDraft) return;
+    this.titleDraft = title;
+    this._edited();
+  }
+
   void pickCategory(StreamCategory category) {
     this
       ..categoryDraft = category
-      ..saved = false
-      ..saveError = null
       ..query = ''
       ..results = const []
       ..searching = false
       ..searchError = null;
     this._searchGeneration++;
-    this._notify();
+    this._edited();
   }
 
-  /// Puts title and category back to what the platform has
+  /// The tags editor's list (it checks each tag against the backend's
+  /// rules before it gets here)
+  void setTags(List<String> tags) {
+    if (listEquals(tags, this.tagsDraft)) return;
+    this.tagsDraft = List.unmodifiable(tags);
+    this._edited();
+  }
+
+  /// Switches the settable label [id] on or off
+  void setContentLabel(String id, bool on) {
+    if (!this._settableLabels.contains(id)) return;
+    if (this.contentLabelsDraft.contains(id) == on) return;
+    this.contentLabelsDraft = Set.unmodifiable(
+      on
+          ? {...this.contentLabelsDraft, id}
+          : this.contentLabelsDraft.difference({id}),
+    );
+    this._edited();
+  }
+
+  void setBrandedContent(bool on) {
+    if (this.brandedContentDraft == on) return;
+    this.brandedContentDraft = on;
+    this._edited();
+  }
+
+  void setDescription(String description) {
+    if (description == this.descriptionDraft) return;
+    this.descriptionDraft = description;
+    this._edited();
+  }
+
+  /// Puts every field back to what the platform has
   void discard() {
     final info = this.info;
     if (info == null) return;
     this
       ..titleDraft = info.title
       ..categoryDraft = null
+      .._fillExtraDrafts(info)
       ..saveError = null;
     this._notify();
   }
+
+  /// The changed fields only
+  StreamInfoEdit _edit() => StreamInfoEdit(
+    title: this._titleChanged ? this._trimmedTitle : null,
+    category: this._categoryChanged ? this.categoryDraft : null,
+    tags: this._tagsChanged ? this.tagsDraft : null,
+    contentLabels: this._contentLabelsChanged ? this.contentLabelsDraft : null,
+    brandedContent: this._brandedContentChanged
+        ? this.brandedContentDraft
+        : null,
+    description: this._descriptionChanged ? this.descriptionDraft : null,
+  );
 
   Future<void> save() async {
     final info = this.info;
     if (!this.canSave || info == null) return;
     final epoch = this._epoch;
     final session = this.backend.sessionKey;
-    final title = this._titleChanged ? this._trimmedTitle : null;
-    final category = this._categoryChanged ? this.categoryDraft : null;
+    final edit = this._edit();
     this
       ..saving = true
       ..saveError = null
       ..saved = false;
     this._notify();
     try {
-      await this.backend.save(title: title, category: category);
+      await this.backend.save(edit);
       if (!this._current(epoch, session)) return;
-      final updated = StreamInfoSnapshot(
-        title: title ?? info.title,
-        category: category ?? info.category,
-        isLive: info.isLive,
-      );
+      final updated = info.applying(edit, settableLabels: this._settableLabels);
 
-      /// Edits typed while the save was out stay in the draft
+      /// Edits made while the save was out stay in the drafts: a draft
+      /// equal to what was sent is clean against [updated] by itself;
+      /// the title is normalised (trimmed) only when it's still the sent
+      /// one
       this
         ..info = updated
-        ..titleDraft = this._trimmedTitle == (title ?? info.title)
+        ..titleDraft = this._trimmedTitle == updated.title
             ? updated.title
             : this.titleDraft
-        ..categoryDraft = this.categoryDraft == category
+        ..categoryDraft = this.categoryDraft == edit.category
             ? null
             : this.categoryDraft
         ..saved = !this.isDirty;
@@ -383,13 +507,8 @@ class StreamInfoController extends ChangeNotifier {
       );
     }
     if (platformError != null) this._log('stream marker failed', platformError);
-    if (platformError?.kind == StreamToolFailure.notLive && this.info != null) {
-      final info = this.info!;
-      this.info = StreamInfoSnapshot(
-        title: info.title,
-        category: info.category,
-        isLive: false,
-      );
+    if (platformError?.kind == StreamToolFailure.notLive) {
+      this.info = this.info?.withLive(false);
     }
     if (obsResult == ObsChapterResult.failed ||
         obsResult == ObsChapterResult.noAnswer) {

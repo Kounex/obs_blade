@@ -8,6 +8,14 @@ import 'package:obs_blade/utils/kick/kick_channel_service.dart'
     show KickApiException;
 import 'package:obs_blade/utils/renewing_http_client.dart';
 
+/// Tags on a Kick channel (`PATCH /channels` `custom_tags`: array of
+/// strings, `maxItems` 10 - no per-tag length or character rule
+/// documented, checked 2026-12-01).
+const StreamTagRules kKickTagRules = StreamTagRules(
+  platform: 'Kick',
+  maxCount: 10,
+);
+
 /// Kick's official channel-metadata surface for the stream info sheet
 /// (`api.kick.com/public/v1`, Bearer token). Facts from
 /// api.kick.com/swagger/doc.yaml + docs.kick.com (fetched 2026-11-30):
@@ -15,10 +23,15 @@ import 'package:obs_blade/utils/renewing_http_client.dart';
 /// - `GET /channels` without parameters answers the token's own channel
 ///   (user token needs `channel:read`): `data[]` of `{broadcaster_user_id,
 ///   slug, stream_title, category {id, name, thumbnail}, stream {is_live,
-///   ...}}`. Errors 400 / 401 / 403 / 500, body `{data, message}`.
+///   custom_tags, ...}}`. Errors 400 / 401 / 403 / 500, body `{data,
+///   message}`. Whether an offline channel's `stream` (and its
+///   `custom_tags`) is there isn't documented - a missing / null one
+///   leaves the tags unknown.
 /// - `PATCH /channels` - `channel:write`; body `stream_title`
-///   (minLength 1) and / or `category_id` (integer >= 1, so a category
-///   can't be removed), "at least one must be set"; **204**.
+///   (minLength 1), `category_id` (integer >= 1, so a category can't be
+///   removed) and / or `custom_tags` (<= 10 strings), "at least one must
+///   be set"; **204**. Whether `custom_tags: []` clears them (and counts
+///   as "set") isn't documented.
 /// - Categories: `GET /categories?q=` (search word, up to 100 a page) is
 ///   marked deprecated since 2026-01-15 ("will be removed in due time");
 ///   its successor `GET /public/v2/categories?name=` (3-100 chars) doesn't
@@ -104,15 +117,29 @@ class KickStreamInfoService {
     final row = rows.first as Map;
     final stream = row['stream'];
     final isLive = stream is Map ? stream['is_live'] : null;
+    final tags = stream is Map ? stream['custom_tags'] : null;
     return StreamInfoSnapshot(
       title: row['stream_title'] is String ? row['stream_title'] as String : '',
       category: _category(row['category']),
       isLive: isLive is bool ? isLive : null,
+
+      /// No `stream` / no key: Kick didn't say (not "no tags")
+      tags: tags is List
+          ? [
+              for (final tag in tags)
+                if (tag is String && tag.isNotEmpty) tag,
+            ]
+          : null,
     );
   }
 
-  /// Sets the title and / or category (only what's given).
-  Future<void> updateChannel({String? title, int? categoryId}) async {
+  /// Sets only what's given, in one request ([customTags] replaces the
+  /// channel's tags).
+  Future<void> updateChannel({
+    String? title,
+    int? categoryId,
+    List<String>? customTags,
+  }) async {
     final response = await this._authed(
       (token) => this._client.patch(
         Uri.parse('$_kApiBase/channels'),
@@ -120,6 +147,7 @@ class KickStreamInfoService {
         body: json.encode(<String, Object>{
           'stream_title': ?title,
           'category_id': ?categoryId,
+          'custom_tags': ?customTags,
         }),
       ),
     );

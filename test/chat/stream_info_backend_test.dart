@@ -177,6 +177,90 @@ void main() {
       },
     );
 
+    test('save: one PATCH with only the edit\'s fields; labels go out as '
+        'every settable label with its state, never MatureGame', () async {
+      await login();
+      final requests = <http.Request>[];
+      final b = backend((request) async {
+        requests.add(request);
+        return http.Response('', 204);
+      });
+      expect(b.tagRules, same(kTwitchTagRules));
+      expect(b.supportsBrandedContent, isTrue);
+      expect(b.contentLabelOptions.where((l) => !l.settable).map((l) => l.id), [
+        'MatureGame',
+      ]);
+
+      await b.save(
+        const StreamInfoEdit(
+          tags: ['English'],
+          contentLabels: {'Gambling', 'ViolentGraphic'},
+          brandedContent: true,
+        ),
+      );
+      expect(requests, hasLength(1));
+      expect(requests.single.method, 'PATCH');
+      expect(requests.single.url.queryParameters['broadcaster_id'], 'user-1');
+      final body = json.decode(requests.single.body) as Map;
+      expect(body.keys.toSet(), {
+        'tags',
+        'content_classification_labels',
+        'is_branded_content',
+      });
+      expect(body['tags'], ['English']);
+      expect(body['is_branded_content'], isTrue);
+      final labels = {
+        for (final entry in body['content_classification_labels'] as List)
+          (entry as Map)['id']: entry['is_enabled'],
+      };
+      expect(labels, {
+        'DebatedSocialIssuesAndPolitics': false,
+        'DrugsIntoxication': false,
+        'Gambling': true,
+        'ProfanityVulgarity': false,
+        'SexualThemes': false,
+        'ViolentGraphic': true,
+      });
+
+      await b.save(const StreamInfoEdit(title: 'Only the title'));
+      expect(json.decode(requests.last.body), {'title': 'Only the title'});
+    });
+
+    test('load carries tags, labels and branded through (live state '
+        'added)', () async {
+      await login();
+      final b = backend(
+        (request) async => request.url.path.endsWith('/channels')
+            ? http.Response(
+                json.encode({
+                  'data': [
+                    {
+                      'title': 'Hello',
+                      'game_id': '',
+                      'tags': ['English'],
+                      'content_classification_labels': ['MatureGame'],
+                      'is_branded_content': true,
+                    },
+                  ],
+                }),
+                200,
+              )
+            : http.Response(
+                json.encode({
+                  'data': [
+                    {'type': 'live'},
+                  ],
+                }),
+                200,
+              ),
+      );
+      final info = await b.load();
+      expect(info.isLive, isTrue);
+      expect(info.tags, ['English']);
+      expect(info.contentLabels, {'MatureGame'});
+      expect(info.brandedContent, isTrue);
+    });
+
     test('401 refreshes once and retries with the new token', () async {
       await login();
       authService.refreshedAccessToken = 'access-2';
@@ -187,7 +271,7 @@ void main() {
             ? helixError(401, 'Invalid OAuth token')
             : http.Response('', 204);
       });
-      await b.save(title: 'New');
+      await b.save(const StreamInfoEdit(title: 'New'));
       expect(authService.refreshCalls, 1);
       expect(tokens.last, 'Bearer access-2');
     });
@@ -198,7 +282,9 @@ void main() {
       final b = backend((_) async => helixError(401, _missingScope));
       await expectLater(
         b.save(
-          category: const StreamCategory(id: '1', name: 'x'),
+          const StreamInfoEdit(
+            category: StreamCategory(id: '1', name: 'x'),
+          ),
         ),
         throwsA(
           isA<StreamToolException>().having(
@@ -335,6 +421,28 @@ void main() {
       expect(b.sessionKey, '9001');
     });
 
+    test('tags only (no labels, no branded); save sends custom_tags in '
+        'the same PATCH as the title', () async {
+      await signedIn();
+      final bodies = <Object?>[];
+      final b = backend((request) async {
+        bodies.add(json.decode(request.body));
+        return http.Response('', 204);
+      });
+      expect(b.tagRules, same(kKickTagRules));
+      expect(b.contentLabelOptions, isEmpty);
+      expect(b.supportsBrandedContent, isFalse);
+      await b.save(
+        const StreamInfoEdit(title: 'New', tags: ['english', 'chill']),
+      );
+      expect(bodies, [
+        {
+          'stream_title': 'New',
+          'custom_tags': ['english', 'chill'],
+        },
+      ]);
+    });
+
     test('a dead refresh ends the session and asks for a sign-in', () async {
       await signedIn(expiresAtMs: 1);
       kickAuth.refreshThrows = const KickAuthException(
@@ -361,7 +469,7 @@ void main() {
       await signedIn(expiresAtMs: 1);
       final gate = kickAuth.refreshGate = Completer<void>();
       final b = backend((_) async => http.Response('', 204));
-      final pending = b.save(title: 'x');
+      final pending = b.save(const StreamInfoEdit(title: 'x'));
       await pumpEventQueue();
       final fresh = KickAuth(
         accessToken: 'new',

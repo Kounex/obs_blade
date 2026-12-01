@@ -4,6 +4,79 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - F2: tags, content labels, branded content in the stream info sheet
+
+Batch F item F2 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).
+Facts fetched 2026-12-01: Twitch Get / Modify Channel Information + Get
+Content Classification Labels (dev.twitch.tv reference), Kick
+`api.kick.com/swagger/doc.json` + docs.kick.com/apis/channels.
+
+- **Shared infra** (`lib/types/classes/chat/stream_info.dart`):
+  `StreamInfoSnapshot` gains `tags`, `contentLabels`, `brandedContent`,
+  `description` (null = the answer didn't say, not empty) plus
+  `withLive` / `applying`; the save is one value object,
+  `StreamInfoEdit` (only changed fields; `tags: []` clears);
+  `StreamTagRules` (max count / length, per-tag and whole-list rule -
+  room for YouTube's 500-character total in F3); `StreamContentLabel`.
+  `StreamInfoBackend` capabilities: `tagRules`, `contentLabelOptions`,
+  `supportsBrandedContent`, `supportsDescription` (false everywhere;
+  F3); `save(StreamInfoEdit)` replaces the named params.
+- **Controller**: a draft per field, value-equality dirty checks,
+  `canSave` / `discard` / "saved" over all of them, one request with
+  only the changed fields, edits made while a save is out stay as
+  drafts; the live re-check and a not-live marker keep the new fields.
+- **`StreamTagsEditor`** (`dialogs/stream_tags_editor.dart`): chips (tap
+  to remove), add field + Add, count, the rule's reason for a refused
+  tag; plain values in (`tags`, `rules`, `onChanged`), read-only without
+  `onChanged`. A tag typed but not added goes along with Save, or stops
+  it with the reason.
+- **Twitch**: `tags` (<= 10, <= 25 characters, letters / digits of any
+  script - "special characters" isn't defined, Twitch's 400 decides the
+  rest; `[]` removes all), `content_classification_labels` (switches
+  with Twitch's en-US names / descriptions; sent as every settable label
+  with `is_enabled`; `MatureGame` comes from the category, shown as
+  "Set by the category" and never sent - a 400), `is_branded_content`
+  (switch). 409 ("can't be changed at this time") now reads as Twitch's
+  refusal with its message instead of "Couldn't reach Twitch"; 429 is
+  the slow-down text. Labels / branded missing from the answer: their
+  section isn't shown.
+- **Kick**: `custom_tags` (<= 10, no per-tag rule documented) read from
+  `stream.custom_tags`; a missing / null `stream` leaves the tags
+  unknown - the editor starts empty and says a save replaces the tags on
+  Kick. No labels / branded on Kick, none of the three on YouTube.
+- UI: Tags after Category, then (Twitch) Content labels and Branded
+  content, all above Save; locked while saving; a pre-bundle Twitch
+  token sees them read-only. Shots: `tool/widget_shots/
+  stream_info_fields_shots_test.dart` (375x667, 320 pt, tablet);
+  `stream_info_shots_test.dart` fakes now carry the fields.
+- Tests: `stream_info_fields_test` (service shapes from the reference's
+  answers, missing keys, empty lists, offline / no-`stream` Kick, 409,
+  rules, `applying`), `stream_info_fields_sheet_test` (per platform),
+  controller / backend / YouTube additions. The raid test unfocuses the
+  title before scrolling (a focused field scrolled itself back into
+  view on the now taller panel).
+
+**Device check**
+
+- Twitch: add / remove tags and save - twitch.tv shows them; a tag with
+  `_` or `-`, a non-Latin one (e.g. `日本語`) and one AutoMod refuses:
+  note Twitch's real 400 wording; removing every tag clears them.
+- Twitch: switch content labels on / off and save - the channel's
+  labels on twitch.tv match; a channel in a Mature-rated category shows
+  "Mature-rated game · Set by the category" and saving other labels
+  leaves it; the labels set on twitch.tv since the sheet opened aren't
+  undone when only tags are saved.
+- Twitch: Branded content on / off - twitch.tv's stream manager matches;
+  toggle it several times fast: note Twitch's 409 / 429 text.
+- Kick: tags while live and offline - what `GET /channels` returns
+  offline (does `stream.custom_tags` come back, or the "didn't send"
+  note?); removing every tag (`custom_tags: []` alone) - cleared, or a
+  400 (note Kick's message); a tag with spaces / 30+ characters.
+- Pre-bundle Twitch token: tags as chips without x, switches greyed,
+  no Save; the CTA upgrades and they become editable.
+- 320 pt phone: Tags, labels (long descriptions) and Branded content
+  readable, Save reachable; tablet.
+
 ## 2026-12-01 - YouTube title edit in the stream info sheet
 
 D1 left YouTube out because `liveBroadcasts.update` insists on a future

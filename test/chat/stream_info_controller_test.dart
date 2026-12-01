@@ -220,6 +220,209 @@ void main() {
     });
   });
 
+  group('extra fields (tags, content labels, branded)', () {
+    const full = StreamInfoSnapshot(
+      title: 'Speedrun night',
+      category: StreamCategory(id: '1', name: 'Celeste'),
+      isLive: true,
+      tags: ['English', 'Speedrun'],
+      contentLabels: {'Gambling', 'MatureGame'},
+      brandedContent: false,
+    );
+
+    setUp(() => backend.loadAnswer = full);
+
+    test('drafts fill from the load; only settable labels are toggles; '
+        'nothing dirty', () async {
+      make();
+      await pumpEventQueue();
+      expect(controller.tagsDraft, ['English', 'Speedrun']);
+      expect(controller.contentLabelsDraft, {'Gambling'});
+      expect(controller.brandedContentDraft, isFalse);
+      expect(controller.supportsTags, isTrue);
+      expect(controller.supportsContentLabels, isTrue);
+      expect(controller.supportsBrandedContent, isTrue);
+      expect(controller.isDirty, isFalse);
+
+      /// MatureGame can't be switched by the user
+      controller.setContentLabel('MatureGame', false);
+      expect(controller.isDirty, isFalse);
+    });
+
+    test('each field on its own makes the sheet dirty; back to the '
+        'platform\'s value is clean again (value equality)', () async {
+      make();
+      await pumpEventQueue();
+      controller.setTags(['English', 'Speedrun', 'Chill']);
+      expect(controller.tagsChanged, isTrue);
+      expect(controller.canSave, isTrue);
+      controller.setTags(['English', 'Speedrun']);
+      expect(controller.isDirty, isFalse);
+
+      controller.setContentLabel('SexualThemes', true);
+      expect(controller.contentLabelsChanged, isTrue);
+      controller.setContentLabel('SexualThemes', false);
+      expect(controller.isDirty, isFalse);
+
+      controller.setBrandedContent(true);
+      expect(controller.brandedContentChanged, isTrue);
+      controller.setBrandedContent(false);
+      expect(controller.isDirty, isFalse);
+    });
+
+    test('a save sends only the changed fields in one call; labels as the '
+        'full set of settable ones on; MatureGame stays; "saved"', () async {
+      make();
+      await pumpEventQueue();
+      controller
+        ..setContentLabel('Gambling', false)
+        ..setContentLabel('ViolentGraphic', true)
+        ..setBrandedContent(true);
+      await controller.save();
+
+      final edit = backend.saves.single;
+      expect(edit.title, isNull);
+      expect(edit.category, isNull);
+      expect(edit.tags, isNull);
+      expect(edit.contentLabels, {'ViolentGraphic'});
+      expect(edit.brandedContent, isTrue);
+      expect(controller.info?.contentLabels, {'MatureGame', 'ViolentGraphic'});
+      expect(controller.info?.brandedContent, isTrue);
+      expect(controller.info?.tags, ['English', 'Speedrun']);
+      expect(controller.saved, isTrue);
+      expect(controller.isDirty, isFalse);
+    });
+
+    test('removing every tag sends an empty list', () async {
+      make();
+      await pumpEventQueue();
+      controller.setTags(const []);
+      await controller.save();
+      expect(backend.saves.single.tags, isEmpty);
+      expect(backend.saves.single.contentLabels, isNull);
+      expect(controller.info?.tags, isEmpty);
+    });
+
+    test('edits made while the save is out stay as drafts; the sent ones '
+        'are clean', () async {
+      make();
+      await pumpEventQueue();
+      final gate = backend.saveGate = Completer<void>();
+      controller
+        ..setTitle('New title')
+        ..setTags(['English']);
+      final saving = controller.save();
+      controller
+        ..setTags(['English', 'Chill'])
+        ..setBrandedContent(true);
+      gate.complete();
+      await saving;
+
+      expect(backend.saves.single.tags, ['English']);
+      expect(backend.saves.single.brandedContent, isNull);
+      expect(controller.info?.title, 'New title');
+      expect(controller.info?.tags, ['English']);
+      expect(controller.tagsDraft, ['English', 'Chill']);
+      expect(controller.brandedContentDraft, isTrue);
+      expect(controller.saved, isFalse);
+      expect(controller.isDirty, isTrue);
+
+      /// The next save sends just what's still different
+      await controller.save();
+      expect(backend.saves.last.title, isNull);
+      expect(backend.saves.last.tags, ['English', 'Chill']);
+      expect(backend.saves.last.brandedContent, isTrue);
+    });
+
+    test('a refused save keeps every draft', () async {
+      make();
+      await pumpEventQueue();
+      backend.saveAnswer = const StreamToolException(
+        StreamToolFailure.invalid,
+        detail: 'One or more tags in the tags field failed AutoMod review.',
+      );
+      controller
+        ..setTags(['English', 'Rude'])
+        ..setContentLabel('ProfanityVulgarity', true);
+      await controller.save();
+      expect(controller.saveError?.kind, StreamToolFailure.invalid);
+      expect(controller.tagsDraft, ['English', 'Rude']);
+      expect(controller.contentLabelsDraft, {'Gambling', 'ProfanityVulgarity'});
+      expect(controller.info?.tags, ['English', 'Speedrun']);
+    });
+
+    test('discard puts every field back', () async {
+      make();
+      await pumpEventQueue();
+      controller
+        ..setTitle('Edited')
+        ..setTags(const [])
+        ..setContentLabel('Gambling', false)
+        ..setBrandedContent(true)
+        ..discard();
+      expect(controller.isDirty, isFalse);
+      expect(controller.tagsDraft, ['English', 'Speedrun']);
+      expect(controller.contentLabelsDraft, {'Gambling'});
+      expect(controller.brandedContentDraft, isFalse);
+    });
+
+    test('an answer without labels / branded shows neither (no "all '
+        'off" sent back); unknown tags start empty and only a change '
+        'is sent', () async {
+      backend.loadAnswer = const StreamInfoSnapshot(title: 'T');
+      make();
+      await pumpEventQueue();
+      expect(controller.supportsContentLabels, isFalse);
+      expect(controller.supportsBrandedContent, isFalse);
+      expect(controller.supportsTags, isTrue);
+      expect(controller.tagsDraft, isEmpty);
+      expect(controller.isDirty, isFalse);
+      controller.setTags(['english']);
+      await controller.save();
+      expect(backend.saves.single.tags, ['english']);
+      expect(backend.saves.single.contentLabels, isNull);
+      expect(backend.saves.single.brandedContent, isNull);
+    });
+
+    test('Kick: tags only; YouTube: none of them', () async {
+      backend = FakeStreamInfoBackend(
+        platform: ChatType.Kick,
+        titleMaxLength: null,
+        readsWithoutScope: false,
+      )..loadAnswer = full;
+      make();
+      await pumpEventQueue();
+      expect(controller.supportsTags, isTrue);
+      expect(controller.supportsContentLabels, isFalse);
+      expect(controller.supportsBrandedContent, isFalse);
+      controller.setContentLabel('SexualThemes', true);
+      controller.setBrandedContent(true);
+      expect(controller.isDirty, isFalse);
+      controller.dispose();
+
+      backend = FakeStreamInfoBackend(platform: ChatType.YouTube)
+        ..loadAnswer = full;
+      make();
+      await pumpEventQueue();
+      expect(controller.supportsTags, isFalse);
+      controller.setTags(const []);
+      expect(controller.isDirty, isFalse);
+    });
+
+    test('a live check (raid "Check again") and a not-live marker keep '
+        'the extra fields', () async {
+      make();
+      await pumpEventQueue();
+      backend.loadAnswer = const StreamInfoSnapshot(title: 'x', isLive: false);
+      await controller.refreshLive();
+      expect(controller.info?.isLive, isFalse);
+      expect(controller.info?.tags, ['English', 'Speedrun']);
+      expect(controller.info?.contentLabels, {'Gambling', 'MatureGame'});
+      expect(controller.info?.brandedContent, isFalse);
+      expect(controller.info?.title, 'Speedrun night');
+    });
+  });
+
   group('category search', () {
     test('< 2 characters asks nothing; only the newest answer shows; '
         'picking clears the search', () async {

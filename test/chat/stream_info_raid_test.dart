@@ -220,6 +220,11 @@ void main() {
       ),
       'Draft title',
     );
+
+    /// A focused field scrolls itself back into view on the next frames
+    /// (the panel is taller than the test screen since F2's sections)
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     twitch.loadAnswer = const StreamInfoSnapshot(
       title: 'Speedrun night',
       category: StreamCategory(id: '1', name: 'Celeste'),

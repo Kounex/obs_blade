@@ -24,7 +24,9 @@ class StreamCategory {
   int get hashCode => this.id.hashCode;
 }
 
-/// The own channel's stream info as the platform has it now.
+/// The own channel's stream info as the platform has it now. The extra
+/// fields are null when the platform doesn't have them or its answer
+/// didn't say (a missing key) - not the same as an empty list.
 class StreamInfoSnapshot {
   final String title;
 
@@ -34,7 +36,171 @@ class StreamInfoSnapshot {
   /// Null when the platform's answer didn't say
   final bool? isLive;
 
-  const StreamInfoSnapshot({required this.title, this.category, this.isLive});
+  /// The channel's tags in the platform's order (Twitch `tags`, Kick
+  /// `stream.custom_tags`)
+  final List<String>? tags;
+
+  /// Ids of the content classification labels on the channel (Twitch
+  /// `content_classification_labels`), including ones the user can't set
+  final Set<String>? contentLabels;
+
+  /// Twitch `is_branded_content`
+  final bool? brandedContent;
+
+  /// The stream's description (YouTube `snippet.description`, F3)
+  final String? description;
+
+  const StreamInfoSnapshot({
+    required this.title,
+    this.category,
+    this.isLive,
+    this.tags,
+    this.contentLabels,
+    this.brandedContent,
+    this.description,
+  });
+
+  /// A copy with [isLive] replaced, every other field kept
+  StreamInfoSnapshot withLive(bool? isLive) => StreamInfoSnapshot(
+    title: this.title,
+    category: this.category,
+    isLive: isLive,
+    tags: this.tags,
+    contentLabels: this.contentLabels,
+    brandedContent: this.brandedContent,
+    description: this.description,
+  );
+
+  /// What the platform has after [edit] went through: every field the
+  /// edit sent replaces this one's. [StreamInfoEdit.contentLabels] holds
+  /// only the labels the user can set - [settableLabels] are replaced by
+  /// it, the others (Twitch's `MatureGame`, set by the category) stay.
+  StreamInfoSnapshot applying(
+    StreamInfoEdit edit, {
+    Set<String> settableLabels = const {},
+  }) => StreamInfoSnapshot(
+    title: edit.title ?? this.title,
+    category: edit.category ?? this.category,
+    isLive: this.isLive,
+    tags: edit.tags ?? this.tags,
+    contentLabels: edit.contentLabels == null
+        ? this.contentLabels
+        : {
+            ...?this.contentLabels?.where((id) => !settableLabels.contains(id)),
+            ...edit.contentLabels!,
+          },
+    brandedContent: edit.brandedContent ?? this.brandedContent,
+    description: edit.description ?? this.description,
+  );
+}
+
+/// One save of the stream info sheet: only the fields the user changed,
+/// null for the ones to leave alone (an empty [tags] list clears them).
+/// Each backend sends it as one request.
+class StreamInfoEdit {
+  final String? title;
+  final StreamCategory? category;
+  final List<String>? tags;
+
+  /// The settable labels that should be on after the save (the full set,
+  /// not a diff - the backend says which of its labels are off)
+  final Set<String>? contentLabels;
+  final bool? brandedContent;
+  final String? description;
+
+  const StreamInfoEdit({
+    this.title,
+    this.category,
+    this.tags,
+    this.contentLabels,
+    this.brandedContent,
+    this.description,
+  });
+
+  bool get isEmpty =>
+      this.title == null &&
+      this.category == null &&
+      this.tags == null &&
+      this.contentLabels == null &&
+      this.brandedContent == null &&
+      this.description == null;
+
+  @override
+  String toString() =>
+      'StreamInfoEdit(${[if (this.title != null) 'title', if (this.category != null) 'category', if (this.tags != null) 'tags', if (this.contentLabels != null) 'contentLabels', if (this.brandedContent != null) 'brandedContent', if (this.description != null) 'description'].join(', ')})';
+}
+
+/// A platform's tag rules for the tags editor: what one tag may be and how
+/// many fit. [tagRule] / [listRule] add the platform's own rules (Twitch:
+/// letters and numbers only; YouTube: a total length) and return the
+/// user-facing reason, null when the tag / list is fine.
+class StreamTagRules {
+  /// The platform's name in messages ("Twitch")
+  final String platform;
+
+  /// Tags per channel, null when the platform documents no count
+  final int? maxCount;
+
+  /// Characters per tag, null when the platform documents none
+  final int? maxLength;
+  final String? Function(String tag)? tagRule;
+  final String? Function(List<String> tags)? listRule;
+
+  const StreamTagRules({
+    required this.platform,
+    this.maxCount,
+    this.maxLength,
+    this.tagRule,
+    this.listRule,
+  });
+
+  /// Tags are told apart without case (Twitch and Kick show one per word)
+  static bool same(String a, String b) => a.toLowerCase() == b.toLowerCase();
+
+  /// Why [raw] (trimmed) can't be added to [current]; null when it can
+  String? problemAdding(String raw, List<String> current) {
+    final tag = raw.trim();
+    if (tag.isEmpty) return 'Type a tag first';
+    if (current.any((other) => same(other, tag))) {
+      return '"$tag" is already a tag';
+    }
+    final maxCount = this.maxCount;
+    if (maxCount != null && current.length >= maxCount) {
+      return '$platform takes up to $maxCount tags - remove one first';
+    }
+    final maxLength = this.maxLength;
+    if (maxLength != null && tag.runes.length > maxLength) {
+      return '$platform tags are up to $maxLength characters';
+    }
+    return this.tagRule?.call(tag) ?? this.listRule?.call([...current, tag]);
+  }
+
+  /// Why [tags] can't be saved as they are; null when they can
+  String? listProblem(List<String> tags) {
+    final maxCount = this.maxCount;
+    if (maxCount != null && tags.length > maxCount) {
+      return '$platform takes up to $maxCount tags';
+    }
+    return this.listRule?.call(tags);
+  }
+}
+
+/// A content classification label the platform offers (Twitch CCLs):
+/// its id on the wire and the platform's own name and description.
+/// [settable] is false for labels the platform sets itself (Twitch's
+/// `MatureGame`, from the category's rating).
+class StreamContentLabel {
+  final String id;
+  final String name;
+  final String description;
+  final bool settable;
+
+  const StreamContentLabel({
+    required this.id,
+    required this.name,
+    required this.description,
+    this.settable = true,
+  });
 }
 
 /// Why a stream info call failed, in the user's terms. Each platform

@@ -23,6 +23,7 @@ import '../twitch_device_code_dialog.dart';
 import '../youtube_device_code_dialog.dart';
 import 'channel_mod_chrome.dart';
 import 'stream_info_raid_section.dart';
+import 'stream_tags_editor.dart';
 
 /// The "Stream info…" action row (channel mod panels, the sheet's own
 /// entry points).
@@ -44,8 +45,10 @@ class StreamInfoActionRow extends StatelessWidget {
   );
 }
 
-/// One platform's stream info: the own channel's title and category
-/// (edit + save), and on Twitch the marker action. State lives in a
+/// One platform's stream info: the own channel's title, category and the
+/// extra fields its backend supports - tags (Twitch, Kick), content
+/// labels and branded content (Twitch) - edited and saved together, and
+/// on Twitch the marker action. State lives in a
 /// [StreamInfoController]; the panel follows the platform store's sign-in
 /// state (a sign-in that lands while the sheet is open reloads it).
 class StreamInfoPanel extends StatefulWidget {
@@ -86,6 +89,13 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   /// The draft the title field was last filled from - a reload / save
   /// refills it, the user's typing doesn't
   StreamInfoSnapshot? _filledFrom;
+
+  final GlobalKey<StreamTagsEditorState> _tags =
+      GlobalKey<StreamTagsEditorState>();
+
+  /// Text typed in the tags' add field, not added yet - Save takes it
+  /// along
+  bool _tagPending = false;
 
   ChatType get _platform => this.widget.backend.platform;
 
@@ -344,6 +354,33 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
         const ChannelModSectionHeader('Category'),
         ...this._categorySection(context, info, editable: editable),
       ],
+      if (this.widget.backend.tagRules case final rules?) ...[
+        const ChannelModSectionHeader('Tags'),
+        StreamTagsEditor(
+          key: this._tags,
+          tags: controller.tagsDraft,
+          rules: rules,
+          onChanged: controller.canEdit ? controller.setTags : null,
+          onInputChanged: (text) {
+            final pending = text.trim().isNotEmpty;
+            if (pending != this._tagPending) {
+              this.setState(() => this._tagPending = pending);
+            }
+          },
+          enabled: editable,
+          accent: this._platform.brandColor,
+          note: info.tags != null
+              ? null
+              : controller.canEdit
+              ? '${this._platform.text} didn\'t send your current tags - '
+                    'tags saved here replace the ones on ${this._platform.text}.'
+              : '${this._platform.text} didn\'t send your tags.',
+        ),
+      ],
+      if (controller.supportsContentLabels)
+        ...this._contentLabelsSection(context, info, editable: editable),
+      if (controller.supportsBrandedContent)
+        ...this._brandedContentSection(context, editable: editable),
       if (controller.canEdit) ...this._saveSection(context),
       if (this.widget.backend.supportsMarkers && controller.canEdit)
         ...this._markerSection(context, info),
@@ -668,32 +705,150 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     ];
   }
 
+  /// A label / flag with the platform's own wording and a switch
+  Widget _switchRow(
+    BuildContext context, {
+    required Key key,
+    required String title,
+    required String description,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+    child: MergeSemantics(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 2.0),
+                Text(description, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+
+          /// A switch that's on but locked (read-only, saving) would
+          /// look live in the platform's color otherwise
+          Opacity(
+            opacity: onChanged == null ? 0.5 : 1.0,
+            child: Switch.adaptive(
+              key: key,
+              value: value,
+              activeTrackColor: this._platform.brandColor,
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// Twitch's content classification labels: a switch per label the
+  /// streamer sets; one the platform sets itself (Mature-rated game, from
+  /// the category) shows as a line when it's on
+  List<Widget> _contentLabelsSection(
+    BuildContext context,
+    StreamInfoSnapshot info, {
+    required bool editable,
+  }) {
+    final controller = this._controller;
+    final on = info.contentLabels ?? const <String>{};
+    return [
+      const ChannelModSectionHeader('Content labels'),
+      ChannelModNote(
+        'Tell viewers what your stream contains - ${this._platform.text} '
+        'shows these on your channel.',
+      ),
+      for (final label in this.widget.backend.contentLabelOptions)
+        if (label.settable)
+          this._switchRow(
+            context,
+            key: Key('stream-info-label-${label.id}'),
+            title: label.name,
+            description: label.description,
+            value: controller.contentLabelsDraft.contains(label.id),
+            onChanged: editable
+                ? (value) => controller.setContentLabel(label.id, value)
+                : null,
+          )
+        else if (on.contains(label.id))
+          ChannelModStatusRow(
+            key: Key('stream-info-label-${label.id}'),
+            icon: CupertinoIcons.info_circle,
+            label: label.name,
+            status: 'Set by the category',
+            active: true,
+          ),
+    ];
+  }
+
+  List<Widget> _brandedContentSection(
+    BuildContext context, {
+    required bool editable,
+  }) {
+    final controller = this._controller;
+    return [
+      const ChannelModSectionHeader('Branded content'),
+      this._switchRow(
+        context,
+        key: const Key('stream-info-branded'),
+        title: 'This stream has branded content',
+        description:
+            'The stream has paid product placement, an endorsement or '
+            'another commercial relationship.',
+        value: controller.brandedContentDraft ?? false,
+        onChanged: editable ? controller.setBrandedContent : null,
+      ),
+    ];
+  }
+
+  /// Takes a tag typed but not added along, then saves. A tag the rules
+  /// refuse stops the save (the editor says why).
+  void _save() {
+    FocusScope.of(this.context).unfocus();
+    if (!(this._tags.currentState?.commitPending() ?? true)) return;
+    this._controller.save();
+  }
+
+  void _discard() {
+    this._tags.currentState?.clearInput();
+    this._controller.discard();
+  }
+
   List<Widget> _saveSection(BuildContext context) {
     final controller = this._controller;
+
+    /// A typed tag counts as an edit - Save adds it first
+    final canSave =
+        controller.canSave ||
+        (this._tagPending &&
+            controller.canEdit &&
+            controller.info != null &&
+            !controller.saving &&
+            (!controller.isDirty || controller.titleProblem == null));
     final accent =
         this._platform.brandColor ?? Theme.of(context).colorScheme.secondary;
     return [
       const SizedBox(height: AppSpacing.lg),
       Row(
         children: [
-          if (controller.isDirty && !controller.saving)
+          if ((controller.isDirty || this._tagPending) && !controller.saving)
             ChannelModInlineButton(
               key: const Key('stream-info-discard'),
               label: 'Discard',
-              onTap: controller.discard,
+              onTap: this._discard,
             ),
           const Spacer(),
           Pressable(
             key: const Key('stream-info-save'),
             haptic: true,
-            onTap: controller.canSave
-                ? () {
-                    FocusScope.of(context).unfocus();
-                    controller.save();
-                  }
-                : null,
+            onTap: canSave ? this._save : null,
             child: Opacity(
-              opacity: controller.canSave || controller.saving ? 1.0 : 0.4,
+              opacity: canSave || controller.saving ? 1.0 : 0.4,
               child: Container(
                 constraints: const BoxConstraints(
                   minWidth: 96.0,
