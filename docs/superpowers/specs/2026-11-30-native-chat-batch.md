@@ -421,6 +421,51 @@ Review fixes 2026-12-01: `7d2b383f` (focus onto YouTube resumes it),
 `5c147e3a` (open sheet follows Twitch deletes), `39800651` (Combined
 dropdown keeps 160 pt). Gate: 2181 passed, 7 skipped, 0 failures, CLEAN.
 
+## Batch F - stream info additions (2026-12-01)
+
+Owner asked for all of these. No new OAuth scopes (Twitch
+`channel:manage:broadcast`, Kick `channel:write` / `channel:read`,
+YouTube `youtube` already cover them). Items run in order, one agent
+each; one review for the batch.
+
+- **F1 - OBS chapter on Kick / YouTube tabs.** Done `adbff4a7`
+  (coordinator): chapter-only section while OBS is connected.
+- **F2 - more fields, Twitch + Kick.** Shared infra first: the snapshot
+  and the save carry optional `tags`, `contentLabels`, `brandedContent`,
+  `description`, and the backends say which they support (capability
+  getters, like `supportsCategory`); the controller tracks a draft +
+  dirty state per field and saves only changed ones (one request per
+  platform). A reusable tags editor widget (chips + add field, per-
+  platform limits/validation).
+  - Twitch (`GET`/`PATCH /helix/channels`, fetch the reference): `tags`
+    (max 10; check per-tag length and allowed characters),
+    `content_classification_labels` (toggles with Twitch's names; ids
+    Twitch lets you set - `MatureGame` is set by the game, check),
+    `is_branded_content` (switch).
+  - Kick (`PATCH /public/v1/channels` `custom_tags`: array, maxItems 10,
+    no per-tag limit documented; `GET` returns them at
+    `stream.custom_tags` - check what an offline channel returns).
+- **F3 - more fields, YouTube.** On the existing round trip (one
+  `videos.update`, still 51 units a save): `snippet.description` (5000
+  bytes UTF-8, no `<` `>`; multi-line field), `snippet.tags` (500
+  characters total - commas count, a tag with a space counts its
+  quotes), `snippet.categoryId` as a **picker** of
+  `videoCategories.list?part=snippet&regionCode=<device country, US
+  fallback>&hl=<device language>` (1 unit, once per sheet, only
+  `assignable`), not a search.
+- **F4 - recent and saved titles.** Local only (settings box, new key):
+  the last 10 saved titles (any platform, deduped, newest first) plus
+  starred ones; a picker next to the title field fills the draft (not
+  saved); titles over a platform's limit are marked, not offered.
+- **F5 - one title for all platforms (Combined).** With more than one
+  platform: an "All" tab first. One title field (strictest limit and
+  rules of the platforms), Save sets and saves the title on every tab
+  that can (per-platform result line; a platform that can't - signed
+  out, not live on YouTube - is listed with its reason). The platform
+  controllers move up into the sheet so the tabs show the new title.
+  Prefill: the shared title when all are equal, else empty with each
+  platform's current title listed. Recent / saved titles (F4) there too.
+
 ## Device check (collected)
 
 _Items are appended as agents report._
