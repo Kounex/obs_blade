@@ -308,6 +308,7 @@ void main() {
     c.setShowHidden(true);
     await settle(c);
     expect(ids(c), ['l0', 'h0']);
+    expect([for (final r in c.results) r.hidden], [false, true]);
   });
 
   test('an empty query clears everything and scans nothing', () async {

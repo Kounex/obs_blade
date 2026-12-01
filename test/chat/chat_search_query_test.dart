@@ -67,6 +67,12 @@ void main() {
       expect(hit('has:emote', msg('it has:emote here')), isTrue);
       expect(ChatSearchQuery.parse('from:').operators, isEmpty);
     });
+
+    test('a from: without its name yet searches nothing', () {
+      expect(ChatSearchQuery.parse('from:').isEmpty, isTrue);
+      expect(ChatSearchQuery.parse('from: ').isEmpty, isTrue);
+      expect(ChatSearchQuery.parse('gg from:').phrases, ['gg']);
+    });
   });
 
   group('from:', () {

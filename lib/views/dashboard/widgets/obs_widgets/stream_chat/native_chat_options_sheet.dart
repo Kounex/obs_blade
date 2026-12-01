@@ -1413,8 +1413,8 @@ class _ChatHistoryPage extends StatelessWidget {
           title: 'Session history',
           description:
               'Messages that scroll out of the 500-message live chat stay '
-              'in memory, so a viewer\'s card can show what they wrote '
-              'earlier in the stream. The history lives only for this app '
+              'in memory, so chat search and a viewer\'s card can find what '
+              'was written earlier in the stream. The history lives only for this app '
               'session - signing out or closing the app clears it. Higher '
               'limits remember more of a busy chat, but use more memory.',
           onBack: this.onBack,

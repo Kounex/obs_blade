@@ -240,6 +240,7 @@ class ChatSearchResultTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
+    hint: this.result.hidden ? 'hidden in the chat' : null,
     onTapHint: this.result.entry == null
         ? 'show it in the chat'
         : 'open the chatter\'s card',
@@ -247,7 +248,11 @@ class ChatSearchResultTile extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: this.onTap,
-      child: this._row(),
+
+      /// What the chat hides, listed on request: dimmed like before
+      child: this.result.hidden
+          ? Opacity(opacity: 0.45, child: this._row())
+          : this._row(),
     ),
   );
 }

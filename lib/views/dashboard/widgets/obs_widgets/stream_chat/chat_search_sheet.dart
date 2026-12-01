@@ -213,13 +213,10 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
           ),
           const SizedBox(height: AppSpacing.xs),
 
-          /// The sheet hugs its content: the results get a bounded share
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-            ),
-            child: this._results(context),
-          ),
+          /// The results take what the header leaves (the sheet hugs a
+          /// short list, a full page scrolls inside it - also with the
+          /// keyboard up on a 320 pt phone)
+          Flexible(child: this._results(context)),
         ],
       ),
     );
@@ -398,7 +395,10 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
   /// found): the chat, scrolled to it. Otherwise the chatter's card.
   Future<void> _open(ChatSearchResult result) async {
     final source = result.room.source;
+
+    /// A room without a key (nothing selected yet) can't be switched to
     final buffered =
+        result.room.room.isNotEmpty &&
         result.entry == null &&
         source.live.any((message) => source.idOfAny(message) == result.id) &&
         GetIt.instance.isRegistered<ChatMentionsStore>();

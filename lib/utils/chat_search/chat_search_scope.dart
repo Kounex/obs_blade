@@ -121,6 +121,11 @@ class ChatSearchScope {
       for (final room in this.rooms) (room, room.source.live.toList()),
     ];
     final cursors = [for (final (_, list) in lists) list.length - 1];
+
+    /// A row without a time sorts right after its newer neighbour (the
+    /// newest one first) - it must not hold its room back
+    final lastAt = List<DateTime?>.filled(lists.length, null);
+    final newest = DateTime.utc(9999);
     final merged = <(ChatSearchRoom, Object)>[];
     while (true) {
       var pick = -1;
@@ -129,9 +134,8 @@ class ChatSearchScope {
         final at = cursors[i];
         if (at < 0) continue;
         final (room, list) = lists[i];
-        final time = _atOf(room.source, list[at]);
-        if (pick < 0 ||
-            (time != null && (pickAt == null || time.isAfter(pickAt)))) {
+        final time = _atOf(room.source, list[at]) ?? lastAt[i] ?? newest;
+        if (pick < 0 || time.isAfter(pickAt!)) {
           pick = i;
           pickAt = time;
         }
@@ -139,6 +143,7 @@ class ChatSearchScope {
       if (pick < 0) break;
       final (room, list) = lists[pick];
       merged.add((room, list[cursors[pick]]));
+      lastAt[pick] = pickAt;
       cursors[pick]--;
     }
     return merged;

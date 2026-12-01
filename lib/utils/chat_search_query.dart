@@ -11,7 +11,8 @@
 ///   whole field); a `"quoted phrase"` is a phrase of its own. A phrase
 ///   matches the author's names or the message, case-insensitively.
 /// - Only the known operators are operators: `https://…`, `12:30` or
-///   `has:emote` stay plain text.
+///   `has:emote` stay plain text. A `from:` without a name yet is left
+///   out (still typing).
 library;
 
 import 'chat_url_pattern.dart';
@@ -167,7 +168,7 @@ class ChatSearchQuery {
         i++;
       }
       final word = input.substring(start, i);
-      tokens.add(_classify(word, start, i));
+      if (_classify(word, start, i) case final token?) tokens.add(token);
     }
 
     final fromNames = <Set<String>>[];
@@ -207,7 +208,7 @@ class ChatSearchQuery {
     );
   }
 
-  static ChatSearchToken _classify(String word, int start, int end) {
+  static ChatSearchToken? _classify(String word, int start, int end) {
     final lower = word.toLowerCase();
     ChatSearchToken operator(ChatSearchTokenKind kind) =>
         ChatSearchToken(kind: kind, start: start, end: end);
@@ -239,6 +240,10 @@ class ChatSearchQuery {
           end: end,
         );
       }
+
+      /// `from:` still waiting for its name (the hint chip puts it in the
+      /// field): nothing to search yet - not the literal text "from:"
+      return null;
     }
     return ChatSearchToken(
       kind: ChatSearchTokenKind.text,

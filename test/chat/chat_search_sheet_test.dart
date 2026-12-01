@@ -498,6 +498,18 @@ void main() {
       expect(find.byKey(const Key('chat-search-hints')), findsOneWidget);
     });
 
+    testWidgets('the from: hint waits for a name - nothing searched yet', (
+      tester,
+    ) async {
+      retain('h0', content: 'from: the docs');
+      await open(tester);
+      await tester.tap(find.byKey(const Key('chat-search-hint-from:')));
+      await tester.pumpAndSettle();
+      expect(find.text('from:'), findsWidgets);
+      expect(find.byKey(const Key('chat-search-prompt')), findsOneWidget);
+      expect(find.text('No matches'), findsNothing);
+    });
+
     testWidgets('live rows and the session history, a page at a time', (
       tester,
     ) async {

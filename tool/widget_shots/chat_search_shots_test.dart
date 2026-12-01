@@ -168,6 +168,32 @@ void main() {
     });
   }
 
+  /// A full page at 320 pt with the keyboard up: the header, chips and
+  /// the list fit the sheet, "Show older matches" reachable
+  for (final keyboard in [false, true]) {
+    testWidgets('full page, narrow, keyboard $keyboard', (tester) async {
+      fill();
+      for (var i = 0; i < 130; i++) {
+        history.record(
+          platform: ChatHistoryPlatform.twitch,
+          channelKey: FakeTwitchAuthService.user.id,
+          authorKey: 'u-Lirik_Fan',
+          message: row('p$i', 'giveaway question number $i?', 'Lirik_Fan'),
+        );
+      }
+      if (keyboard) {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260 * 2.0);
+        addTearDown(tester.view.resetViewInsets);
+      }
+      await harness.shot(
+        tester,
+        'search_full_page_narrow${keyboard ? '_keyboard' : ''}',
+        sheet(query: 'from:lirik_fan giveaway'),
+        size: const Size(320, 640),
+      );
+    });
+  }
+
   testWidgets('Kick is:first-msg note, narrow', (tester) async {
     final kick = KickChatStore(
       channelService: FakeKickChannelService(),

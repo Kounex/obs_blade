@@ -494,6 +494,14 @@ void main() {
       expect(find.textContaining('Sign out'), findsNothing);
     });
 
+    /// A search result row by its message id
+    Finder row(String id) => find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('search-') &&
+          (w.key! as ValueKey<String>).value.endsWith('|$id'),
+    );
+
     testWidgets('search over the whole combined timeline', (tester) async {
       youTube.messages.add(
         YouTubeChatMessage(
@@ -528,6 +536,15 @@ void main() {
           createdAt: DateTime.utc(2026, 10, 5, 12, 2),
           sender: const KickChatSender(id: 6, username: 'other'),
         ),
+
+        /// No time (E3): sorts right after its newer neighbour, it
+        /// doesn't hold Kick's older rows back
+        KickChatMessage(
+          id: 'k-3',
+          content: 'gg untimed',
+          type: KickChatMessageType.message,
+          sender: const KickChatSender(id: 7, username: 'third'),
+        ),
       ]);
       await tester.pumpWidget(
         MaterialApp(
@@ -544,11 +561,27 @@ void main() {
       );
       await tester.enterText(find.byKey(const Key('chat-search-field')), 'gg');
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('search-youtube:yt-1')), findsOneWidget);
-      expect(find.byKey(const Key('search-kick:k-1')), findsOneWidget);
-      expect(find.byKey(const Key('search-kick:k-2')), findsNothing);
+      expect(row('yt-1'), findsOneWidget);
+      expect(row('k-1'), findsOneWidget);
+      expect(row('k-2'), findsNothing);
       expect(find.byKey(const Key('combined-row-icon-YouTube')), findsNothing);
-      expect(find.byType(CombinedPlatformBadge), findsNWidgets(2));
+      expect(find.byType(CombinedPlatformBadge), findsNWidgets(3));
+
+      /// Newest first across the platforms (E3)
+      double top(String id) => tester.getTopLeft(row(id)).dy;
+      expect(top('k-3'), lessThan(top('k-1')));
+      expect(top('k-1'), lessThan(top('yt-1')));
+
+      /// is:first-msg in a combo with Kick / YouTube: only Twitch can match
+      await tester.enterText(
+        find.byKey(const Key('chat-search-field')),
+        'is:first-msg',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('chat-search-first-msg-note')),
+        findsOneWidget,
+      );
 
       /// Search shows what the chat shows: an ignored user stays hidden
       await tester.runAsync(() async {
@@ -560,20 +593,17 @@ void main() {
       await tester.enterText(find.byKey(const Key('chat-search-field')), 'gg ');
       await tester.enterText(find.byKey(const Key('chat-search-field')), 'gg');
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('search-kick:k-1')), findsNothing);
-      expect(find.byKey(const Key('search-youtube:yt-1')), findsOneWidget);
+      expect(row('k-1'), findsNothing);
+      expect(row('yt-1'), findsOneWidget);
       expect(find.byKey(const Key('chat-search-hidden-hint')), findsOneWidget);
 
       /// "Show hidden messages": the ignored user's match comes back,
       /// dimmed, and the hint goes
       await tester.tap(find.byKey(const Key('chat-search-show-hidden')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('search-kick:k-1')), findsOneWidget);
+      expect(row('k-1'), findsOneWidget);
       expect(
-        find.ancestor(
-          of: find.byKey(const Key('search-kick:k-1')),
-          matching: find.byType(Opacity),
-        ),
+        find.descendant(of: row('k-1'), matching: find.byType(Opacity)),
         findsWidgets,
       );
       expect(find.byKey(const Key('chat-search-hidden-hint')), findsNothing);

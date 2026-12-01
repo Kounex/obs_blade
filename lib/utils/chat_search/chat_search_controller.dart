@@ -34,7 +34,17 @@ class ChatSearchResult {
   /// buffer's delete state for the row is gone then, the entry has it.
   ChatHistoryEntry? entry;
 
-  ChatSearchResult(this.room, this.message, this.id, {this.entry});
+  /// The chat hides it (ignored user, muted word) - listed only with
+  /// "Show hidden messages", dimmed.
+  final bool hidden;
+
+  ChatSearchResult(
+    this.room,
+    this.message,
+    this.id, {
+    this.entry,
+    this.hidden = false,
+  });
 
   ChatType get platform => this.room.platform;
 
@@ -187,7 +197,12 @@ class ChatSearchController extends ChangeNotifier
       final id = _idOf(room.source, message);
       if (id == null) continue;
       if (!this._accept(room.source, message, null)) continue;
-      final result = ChatSearchResult(room, message, id);
+      final result = ChatSearchResult(
+        room,
+        message,
+        id,
+        hidden: this._acceptedHidden,
+      );
       this.results.add(result);
       this._liveResults['${room.platform.name}|$id'] = result;
     }
@@ -202,6 +217,7 @@ class ChatSearchController extends ChangeNotifier
     this._notify();
     final clock = Stopwatch()..start();
     while (true) {
+      final hiddenEntries = Set<ChatHistoryEntry>.identity();
       final page = history.search(
         rooms: rooms,
         before: this._historyBefore,
@@ -209,8 +225,10 @@ class ChatSearchController extends ChangeNotifier
         maxScan: this.sliceSize,
         where: (entry) {
           final room = this.scope.roomOf(entry.platform, entry.channelKey);
-          return room != null &&
-              this._accept(room.source, entry.message, entry);
+          final accepted =
+              room != null && this._accept(room.source, entry.message, entry);
+          if (accepted && this._acceptedHidden) hiddenEntries.add(entry);
+          return accepted;
         },
       );
       this.historyScanned += page.scanned;
@@ -219,7 +237,13 @@ class ChatSearchController extends ChangeNotifier
         final id = _idOf(room.source, entry.message);
         if (id == null) continue;
         this.results.add(
-          ChatSearchResult(room, entry.message, id, entry: entry),
+          ChatSearchResult(
+            room,
+            entry.message,
+            id,
+            entry: entry,
+            hidden: hiddenEntries.contains(entry),
+          ),
         );
       }
       this._historyBefore = page.before;
@@ -235,12 +259,18 @@ class ChatSearchController extends ChangeNotifier
     this._notify();
   }
 
-  /// Whether [message] matches - and isn't hidden (counted when it is).
+  /// Set by [_accept]: the accepted match is one the chat hides (listed
+  /// because of [showHidden]).
+  bool _acceptedHidden = false;
+
+  /// Whether [message] matches - and isn't hidden (counted when it is,
+  /// unless [showHidden]).
   bool _accept<T extends Object>(
     ChatMentionSource<T> source,
     Object message,
     ChatHistoryEntry? entry,
   ) {
+    this._acceptedHidden = false;
     if (message is! T) return false;
     final content = source.contentOf(message);
     if (content == null) return false;
@@ -252,9 +282,12 @@ class ChatSearchController extends ChangeNotifier
       isDeleted: entry?.tombstone.isDeleted ?? source.isDeleted(message),
     );
     if (!this.query.matches(candidate)) return false;
-    if (!this.showHidden && this._filtersNow!.hides(authors, content)) {
-      this.hiddenCount++;
-      return false;
+    if (this._filtersNow!.hides(authors, content)) {
+      if (!this.showHidden) {
+        this.hiddenCount++;
+        return false;
+      }
+      this._acceptedHidden = true;
     }
     return true;
   }
