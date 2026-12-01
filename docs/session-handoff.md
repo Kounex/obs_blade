@@ -39,6 +39,24 @@ display names (else Mention never shows), Mention in both views, combined
 the dialog. `/code-review high` not run on it yet. Native chat backlog +
 defect batch: Threadwell 7c2ea5db (decision in its close).
 
+**Native chat batch on master (2026-11-30 → 12-01, `14f23e6a..`):** the
+defect batch (A: pins, token refresh x3, user card, combined writes, Kick
+BYO / secret redirect; B: `ChatRowContext`, search rows) and backlog 1-5,
+8, 9 (own-channel YouTube discovery via `liveBroadcasts.list`, timeout
+presets, Twitch shoutout, stream info sheet + marker / OBS chapter, raid,
+Mentions & Highlights, polls + predictions, search operators over the
+session history + chatters list). Not 6 / 7 (owner). Brief, per-item
+status and the **collected device check list**:
+`docs/superpowers/specs/2026-11-30-native-chat-batch.md`. Each batch had
+one fresh-context review; findings fixed. Not on the dogfood device
+(MacBook unreachable 12-01), `/code-review high` not run yet. New scopes:
+Twitch `kTwitchStreamToolsScopes` requested at every sign-in (never
+required); Kick `channel:read` / `channel:write` only on demand ("Allow
+stream tools" in the stream info sheet) - owner: enable them on the Kick
+app if its settings list scopes. `https://localhost/kick-callback` was
+added to the OBS Blade Kick app for compiled-secret dev builds only -
+remove it if no such build is used.
+
 **Watch (4.3.0 = first public remote access):** crash reports + reviews;
 relay traffic (`tool/remote_relay/relay-report.sh`; NAS timer
 `relay-report-2026-11-27` pushes it at 13:00). First external bridge
