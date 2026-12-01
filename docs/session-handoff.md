@@ -15,10 +15,12 @@ App Store versions (one `POST v1/appStoreVersions` via the tool's
 home: `ssh macbook` from the NAS falls back to Tailscale (it-env
 `docs/machines/macbook.md`).
 
-**4.4.0 build 2026120101 on TestFlight + Play internal (2026-12-01)** -
-not submitted; `release-promote` takes this build to the stores. Contains
+**4.4.0 build 2026120102 on TestFlight + Play internal (2026-12-01)** -
+build 2 adds the dogfood fixes of the day (Activity to-thank switches + no
+swipe outside the queue, Twitch history @mentions resolved by login, Kick
+not-granted note; changelog 2026-12-01). Not submitted; `release-promote` takes this build to the stores. Contains
 everything below (4.3.1's remote access work, YouTube Mention, the whole
-native chat batch incl. stream info batch F, up to `8cd4fcd6`). 4.3.1 was
+native chat batch incl. stream info batch F, up to `cb67d127`). 4.3.1 was
 never promoted and is superseded. Tester checklist:
 `fastlane/testflight_notes.txt`; full device list in the batch brief.
 `/code-review high` over `14f23e6a..8cd4fcd6` not run yet.
