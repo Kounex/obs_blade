@@ -804,7 +804,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     if (controller.categoryOptionsError case final error?) {
       return [
         ChannelModNote(
-          'The category list didn\'t load - '
+          'The category list didn\'t load. '
           '${streamToolFailureText(this._platform, error)}',
         ),
         ChannelModActionRow(
@@ -832,7 +832,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
             child: ChannelModActionRow(
               key: Key('stream-info-category-${category.id}'),
               icon: category == current
-                  ? CupertinoIcons.checkmark_alt
+                  ? CupertinoIcons.checkmark_alt_circle_fill
                   : CupertinoIcons.circle,
               label: category.name,
               onTap: () {

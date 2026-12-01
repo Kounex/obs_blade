@@ -201,7 +201,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('stream-info-category-20')),
-          matching: find.byIcon(CupertinoIcons.checkmark_alt),
+          matching: find.byIcon(CupertinoIcons.checkmark_alt_circle_fill),
         ),
         findsOneWidget,
       );
