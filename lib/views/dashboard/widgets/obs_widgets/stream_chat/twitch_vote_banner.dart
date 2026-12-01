@@ -129,16 +129,22 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
   Widget build(BuildContext context) {
     final polls = this._polls;
     final predictions = this._predictions;
-    final banners = <Widget>[
+    final banners = <(String, Widget)>[
       if (this._shows(polls))
-        TwitchPollBanner(
-          key: const ValueKey('twitch-poll-banner'),
-          controller: polls!,
+        (
+          'poll',
+          TwitchPollBanner(
+            key: const ValueKey('twitch-poll-banner'),
+            controller: polls!,
+          ),
         ),
       if (this._shows(predictions))
-        TwitchPredictionBanner(
-          key: const ValueKey('twitch-prediction-banner'),
-          controller: predictions!,
+        (
+          'prediction',
+          TwitchPredictionBanner(
+            key: const ValueKey('twitch-prediction-banner'),
+            controller: predictions!,
+          ),
         ),
     ];
     final child = this.widget.builder(
@@ -154,12 +160,15 @@ class _TwitchVoteBannerStackState extends State<TwitchVoteBannerStack> {
         child,
 
         /// The first banner on top: an expanded one floats over the next
+        /// Keyed slots: a banner coming / going above or below must not
+        /// hand this one's state (expanded) to another
         for (var i = banners.length - 1; i >= 0; i--)
           Positioned(
+            key: ValueKey('twitch-vote-slot-${banners[i].$1}'),
             top: AppSpacing.xs + i * kChatBannerStackStep,
             left: AppSpacing.sm,
             right: AppSpacing.sm,
-            child: banners[i],
+            child: banners[i].$2,
           ),
       ],
     );

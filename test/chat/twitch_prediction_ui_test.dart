@@ -192,4 +192,66 @@ void main() {
     expect(offset, kChatBannerStackStep);
     await unmount(tester);
   });
+
+  group('banner slots', () {
+    late FakeTwitchPollBackend pollBackend;
+    late TwitchPollController polls;
+
+    setUp(() {
+      pollBackend = FakeTwitchPollBackend()
+        ..latestAnswer = fakePoll(votes: const [3, 1]);
+      polls = TwitchPollController(pollBackend, now: clock.now);
+    });
+    tearDown(() => polls.dispose());
+
+    Future<void> pumpPane(WidgetTester tester, double height) async {
+      await tester.pumpWidget(
+        wrap(
+          Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              key: const Key('pane'),
+              height: height,
+              child: TwitchVoteBannerStack(
+                enabled: true,
+                polls: polls,
+                predictions: controller,
+                builder: (context, topOffset) =>
+                    const ColoredBox(color: Colors.black),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('an expanded poll banner stays expanded when a prediction '
+        'appears under it and when its result goes', (tester) async {
+      await pumpPane(tester, 600);
+      await tester.tap(find.textContaining('Heads or Tails?'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('twitch-poll-end')), findsOneWidget);
+
+      backend.emit(fakePrediction(points: const [300, 100]));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('twitch-prediction-banner')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('twitch-poll-end')), findsOneWidget);
+
+      /// Prediction ends, its result is dismissed - the poll stays open
+      backend.emit(
+        fakePrediction(
+          status: TwitchPredictionStatus.canceled,
+          points: const [300, 100],
+        ),
+      );
+      await tester.pumpAndSettle();
+      controller.dismissResult();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('twitch-poll-end')), findsOneWidget);
+    });
+  });
 }
