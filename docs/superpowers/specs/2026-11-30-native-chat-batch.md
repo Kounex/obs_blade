@@ -429,7 +429,9 @@ YouTube `youtube` already cover them). Items run in order, one agent
 each; one review for the batch.
 
 - **F1 - OBS chapter on Kick / YouTube tabs.** Done `adbff4a7`
-  (coordinator): chapter-only section while OBS is connected.
+  (coordinator): chapter-only section while OBS is connected. Batch
+  review fix: it also shows while the platform side can't load (YouTube
+  not live, failed load, Kick before "Allow stream tools").
 - **F2 - more fields, Twitch + Kick.** Shared infra first: the snapshot
   and the save carry optional `tags`, `contentLabels`, `brandedContent`,
   `description`, and the backends say which they support (capability

@@ -4,6 +4,19 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+
+## 2026-12-01 - Batch F review fix
+
+One fresh-context review of batch F (`9e438545..7dbe1a4c`); one finding,
+fixed: the Kick / YouTube OBS chapter section (F1) sat inside the loaded
+info, so it was missing exactly when the platform side couldn't load -
+YouTube not live or a failed load, Kick before "Allow stream tools" or
+with the scopes left out of the grant - although it needs no platform
+access. `_chapterOnly` now shows it in those states too; test in
+`stream_info_sheet_test` (fails on the code before). Everything else the
+review checked held (only changed fields sent per platform, YouTube
+round trip, F5 title-only save, controller lifecycle, F4 storage).
+Full suite before the fix: 3300 passed, 12 skipped, 0 failures.
 ## 2026-12-01 - F5: one title for all platforms (stream info "All" tab)
 
 Batch F item F5 (`docs/superpowers/specs/2026-11-30-native-chat-batch.md`).

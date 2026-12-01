@@ -267,10 +267,21 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
         /// The read-only info under the sign-in-again row (Twitch)
         if (controller.canRead && !controller.canEdit)
           const SizedBox(height: AppSpacing.md),
-        if (controller.canRead) ...this._infoSection(context),
+        if (controller.canRead)
+          ...this._infoSection(context)
+        /// The OBS chapter needs no platform access (Kick before "Allow
+        /// stream tools", a sign-out with the sheet open)
+        else
+          ?this._chapterOnly(context),
       ],
     );
   }
+
+  /// The chapter section where the tab has no platform marker - also
+  /// while the platform side can't load (not live on YouTube, a failed
+  /// load, no stream tools on Kick)
+  Widget? _chapterOnly(BuildContext context) =>
+      this._backend.supportsMarkers ? null : this._chapterSection(context);
 
   List<Widget> _accessSection(BuildContext context) {
     final name = this._platform.text;
@@ -353,7 +364,11 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     if (info == null) {
       final error = controller.loadError;
       if (controller.loading || error == null) {
-        return [this._spinner(), ?this._raidInFlight()];
+        return [
+          this._spinner(),
+          ?this._raidInFlight(),
+          ?this._chapterOnly(context),
+        ];
       }
       return [
         this._errorNote(context, error),
@@ -373,6 +388,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
             onTap: controller.load,
           ),
         ?this._raidInFlight(),
+        ?this._chapterOnly(context),
       ];
     }
     final editable = controller.canEdit && !controller.saving;
@@ -475,7 +491,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
 
       /// No platform marker (Kick / YouTube): the OBS chapter on its own
       /// - it needs no platform permission
-      if (!this._backend.supportsMarkers) this._chapterSection(context),
+      ?this._chapterOnly(context),
 
       ?this._raidSection(info.isLive),
     ];

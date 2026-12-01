@@ -341,6 +341,23 @@ void main() {
     expect(find.byKey(const Key('stream-info-marker')), findsNothing);
   });
 
+  testWidgets('the OBS chapter stays when the platform side can\'t load: '
+      'YouTube not live, Kick without stream tools', (tester) async {
+    runInAction(() => obs.stateValue.value = ObsChapterState.ready);
+    youTube.loadAnswer = const StreamToolException(StreamToolFailure.notLive);
+    await pumpSheet(tester, platforms: const [ChatType.YouTube]);
+    expect(find.textContaining('Not live on YouTube'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('stream-info-chapter')));
+    expect(obs.chapters, hasLength(1));
+
+    kick.accessState.value = StreamInfoAccess.missingScope;
+    await pumpSheet(tester, platforms: const [ChatType.Kick]);
+    expect(find.byKey(const Key('stream-info-sign-in-again')), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('stream-info-chapter')));
+    expect(obs.chapters, hasLength(2));
+    expect(kick.loads, 0, reason: 'Kick reads need the scope');
+  });
+
   testWidgets('no marker on Kick, nor without the scope on Twitch', (
     tester,
   ) async {
