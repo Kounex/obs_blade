@@ -119,6 +119,16 @@ already carries as one. Never prefix a plain display name (`@Big
 Spender` tags `@Big`). Rows that carry names (`Mention @…`, `Ignore @…`)
 must fit 30-char handles on a 320 pt phone.
 
+Lists over data that can reach six figures (the session history keeps up
+to 200,000 rows): query through the store (`ChatHistoryStore.search`),
+page the results, scan in slices that yield a frame, never materialise
+every match or hold an iterator across an await. Results stay open while
+the buffers move: a row evicted, erased or purged meanwhile must still
+draw right (its history entry, not the forgotten live state), and a row
+must not be found twice (2026-12-01: E3 search). A dimmed / restyled copy
+of a span keeps all of it - a link's `WidgetSpan` without its baseline
+failed to build every deleted message with a link (2026-12-01).
+
 Rows without an author (YouTube `chatEnded`, platform notices): no mod
 sheet, no Ban / Timeout - there is no one to act on (2026-11-30).
 

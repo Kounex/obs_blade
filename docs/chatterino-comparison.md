@@ -38,7 +38,7 @@ pins (Twitch/Kick), tombstones, per-platform multi-channel, pause chip. Kick
 backfills history on connect; Twitch and YouTube don't. No engine
 abstraction — each has its own store + row widget; shared bits are pure
 helpers (`chat_highlight_helper.dart`, `chat_mute_helper.dart`,
-`chat_search_helper.dart`, `chat_link.dart`) and generic chrome
+`chat_search_query.dart`, `chat_link.dart`) and generic chrome
 (`NativeChatWindow`, `NativeChatInput`).
 
 ## Chatterino feature inventory → verdict
@@ -59,7 +59,7 @@ Paths are chatterino2 unless noted.
 | Recent-messages backfill | `src/providers/recentmessages/` → `recent-messages.robotty.de/api/v2/recent-messages/<ch>`, ~800 msgs | none on Twitch | **Build now** |
 | Moderation buttons | `src/controllers/moderationactions/` — user-defined buttons, `{user.name}` `{msg.id}` vars | fixed mod sheet | Medium — custom timeout lengths / buttons |
 | Custom commands | `CommandController.cpp` — `{1}`, `{1+}`, `{channel.name}`, `{stream.title}` … | none | Medium — could add OBS vars (scene, stream time) |
-| Search operators | `src/messages/search/` — `from:`, `has:link`, `is:first-msg`, `badge:`, `regex:` | substring | Medium |
+| Search operators | `src/messages/search/` — `from:`, `has:link`, `is:first-msg`, `badge:`, `regex:` | `from:`, `has:link`, `is:first-msg` (Twitch), `is:deleted`, text over buffer + session history (E3, 2026-12-01) | Shipped (no `badge:` / `regex:`) |
 | Streamer mode | `StreamerMode.cpp` — process-list detection (OBS etc.) | none | Medium — we can drive it from OBS `StreamStateChanged` directly |
 | Reply threads | `MessageThread.cpp` + thread popup | single-level reply strip | Later |
 | Live tab indicator | `NotebookTab::setLive` | none | Medium — dropdown live dots (Helix `streams` batch, Kick channel `livestream`) |

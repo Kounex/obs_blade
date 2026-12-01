@@ -4,6 +4,146 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E3: search operators over the session history + Twitch chatters list
+
+Brief: `docs/superpowers/specs/2026-11-30-native-chat-batch.md` E3. Code
+`84ba9cee` (search), `4abeb21d` (chatters), `3082d81d` (advisor review
+fixes), plus this docs commit.
+
+- **Facts.** Search before: the selected room's live buffer only (or
+  Combined's merged timeline), oldest first, every match built on every
+  keystroke; `ChatHistoryStore` was read by the user cards only. Its cap
+  is 10k-200k rows (default 50k, `kChatHistoryCapMax` 200,000 - verified:
+  a 210k feed holds 200,000 and trims 10,000), deleted state frozen at
+  eviction. Scan cost over a full 200k history (NAS, debug JIT, 2,000-row
+  slices): plain text ~1.2 ms a slice / 122 ms in all, `from:` +
+  `is:deleted` 32 ms, `has:link` ~11 ms a slice (17 ms worst) / 1.1 s -
+  the URL pattern per row. `is:first-msg`: only Twitch carries the flag
+  (IRC `first-msg` via the sidecar, `user_intro`, the recent-messages
+  backfill); Kick and YouTube models have none. Get Chatters
+  (dev.twitch.tv `reference/chat`, fetched 2026-12-01):
+  `moderator:read:chatters` (already in `kTwitchStreamToolsScopes`),
+  `moderator_id` = the token's user and the broadcaster or a mod, `first`
+  1-1000 (default 100), `after` cursor, `pagination` `{}` on the last
+  page, `total` "can change as you page", list updates "with a delay";
+  400 incl. "the cursor is past the end of the list because users left",
+  401, 403 not a mod, 404; **no 429 documented** (Helix bucket).
+- **Search** (`ChatSearchSheet`): scope = the chat on screen - each room's
+  live buffer, then that room's session history (`ChatSearchScope`;
+  Combined merges its rooms' buffers by time, its history in eviction
+  order). Operators (`lib/utils/chat_search_query.dart`, pure, tested):
+  `from:` (comma list = any, `from:"Big Spender"`, `@` ignored, whole
+  names), `has:link` (the chat's own URL pattern, moved to
+  `chat_url_pattern.dart`), `is:first-msg`, `is:deleted`, plain words as
+  one phrase (the old behaviour), quoted phrases ANDed; `https://…`,
+  `12:30`, `has:emote` stay text. Chips for the operators (✕ takes one
+  out of the field), operator hints while the field is empty, a note
+  when `is:first-msg` can't match (Kick / YouTube, or Combined's other
+  platforms). `ChatHistoryStore.search` (rooms + predicate, newest
+  first, `limit` + `maxScan`, a seq cursor found again by binary search -
+  survives evictions and erases) under `ChatSearchController`: live rows
+  first, then history slices of 500 with a yield once 6 ms are spent,
+  100 matches a page, "Show older matches", "Searching older messages… N
+  looked at", the end line says when the cap dropped older rows.
+  Results while the buffers move: no new rows (a ↻ searches again), the
+  history part stops at the seq it started from (a row evicted after the
+  start isn't listed twice), a live result that gets evicted takes its
+  history entry (Twitch forgets the live delete state with the row),
+  erases drop results, a later purge redraws. **Eviction-frozen state:**
+  `ChatHistoryStore.markDeleted` now lets a Twitch purge (timeout / ban /
+  `clear_user_messages`) and a `message_delete` of an evicted row (the
+  event names its author), and Kick / YouTube bans, reach retained rows -
+  for search and the user card's snapshot (Kick / YouTube cards still
+  draw the model's own flag). A Kick / YouTube single delete of an
+  evicted row stays as it was. Tap: a row still in its buffer (checked
+  at tap time) closes the sheet and jumps there (E1's jump, generalised:
+  `showChatMessageRoom` / `requestJumpTo`, Combined focuses the platform,
+  the WebView ask shared as `confirmNativeChatEngine`); an older one
+  opens the chatter's card over the results.
+- **Chatters:** "Viewers → Chatters…" in the channel mod sheet (own
+  channel and moderated ones, Combined's Twitch tab), "Sign in again for
+  the chatters list" on a token from before the bundle, no row where you
+  can't moderate. `TwitchChattersService` / `TwitchChattersController` /
+  `LiveTwitchChattersBackend` (refreshing token, a 401 refreshes once;
+  room + generation checked after the await; pages deduped by id),
+  `TwitchChattersSheet`: "1,834 in chat", name filter over the loaded
+  rows ("Showing the 1,000 loaded of 1,834 - the filter looks at loaded
+  names only"), Load more, a row opens the user card; empty ("Nobody in
+  chat right now" + the delay), 403 "Not a moderator here", 401 "Sign in
+  again", 429 "Too many requests" + Try again, a stale cursor "People
+  left while the list loaded" + Reload.
+- **Fix found on the way:** `dimmedChatContentSpans` rebuilt a link's
+  `WidgetSpan` without its baseline - every deleted message with a link
+  failed to build (assert; all three platforms). Regression test in
+  `kick_chat_message_row_test`.
+- **Review fixes** (advisor pass, `3082d81d`): a full page with chips
+  overflowed a 320 pt sheet by 29 px (results now take what the header
+  leaves; shot with 130 matches, keyboard up and down); "Show hidden
+  messages" lost its dimming in the rewrite (the Combined search test
+  caught it); a bare `from:` from the hint chip searched the literal
+  text; Combined's merge held a room back behind a row without a time;
+  a room without a key (nothing selected) could call `selectChannel('')`
+  - it opens the card now. Session history copy names search.
+- **Behaviour change:** search reads rows through the mentions view's
+  `contentOf` - YouTube membership / sticker / author-less events no
+  longer match (they did by their display text before; Kick system rows
+  were already left out).
+- **Taste calls:** search scope is the chat on screen (not every
+  buffered room - the user card, which the tap opens, is per room too);
+  results are a snapshot (no rows sliding in under the reader); no long
+  press on results; `from:` matches whole names; chatters filter is
+  local; no chatters entry in the stream info sheet.
+- **Tests:** `chat_search_query_test` (23, replaces
+  `chat_search_helper_test`), `chat_search_controller_test` (14, fake
+  source: paging, slices + frame budget, cancel, double listing,
+  eviction / erase / purge while open, hidden counting),
+  `chat_history_store_test` (+7: search paging, maxScan, rooms, cursor
+  across evictions / erases, markDeleted), store wiring in the Twitch /
+  Kick / YouTube store tests, `chat_search_sheet_test` (+6: hints / chips,
+  live + history pages, `from:` + `is:deleted` on retained rows, Kick
+  first-msg note, card for an old row, jump for a buffered one),
+  `twitch_chatters_test` (19: request, last page `{}`, empty channel,
+  401 retry, 403, 400 with a cursor, 429, controller paging / dedupe /
+  filter / stale answers), `twitch_chatters_sheet_test` (9),
+  `channel_mod_sheet_test` (+3). Shots
+  `tool/widget_shots/chat_search_shots_test.dart` and
+  `chatters_shots_test.dart` (phone, 320 pt, tablet) - looked at,
+  deleted; the empty state sat left on tablet (fixed), the deleted-link
+  crash above came from them.
+- **Deviations:** no 429 is documented for chatters (generic wording);
+  no fresh-context review agent (no background agents on the NAS this
+  run - an advisor pass instead); the 200k timing ran once as a
+  throwaway test, not in the suite; a few single test files ran with
+  plain `flutter test -j 1` to read an error (the gate hides it);
+  `ChatSearchSheet.initialQuery` exists for the shots (usable for a
+  pre-filled search later).
+- **Noticed, not fixed:** a Twitch live result keeps the instance it was
+  found with if the IRC first-msg flag lands after the search (the
+  FIRST MESSAGE frame shows after ↻); Kick `/clear` leaves results
+  listed until ↻; a Kick / YouTube single delete of an evicted row stays
+  as it was at eviction (the events carry no author to find it by).
+- **Device check:**
+  - Search: a long session (or Session history set to 10k and a busy
+    chat) - a word from an hour ago is found below the live rows, "Show
+    older matches" pages, the scan doesn't stutter the sheet (try
+    `has:link`); tap a recent result - the sheet closes and the row
+    flashes; tap an old one - the card opens over the results.
+  - `from:` with a Twitch login and a display name, a YouTube name with
+    spaces in quotes; `is:first-msg` on Twitch (a first-timer's row), the
+    note on Kick / YouTube; Combined with two platforms.
+  - Ban / time out someone whose older messages left the buffer -
+    `from:them is:deleted` lists them, their card shows them deleted
+    (Twitch; Kick / YouTube in search).
+  - Results open while the chat runs fast: rows keep their deleted
+    marks after they leave the buffer; a channel removed meanwhile drops
+    its results.
+  - Chatters: as broadcaster and as a mod in a friend's channel - count
+    near twitch.tv's, filter, Load more past 1,000 in a big channel, a
+    row opens the card; a session from before the update -> "Sign in
+    again for the chatters list"; Combined's Twitch tab; a channel you
+    were just unmodded in -> "Not a moderator here".
+- **Gate** `test/chat`: 2267 passed, 7 skipped, 0 failures, CLEAN (load-flake retries only; run after the review fixes).
+
 ## 2026-12-01 - E2 review fixes (stale vote, short panes, banner slots)
 
 Independent review of E2; each finding verified, fixed, with a test that

@@ -354,6 +354,29 @@ eviction-frozen state Codex flagged). Twitch chatters list
 (`GET /helix/chat/chatters`, paged, mod or broadcaster) from the channel
 mod sheet, tapping opens the user card.
 
+Status: E3 done: `84ba9cee` (search), `4abeb21d` (chatters), `3082d81d`
+(review fixes: 320 pt full page, hidden dimming, bare `from:`,
+untimed merge, keyless room), plus the docs commit. Search covers the chat on screen: live buffer, then the
+session history (`ChatHistoryStore.search`: rooms + predicate, newest
+first, bounded, seq cursor; real cap 200,000 max / 50k default) through
+`ChatSearchController` - 100 matches a page, history slices of 500 under
+a 6 ms frame budget (measured: `has:link` ~11 ms per 2,000 rows), "Show
+older matches". Operators in `chat_search_query.dart` (`from:` incl.
+lists and quoted names, `has:link`, `is:first-msg` - Twitch only, a note
+elsewhere -, `is:deleted`, text, quoted phrases) as chips, hints while
+empty. Eviction-frozen state: open results keep a row's deleted state
+after it leaves the buffer, a row evicted mid-search isn't listed twice,
+and `markDeleted` lets later purges (all platforms) and authored Twitch
+deletes reach retained rows. Tap: buffered -> jump (E1's, generalised to
+`showChatMessageRoom` / `requestJumpTo`), else the user card. Chatters:
+`TwitchChattersService` + controller + sheet behind "Viewers ->
+Chatters…" in the channel mod sheet (CTA on old tokens, hidden for
+non-mods). Also fixed: a deleted message with a link failed to build
+(dimmed `WidgetSpan` lost its baseline). Taste calls: per-chat scope,
+snapshot results, local chatters filter. Deviations: no 429 documented
+for chatters; no fresh-context review agent. Gate `test/chat`:
+2267 passed, 7 skipped, 0 failures, CLEAN (load-flake retries only; run after the review fixes). Changelog 2026-12-01 "E3".
+
 Status: E1 done: `29f47f5b`, `3b0018ff`, `66a9bb71`, `5f6ac42c`,
 `9363c486`, `46cc39ee`, `05df11f6` - `ChatMentionsStore` (GetIt, attaches
 via `_chatStoreCreated`, never creates a store) observes each store's live
@@ -499,3 +522,14 @@ _Items are appended as agents report._
   YouTube combo mention from the Twitch bar - YouTube keeps updating; a
   Twitch delete while the sheet is open dims the row; Combined bar at
   390 pt reads "Combined".
+- **E3 search:** long session - an hour-old word found below the live
+  rows, "Show older matches" pages, `has:link` doesn't stutter; tap a
+  recent result -> row flashes in the chat, an old one -> card over the
+  results; `from:` (login, display name, quoted YouTube name);
+  `is:first-msg` on Twitch, its note on Kick / YouTube; ban someone whose
+  older messages left the buffer -> `from:them is:deleted` lists them;
+  Combined with two platforms.
+- **E3 chatters:** broadcaster and mod in a friend's channel - count near
+  twitch.tv's, filter, Load more past 1,000, row -> card; pre-update
+  session -> "Sign in again for the chatters list"; Combined's Twitch
+  tab; just unmodded -> "Not a moderator here".

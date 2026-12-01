@@ -96,7 +96,13 @@ or Create Poll's 403) gets an explanation and no form. **Predictions**
 `winning_outcome_id` / CANCELED), live through own-channel
 `channel.prediction.begin/progress/lock/end`; a locked one stays in the
 banner ("pick the winner") until resolved or cancelled (Twitch refunds
-after 24 h); its banner sits under the poll's. Chat is
+after 24 h); its banner sits under the poll's. **Chatters** (E3, "Viewers
+→ Chatters…" in the channel mod sheet where you can moderate,
+`dialogs/twitch_chatters_sheet.dart`, `TwitchChattersController` per
+sheet): `GET /helix/chat/chatters` (`moderator:read:chatters`, mods and
+the broadcaster, 1,000 a page with "Load more", total, a name filter over
+the loaded rows - Helix has no search there), a row opens the user card;
+older tokens get "Sign in again for the chatters list". Chat is
 also a **dedicated tab** (`Tabs.Chat` — usable without an OBS session; the
 dashboard pane is removed) and the **streaming-mode dashboard** embeds chat
 as its live co-display surface (floating header overlay via the
@@ -112,8 +118,14 @@ Every store answers
 timeline, see `chatterino-comparison.md`); self-mention/keyword row
 highlighting (`ChatHighlightSelfMention` + `ChatHighlightKeywords`, shared
 matcher in `chat_highlight_helper.dart`), a client-side mute-word filter,
-chat search/filter over each engine's buffered history
-(`ChatSearchSheet`), Chatterino-style extras (`docs/chatterino-comparison.md`:
+chat search over the chat on screen - its live buffer plus the session
+history the cap moved older rows to (`ChatSearchSheet`, E3:
+`ChatSearchController` pages 100 matches newest first and scans
+`ChatHistoryStore.search` in slices under a 6 ms frame budget; operators
+`from:` / `has:link` / `is:first-msg` (Twitch only) / `is:deleted` / text,
+ANDed, parsed by `chat_search_query.dart` and shown as chips; a tap jumps
+to a still-buffered row like the mentions view, else opens the chatter's
+card), Chatterino-style extras (`docs/chatterino-comparison.md`:
 `@user`/emote autocomplete strip, timestamps / zebra rows / readable name
 colors, FFZ + zero-width emotes, highlighted/ignored users, `/regex/`
 entries, censor mode via `ChatFilterSettings`; backfilled history is
