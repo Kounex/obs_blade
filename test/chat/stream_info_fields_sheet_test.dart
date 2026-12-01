@@ -101,16 +101,24 @@ void main() {
   bool switchEnabled(WidgetTester tester, String key) =>
       tester.widget<Switch>(find.byKey(Key(key))).onChanged != null;
 
-  testWidgets('Twitch: tags as chips, the six labels as switches, Mature-'
-      'rated game as a line, branded switch', (tester) async {
+  testWidgets('Twitch: tags as chips; content labels collapsed to one '
+      'summary row (Mature-rated game under it) that opens the six '
+      'switches and closes again; branded switch', (tester) async {
     await pumpSheet(tester);
     expect(find.text('Tags'), findsOneWidget);
     expect(find.byKey(const Key('stream-tag-English')), findsOneWidget);
     expect(find.byKey(const Key('stream-tag-Speedrun')), findsOneWidget);
     expect(find.text('2 / 10'), findsOneWidget);
 
-    expect(find.text('Content labels'), findsOneWidget);
-    expect(find.text('Gambling'), findsOneWidget);
+    expect(find.text('Content labels: Gambling'), findsOneWidget);
+    expect(
+      find.text('Mature-rated game · set by the category'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('stream-info-label-Gambling')), findsNothing);
+    expect(find.byType(Switch), findsOneWidget, reason: 'branded only');
+
+    await tap(tester, 'stream-info-labels-summary');
     expect(find.text('Sexual Themes'), findsOneWidget);
     expect(switchOn(tester, 'stream-info-label-Gambling'), isTrue);
     expect(switchOn(tester, 'stream-info-label-SexualThemes'), isFalse);
@@ -118,9 +126,32 @@ void main() {
     expect(find.text('Mature-rated game'), findsOneWidget);
     expect(find.text('Set by the category'), findsOneWidget);
 
+    await tap(tester, 'stream-info-labels-summary');
+    expect(find.byKey(const Key('stream-info-label-Gambling')), findsNothing);
+
     expect(find.text('Branded content'), findsOneWidget);
     expect(find.text('This stream has branded content'), findsOneWidget);
     expect(switchOn(tester, 'stream-info-branded'), isFalse);
+  });
+
+  testWidgets('an unsaved label change shows in the summary ("not saved", '
+      'what\'s on) - also collapsed; long lists read "N on"', (tester) async {
+    await pumpSheet(tester);
+    expect(find.text('not saved'), findsNothing);
+    await tap(tester, 'stream-info-labels-summary');
+    await tap(tester, 'stream-info-label-ProfanityVulgarity');
+    expect(find.text('Content labels: Gambling, Profanity'), findsOneWidget);
+    expect(find.text('not saved'), findsOneWidget);
+    await tap(tester, 'stream-info-labels-summary');
+    expect(find.text('Content labels: Gambling, Profanity'), findsOneWidget);
+    expect(find.text('not saved'), findsOneWidget);
+
+    await tap(tester, 'stream-info-labels-summary');
+    await tap(tester, 'stream-info-label-ViolentGraphic');
+    expect(find.text('Content labels: 3 on'), findsOneWidget);
+    await tap(tester, 'stream-info-save');
+    expect(find.text('not saved'), findsNothing);
+    expect(find.text('Content labels: 3 on'), findsOneWidget);
   });
 
   testWidgets('add / refuse / remove a tag, switch a label and branded, '
@@ -151,6 +182,7 @@ void main() {
     await tap(tester, 'stream-tag-Speedrun');
     expect(find.byKey(const Key('stream-tag-Speedrun')), findsNothing);
 
+    await tap(tester, 'stream-info-labels-summary');
     await tap(tester, 'stream-info-label-Gambling');
     await tap(tester, 'stream-info-label-ViolentGraphic');
     await tap(tester, 'stream-info-branded');
@@ -237,6 +269,7 @@ void main() {
       'add field', (tester) async {
     await pumpSheet(tester);
     await tap(tester, 'stream-tag-English');
+    await tap(tester, 'stream-info-labels-summary');
     await tap(tester, 'stream-info-label-SexualThemes');
     await tester.enterText(tagInput(), 'half typed');
     await tester.pump();
@@ -251,6 +284,7 @@ void main() {
     tester,
   ) async {
     await pumpSheet(tester);
+    await tap(tester, 'stream-info-labels-summary');
     await tap(tester, 'stream-info-label-SexualThemes');
     final gate = twitch.saveGate = Completer<void>();
     await tester.tap(find.byKey(const Key('stream-info-save')));
@@ -291,6 +325,8 @@ void main() {
     expect(find.byKey(const Key('stream-tag-English')), findsOneWidget);
     expect(find.bySemanticsLabel('Remove tag English'), findsNothing);
     expect(find.byKey(const Key('stream-tags-input')), findsNothing);
+    expect(find.text('Content labels: Gambling'), findsOneWidget);
+    await tap(tester, 'stream-info-labels-summary');
     expect(switchEnabled(tester, 'stream-info-label-Gambling'), isFalse);
     expect(switchEnabled(tester, 'stream-info-branded'), isFalse);
     expect(find.byKey(const Key('stream-info-save')), findsNothing);
@@ -305,7 +341,7 @@ void main() {
     twitch.loadAnswer = const StreamInfoSnapshot(title: 'T', tags: []);
     await pumpSheet(tester);
     expect(find.text('Tags'), findsOneWidget);
-    expect(find.text('Content labels'), findsNothing);
+    expect(find.byKey(const Key('stream-info-labels-summary')), findsNothing);
     expect(find.byKey(const Key('stream-info-branded')), findsNothing);
   });
 
@@ -314,7 +350,7 @@ void main() {
     await pumpSheet(tester, platform: ChatType.Kick);
     expect(find.byKey(const Key('stream-tag-english')), findsOneWidget);
     expect(find.text('1 / 10'), findsOneWidget);
-    expect(find.text('Content labels'), findsNothing);
+    expect(find.byKey(const Key('stream-info-labels-summary')), findsNothing);
     expect(find.byType(Switch), findsNothing);
 
     await tester.enterText(tagInput(), 'just chatting');
@@ -349,7 +385,7 @@ void main() {
     await pumpSheet(tester, platform: ChatType.YouTube);
     expect(find.text('Tags'), findsNothing);
     expect(find.byKey(const Key('stream-tags-input')), findsNothing);
-    expect(find.text('Content labels'), findsNothing);
+    expect(find.byKey(const Key('stream-info-labels-summary')), findsNothing);
     expect(find.byType(Switch), findsNothing);
   });
 }

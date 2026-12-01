@@ -47,6 +47,7 @@ const List<StreamContentLabel> kTwitchContentLabels = [
   StreamContentLabel(
     id: 'DebatedSocialIssuesAndPolitics',
     name: 'Politics and Sensitive Social Issues',
+    shortName: 'Politics',
     description:
         'Discussions or debates about politics or sensitive social issues '
         'such as elections, civic integrity, military conflict, and civil '
@@ -55,6 +56,7 @@ const List<StreamContentLabel> kTwitchContentLabels = [
   StreamContentLabel(
     id: 'DrugsIntoxication',
     name: 'Drugs, Intoxication, or Excessive Tobacco Use',
+    shortName: 'Drugs',
     description:
         'Excessive tobacco glorification or promotion, any marijuana '
         'consumption/use, legal drug and alcohol induced intoxication, '
@@ -70,6 +72,7 @@ const List<StreamContentLabel> kTwitchContentLabels = [
   StreamContentLabel(
     id: 'ProfanityVulgarity',
     name: 'Significant Profanity or Vulgarity',
+    shortName: 'Profanity',
     description:
         'Prolonged, and repeated use of obscenities, profanities, and '
         'vulgarities, especially as a regular part of speech.',
@@ -77,6 +80,7 @@ const List<StreamContentLabel> kTwitchContentLabels = [
   StreamContentLabel(
     id: 'SexualThemes',
     name: 'Sexual Themes',
+    shortName: 'Sexual themes',
     description:
         'Content that focuses on sexualized physical attributes and '
         'activities, sexual topics, or experiences.',
@@ -84,6 +88,7 @@ const List<StreamContentLabel> kTwitchContentLabels = [
   StreamContentLabel(
     id: 'ViolentGraphic',
     name: 'Violent and Graphic Depictions',
+    shortName: 'Violence',
     description:
         'Simulations and/or depictions of realistic violence, gore, '
         'extreme injury, or death.',
@@ -91,6 +96,7 @@ const List<StreamContentLabel> kTwitchContentLabels = [
   StreamContentLabel(
     id: 'MatureGame',
     name: 'Mature-rated game',
+    shortName: 'Mature game',
     description:
         'Games that are rated Mature or less suitable for a younger '
         'audience.',

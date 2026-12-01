@@ -49,7 +49,11 @@ Content Classification Labels (dev.twitch.tv reference), Kick
   unknown - the editor starts empty and says a save replaces the tags on
   Kick. No labels / branded on Kick, none of the three on YouTube.
 - UI: Tags after Category, then (Twitch) Content labels and Branded
-  content, all above Save; locked while saving; a pre-bundle Twitch
+  content, all above Save. Content labels are collapsed by default to
+  one summary row ("Content labels: none" / "Gambling, Profanity" /
+  "3 on" from short names, "not saved" while changed, "Mature-rated game
+  · set by the category" under it); a tap opens / closes the switches
+  (coordinator follow-up); locked while saving; a pre-bundle Twitch
   token sees them read-only. Shots: `tool/widget_shots/
   stream_info_fields_shots_test.dart` (375x667, 320 pt, tablet);
   `stream_info_shots_test.dart` fakes now carry the fields.

@@ -12,6 +12,7 @@ import '../../../../../../stores/views/kick_chat.dart';
 import '../../../../../../types/classes/chat/stream_info.dart';
 import '../../../../../../utils/kick/kick_auth_service.dart';
 import '../../../../../../utils/stream_info/obs_chapter_port.dart';
+import '../../../../../../utils/styling_helper.dart';
 import '../../../../../../utils/stream_info/stream_info_backend.dart';
 import '../../../../../../utils/stream_info/stream_info_controller.dart';
 import '../../../../../../utils/stream_info/twitch_raid_controller.dart';
@@ -96,6 +97,10 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   /// Text typed in the tags' add field, not added yet - Save takes it
   /// along
   bool _tagPending = false;
+
+  /// The content labels' switches are shown (collapsed to one summary
+  /// row by default)
+  bool _labelsExpanded = false;
 
   ChatType get _platform => this.widget.backend.platform;
 
@@ -754,43 +759,134 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     ),
   );
 
-  /// Twitch's content classification labels: a switch per label the
-  /// streamer sets; one the platform sets itself (Mature-rated game, from
-  /// the category) shows as a line when it's on
+  /// Twitch's content classification labels: one summary row (what's
+  /// on, "not saved" while the switches differ from Twitch, the label
+  /// Twitch sets from the category) that opens a switch per label the
+  /// streamer sets
   List<Widget> _contentLabelsSection(
     BuildContext context,
     StreamInfoSnapshot info, {
     required bool editable,
   }) {
     final controller = this._controller;
+    final options = this.widget.backend.contentLabelOptions;
     final on = info.contentLabels ?? const <String>{};
-    return [
-      const ChannelModSectionHeader('Content labels'),
-      ChannelModNote(
-        'Tell viewers what your stream contains - ${this._platform.text} '
-        'shows these on your channel.',
-      ),
-      for (final label in this.widget.backend.contentLabelOptions)
-        if (label.settable)
-          this._switchRow(
-            context,
-            key: Key('stream-info-label-${label.id}'),
-            title: label.name,
-            description: label.description,
-            value: controller.contentLabelsDraft.contains(label.id),
-            onChanged: editable
-                ? (value) => controller.setContentLabel(label.id, value)
-                : null,
-          )
-        else if (on.contains(label.id))
-          ChannelModStatusRow(
-            key: Key('stream-info-label-${label.id}'),
-            icon: CupertinoIcons.info_circle,
-            label: label.name,
-            status: 'Set by the category',
-            active: true,
-          ),
+    final setByPlatform = [
+      for (final label in options)
+        if (!label.settable && on.contains(label.id)) label,
     ];
+    return [
+      const SizedBox(height: AppSpacing.lg),
+      this._labelsSummary(
+        context,
+        summary: contentLabelsSummary(options, controller.contentLabelsDraft),
+        setByPlatform: setByPlatform,
+        pending: controller.contentLabelsChanged,
+      ),
+      if (this._labelsExpanded) ...[
+        const SizedBox(height: AppSpacing.xs),
+        ChannelModNote(
+          'Tell viewers what your stream contains - ${this._platform.text} '
+          'shows these on your channel.',
+        ),
+        for (final label in options)
+          if (label.settable)
+            this._switchRow(
+              context,
+              key: Key('stream-info-label-${label.id}'),
+              title: label.name,
+              description: label.description,
+              value: controller.contentLabelsDraft.contains(label.id),
+              onChanged: editable
+                  ? (value) => controller.setContentLabel(label.id, value)
+                  : null,
+            )
+          else if (on.contains(label.id))
+            ChannelModStatusRow(
+              key: Key('stream-info-label-${label.id}'),
+              icon: CupertinoIcons.info_circle,
+              label: label.name,
+              status: 'Set by the category',
+              active: true,
+            ),
+      ],
+    ];
+  }
+
+  /// The labels' collapsed row - tap to show / hide the switches
+  Widget _labelsSummary(
+    BuildContext context, {
+    required String summary,
+    required List<StreamContentLabel> setByPlatform,
+    required bool pending,
+  }) {
+    final theme = Theme.of(context);
+    final expanded = this._labelsExpanded;
+    return Semantics(
+      button: true,
+      expanded: expanded,
+      child: Pressable(
+        key: const Key('stream-info-labels-summary'),
+        haptic: true,
+        onTap: () => this.setState(() => this._labelsExpanded = !expanded),
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: kMinInteractiveDimensionCupertino,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            color: StylingHelper.lightenDarkenColor(theme.cardColor),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: theme.dividerColor.withValues(alpha: 0.4),
+              width: 0.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                CupertinoIcons.exclamationmark_shield,
+                size: 18.0,
+                color: theme.textTheme.bodyMedium?.color,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Content labels: $summary',
+                      key: const Key('stream-info-labels-summary-text'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    for (final label in setByPlatform)
+                      Text(
+                        '${label.name} · set by the category',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
+              if (pending) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Text('not saved', style: theme.textTheme.bodySmall),
+              ],
+              const SizedBox(width: AppSpacing.xs),
+              Icon(
+                expanded
+                    ? CupertinoIcons.chevron_up
+                    : CupertinoIcons.chevron_down,
+                size: 16.0,
+                color: theme.textTheme.bodySmall?.color,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   List<Widget> _brandedContentSection(

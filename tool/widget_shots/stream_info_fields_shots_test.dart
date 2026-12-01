@@ -110,11 +110,20 @@ void main() {
         sheet(const [ChatType.Twitch]),
         size: size,
       );
+      await show(tester, 'stream-info-labels-summary');
+      await snap('stream_info_fields_labels_collapsed_$suffix');
+      await tester.tap(find.byKey(const Key('stream-info-labels-summary')));
+      await tester.pumpAndSettle();
       await show(tester, 'stream-info-label-DrugsIntoxication');
       await snap('stream_info_fields_labels_$suffix');
       await show(tester, 'stream-info-label-Gambling');
       await tester.tap(find.byKey(const Key('stream-info-label-Gambling')));
       await tester.pumpAndSettle();
+      await show(tester, 'stream-info-labels-summary');
+      await tester.tap(find.byKey(const Key('stream-info-labels-summary')));
+      await tester.pumpAndSettle();
+      await show(tester, 'stream-info-labels-summary');
+      await snap('stream_info_fields_labels_not_saved_$suffix');
       await show(tester, 'stream-info-save');
       await snap('stream_info_fields_branded_save_$suffix');
     });
@@ -172,6 +181,9 @@ void main() {
       );
       await show(tester, 'stream-tag-English');
       await snap('stream_info_fields_readonly_$suffix');
+      await show(tester, 'stream-info-labels-summary');
+      await tester.tap(find.byKey(const Key('stream-info-labels-summary')));
+      await tester.pumpAndSettle();
       await show(tester, 'stream-info-branded');
       await snap('stream_info_fields_readonly_labels_$suffix');
     });

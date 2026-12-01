@@ -192,15 +192,33 @@ class StreamTagRules {
 class StreamContentLabel {
   final String id;
   final String name;
+
+  /// A word or two for one-line summaries ("Profanity"); [name] when null
+  final String? shortName;
   final String description;
   final bool settable;
 
   const StreamContentLabel({
     required this.id,
     required this.name,
+    this.shortName,
     required this.description,
     this.settable = true,
   });
+
+  String get short => this.shortName ?? this.name;
+}
+
+/// The one-line state of the settable labels in [on]: "none", their
+/// short names ("Gambling, Profanity") while that stays short, else "3 on".
+String contentLabelsSummary(List<StreamContentLabel> options, Set<String> on) {
+  final names = [
+    for (final label in options)
+      if (label.settable && on.contains(label.id)) label.short,
+  ];
+  if (names.isEmpty) return 'none';
+  final joined = names.join(', ');
+  return names.length > 2 || joined.length > 28 ? '${names.length} on' : joined;
 }
 
 /// Why a stream info call failed, in the user's terms. Each platform

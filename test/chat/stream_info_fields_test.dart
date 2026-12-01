@@ -335,6 +335,26 @@ void main() {
     });
   });
 
+  test('contentLabelsSummary: none, short names, "N on" when long; '
+      'labels Twitch sets aren\'t counted', () {
+    String summary(Set<String> on) =>
+        contentLabelsSummary(kTwitchContentLabels, on);
+    expect(summary(const {}), 'none');
+    expect(summary(const {'MatureGame'}), 'none');
+    expect(
+      summary(const {'Gambling', 'ProfanityVulgarity'}),
+      'Gambling, Profanity',
+    );
+    expect(
+      summary(const {'SexualThemes', 'DebatedSocialIssuesAndPolitics'}),
+      'Politics, Sexual themes',
+    );
+    expect(
+      summary(const {'Gambling', 'ViolentGraphic', 'DrugsIntoxication'}),
+      '3 on',
+    );
+  });
+
   group('StreamInfoSnapshot.applying', () {
     const before = StreamInfoSnapshot(
       title: 'T',
