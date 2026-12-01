@@ -420,6 +420,16 @@ void main() {
       expect(controller.info?.contentLabels, {'Gambling', 'MatureGame'});
       expect(controller.info?.brandedContent, isFalse);
       expect(controller.info?.title, 'Speedrun night');
+
+      backend
+        ..loadAnswer = full
+        ..markerAnswer = const StreamToolException(StreamToolFailure.notLive);
+      await controller.load();
+      await controller.addMarker('');
+      expect(controller.info?.isLive, isFalse);
+      expect(controller.info?.tags, ['English', 'Speedrun']);
+      expect(controller.info?.contentLabels, {'Gambling', 'MatureGame'});
+      expect(controller.info?.brandedContent, isFalse);
     });
   });
 

@@ -25,8 +25,8 @@ const StreamTagRules kKickTagRules = StreamTagRules(
 ///   slug, stream_title, category {id, name, thumbnail}, stream {is_live,
 ///   custom_tags, ...}}`. Errors 400 / 401 / 403 / 500, body `{data,
 ///   message}`. Whether an offline channel's `stream` (and its
-///   `custom_tags`) is there isn't documented - a missing / null one
-///   leaves the tags unknown.
+///   `custom_tags`) is there isn't documented - a missing / null one,
+///   or an empty list while not live, leaves the tags unknown.
 /// - `PATCH /channels` - `channel:write`; body `stream_title`
 ///   (minLength 1), `category_id` (integer >= 1, so a category can't be
 ///   removed) and / or `custom_tags` (<= 10 strings), "at least one must
@@ -117,7 +117,12 @@ class KickStreamInfoService {
     final row = rows.first as Map;
     final stream = row['stream'];
     final isLive = stream is Map ? stream['is_live'] : null;
-    final tags = stream is Map ? stream['custom_tags'] : null;
+    var tags = stream is Map ? stream['custom_tags'] : null;
+
+    /// Offline, `stream` may be a zero-valued object (the schema's
+    /// example `start_time` is Go's zero time) - an empty list there
+    /// can't be told from "no tags", so it stays unknown
+    if (tags is List && tags.isEmpty && isLive != true) tags = null;
     return StreamInfoSnapshot(
       title: row['stream_title'] is String ? row['stream_title'] as String : '',
       category: _category(row['category']),

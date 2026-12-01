@@ -117,6 +117,13 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
 
   void _onController() {
     final info = this._controller.info;
+
+    /// No info (a session change): what was typed for the old session's
+    /// tags goes too
+    if (info == null) {
+      this._tags.currentState?.clearInput();
+      this._tagPending = false;
+    }
     if (!identical(info, this._filledFrom)) {
       this._filledFrom = info;
       if (this._title.text != this._controller.titleDraft) {
@@ -810,7 +817,19 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   /// refuse stops the save (the editor says why).
   void _save() {
     FocusScope.of(this.context).unfocus();
-    if (!(this._tags.currentState?.commitPending() ?? true)) return;
+    if (!(this._tags.currentState?.commitPending() ?? true)) {
+      /// The reason shows at the tag field - on a phone that's a section
+      /// or two above Save
+      final editor = this._tags.currentContext;
+      if (editor != null) {
+        Scrollable.ensureVisible(
+          editor,
+          alignment: 0.3,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
+      return;
+    }
     this._controller.save();
   }
 

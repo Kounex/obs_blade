@@ -29,10 +29,12 @@ Content Classification Labels (dev.twitch.tv reference), Kick
   to remove), add field + Add, count, the rule's reason for a refused
   tag; plain values in (`tags`, `rules`, `onChanged`), read-only without
   `onChanged`. A tag typed but not added goes along with Save, or stops
-  it with the reason.
+  it with the reason (and scrolls the tag field into view); a session
+  change drops what was typed.
 - **Twitch**: `tags` (<= 10, <= 25 characters, letters / digits of any
-  script - "special characters" isn't defined, Twitch's 400 decides the
-  rest; `[]` removes all), `content_classification_labels` (switches
+  script only - the reference's "no spaces or special characters" read
+  plainly, so `_` / `-` / emoji are refused before sending; `[]` removes
+  all), `content_classification_labels` (switches
   with Twitch's en-US names / descriptions; sent as every settable label
   with `is_enabled`; `MatureGame` comes from the category, shown as
   "Set by the category" and never sent - a 400), `is_branded_content`
@@ -41,7 +43,9 @@ Content Classification Labels (dev.twitch.tv reference), Kick
   the slow-down text. Labels / branded missing from the answer: their
   section isn't shown.
 - **Kick**: `custom_tags` (<= 10, no per-tag rule documented) read from
-  `stream.custom_tags`; a missing / null `stream` leaves the tags
+  `stream.custom_tags`; a missing / null `stream`, or an empty list while
+  not live (the schema's example `start_time` is Go's zero time - an
+  offline `stream` may be a zero-valued object), leaves the tags
   unknown - the editor starts empty and says a save replaces the tags on
   Kick. No labels / branded on Kick, none of the three on YouTube.
 - UI: Tags after Category, then (Twitch) Content labels and Branded
@@ -58,9 +62,11 @@ Content Classification Labels (dev.twitch.tv reference), Kick
 
 **Device check**
 
-- Twitch: add / remove tags and save - twitch.tv shows them; a tag with
-  `_` or `-`, a non-Latin one (e.g. `日本語`) and one AutoMod refuses:
-  note Twitch's real 400 wording; removing every tag clears them.
+- Twitch: add / remove tags and save - twitch.tv shows them; a
+  non-Latin one (e.g. `日本語`) saves; one AutoMod refuses: note Twitch's
+  real 400 wording; removing every tag clears them. Try `_` / `-` in a
+  tag on twitch.tv itself - if it's accepted there, the app's local rule
+  is too strict.
 - Twitch: switch content labels on / off and save - the channel's
   labels on twitch.tv match; a channel in a Mature-rated category shows
   "Mature-rated game · Set by the category" and saving other labels
@@ -69,13 +75,15 @@ Content Classification Labels (dev.twitch.tv reference), Kick
 - Twitch: Branded content on / off - twitch.tv's stream manager matches;
   toggle it several times fast: note Twitch's 409 / 429 text.
 - Kick: tags while live and offline - what `GET /channels` returns
-  offline (does `stream.custom_tags` come back, or the "didn't send"
-  note?); removing every tag (`custom_tags: []` alone) - cleared, or a
+  offline (do the tags come back, or the "didn't send" note? an offline
+  channel with no tags shows the note by design); removing every tag (`custom_tags: []` alone) - cleared, or a
   400 (note Kick's message); a tag with spaces / 30+ characters.
 - Pre-bundle Twitch token: tags as chips without x, switches greyed,
   no Save; the CTA upgrades and they become editable.
 - 320 pt phone: Tags, labels (long descriptions) and Branded content
-  readable, Save reachable; tablet.
+  readable, Save reachable; tablet. With the keyboard up on the title,
+  scroll down to the labels and Save - the sheet doesn't jump back to the
+  title (the widget test needed an unfocus for that).
 
 ## 2026-12-01 - YouTube title edit in the stream info sheet
 

@@ -17,9 +17,10 @@ const int kTwitchMarkerDescriptionMaxLength = 140;
 /// channel may specify a maximum of 10 tags. Each tag is limited to a
 /// maximum of 25 characters and may not be an empty string or contain
 /// spaces or special characters", checked 2026-12-01). "Special
-/// characters" isn't spelled out - letters and digits of any script pass
-/// here (Twitch has tags in every language), anything else Twitch's 400
-/// decides.
+/// characters" isn't spelled out - read plainly: only letters and digits
+/// (of any script - Twitch has tags in every language) pass here;
+/// everything else (`_`, `-`, emoji) is refused before it's sent. If
+/// twitch.tv accepts one of those, this rule is too strict.
 const StreamTagRules kTwitchTagRules = StreamTagRules(
   platform: 'Twitch',
   maxCount: 10,

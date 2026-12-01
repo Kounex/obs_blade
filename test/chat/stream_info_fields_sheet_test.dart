@@ -183,6 +183,56 @@ void main() {
     expect(find.text('Chill'), findsOneWidget, reason: 'now a chip');
   });
 
+  testWidgets('phone-sized: a refused typed tag scrolls the tag field '
+      'back into view with the reason', (tester) async {
+    tester.view
+      ..physicalSize = const Size(375, 667)
+      ..devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      wrap(
+        StreamInfoSheet(
+          platforms: const [ChatType.Twitch],
+          backends: {ChatType.Twitch: twitch},
+          obs: FakeObsChapterPort(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(tagInput());
+    await tester.enterText(tagInput(), 'any%');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('stream-info-save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('stream-tags-problem')).hitTestable(),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('stream-info-save')));
+    await tester.pumpAndSettle();
+    expect(twitch.saves, isEmpty);
+    expect(
+      find.byKey(const Key('stream-tags-problem')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a session change drops a typed-but-not-added tag (no stale '
+      'Discard / Save)', (tester) async {
+    await pumpSheet(tester);
+    await tester.enterText(tagInput(), 'Chill');
+    await tester.pump();
+    expect(find.byKey(const Key('stream-info-discard')), findsOneWidget);
+    twitch.signInAs('user-2');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('stream-tag-English')), findsOneWidget);
+    expect(find.text('Chill'), findsNothing);
+    expect(find.byKey(const Key('stream-info-discard')), findsNothing);
+    await tap(tester, 'stream-info-save');
+    expect(twitch.saves, isEmpty);
+  });
+
   testWidgets('Discard puts tags, labels and branded back and empties the '
       'add field', (tester) async {
     await pumpSheet(tester);

@@ -196,8 +196,9 @@ void main() {
       expect(info.tags, ['english', 'chill']);
     });
 
-    test('offline with a stream object: its tags still count; empty is '
-        'none', () async {
+    test('offline with a stream object: its tags still count; an empty '
+        'list offline is unknown (a zero-valued stream can\'t say), live '
+        'it is none', () async {
       final kept = await read({
         'stream_title': 'Chill',
         'stream': {
@@ -207,11 +208,20 @@ void main() {
       });
       expect(kept.isLive, isFalse);
       expect(kept.tags, ['english']);
-      final none = await read({
+      final offlineEmpty = await read({
         'stream_title': 'Chill',
-        'stream': {'is_live': false, 'custom_tags': <String>[]},
+        'stream': {
+          'is_live': false,
+          'start_time': '0001-01-01T00:00:00Z',
+          'custom_tags': <String>[],
+        },
       });
-      expect(none.tags, isEmpty);
+      expect(offlineEmpty.tags, isNull);
+      final liveEmpty = await read({
+        'stream_title': 'Chill',
+        'stream': {'is_live': true, 'custom_tags': <String>[]},
+      });
+      expect(liveEmpty.tags, isEmpty);
     });
 
     test('no stream, stream null, stream without custom_tags, custom_tags '

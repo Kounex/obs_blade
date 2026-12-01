@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
@@ -115,6 +117,49 @@ void main() {
       await tester.pumpAndSettle();
       await show(tester, 'stream-info-save');
       await snap('stream_info_fields_branded_save_$suffix');
+    });
+
+    testWidgets('twitch saving (locked), refused typed tag on Save, $suffix', (
+      tester,
+    ) async {
+      await harness.shot(
+        tester,
+        'stream_info_fields_saving_base_$suffix',
+        sheet(const [ChatType.Twitch]),
+        size: size,
+      );
+      await show(tester, 'stream-tags-input');
+      await tester.enterText(tagInput(), 'any%');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await show(tester, 'stream-info-save');
+      await tester.tap(find.byKey(const Key('stream-info-save')));
+      await tester.pumpAndSettle();
+      await snap('stream_info_fields_pending_refused_$suffix');
+
+      await tester.enterText(tagInput(), 'Chill');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final gate = twitch.saveGate = Completer<void>();
+      await show(tester, 'stream-info-save');
+      await tester.tap(find.byKey(const Key('stream-info-save')));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      /// The spinner never settles
+      unawaited(
+        Scrollable.ensureVisible(
+          tester.element(find.byKey(const Key('stream-info-branded'))),
+          alignment: 0.5,
+        ),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await snap('stream_info_fields_saving_$suffix');
+      gate.complete();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('twitch read-only (pre-bundle token), $suffix', (tester) async {
