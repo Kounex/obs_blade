@@ -225,6 +225,31 @@ Predictions follow as the second set.
     Twitch channel on screen: no banner, no Poll row.
   - Phone, 320 pt, tablet.
 
+## 2026-12-01 - E1 review fixes
+
+Independent review of `42f209f9..3bf1a6f8`; each finding verified and
+fixed with a test that fails on the old code.
+
+- `7d2b383f` **YouTube stayed paused:** Combined → Twitch mention
+  (`focus(Twitch)` pauses YouTube) → a YouTube mention from the combo
+  (`focus(YouTube)`): `_pauseBackground(except: YouTube)` returned early
+  and `selectChannel` early-exited on the same channel. It resumes YouTube
+  now (Twitch / Kick are never paused).
+- `5c147e3a` **Open sheet missed Twitch deletes:** the rows' rooms were
+  built in the lazy item builder, untracked by the Observer - deletes /
+  clears (only `lifecycleVersion`) never redrew. Built in the Observer
+  body now.
+- `39800651` **Combined bar dropdown:** `Flexible` + `Spacer` gave the type
+  dropdown half the leftover room (~105 pt at 390 pt, not the 160 the
+  follow-up claimed). `Expanded` + `Align` now; width test at 288 / 358 /
+  398, shots at 320 / 390 / 430.
+- Gate `test/chat`: 2181 passed, 7 skipped, 0 failures, CLEAN.
+- **Device check:** Combined (Twitch + YouTube): tap a Twitch mention,
+  then from the Twitch bar's @ a YouTube mention of the combo - YouTube
+  chat keeps updating. With the sheet open, a mod deletes a listed Twitch
+  message - the row dims. Combined bar on a 390 pt phone: "Combined"
+  readable next to @ / shield / options.
+
 ## 2026-12-01 - E1 follow-up: saved engine, 320 pt bar, store wiring
 
 Coordinator follow-up to E1's "noticed" list.

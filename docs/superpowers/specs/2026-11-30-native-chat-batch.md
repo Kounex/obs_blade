@@ -377,6 +377,9 @@ no fresh-context review agent. Gate `test/chat`: 2045 passed, 7 skipped, 0 test 
 engine (WebView asks "Open in native chat?"), @ folds into the options
 at 320 pt (all platforms), `notifyChatStoreCreated` tested; Twitch
 mention colors for off-screen rooms left as is (noted). Gate: 2056 passed, 7 skipped, 0 failures, CLEAN.
+Review fixes 2026-12-01: `7d2b383f` (focus onto YouTube resumes it),
+`5c147e3a` (open sheet follows Twitch deletes), `39800651` (Combined
+dropdown keeps 160 pt). Gate: 2181 passed, 7 skipped, 0 failures, CLEAN.
 
 ## Device check (collected)
 
@@ -492,4 +495,7 @@ _Items are appended as agents report._
   Pick the winner -> payout on twitch.tv, Cancel and refund -> refunds;
   leave one LOCKED, kill + reopen -> still asks for a winner; a poll and a
   prediction at once: both banners above the pin.
-
+- **E1 review fixes:** Combined Twitch + YouTube: Twitch mention, then a
+  YouTube combo mention from the Twitch bar - YouTube keeps updating; a
+  Twitch delete while the sheet is open dims the row; Combined bar at
+  390 pt reads "Combined".
