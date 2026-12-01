@@ -1,10 +1,14 @@
-4.4.0 test build 2 - native chat batch + stream info. Includes everything from 4.3.1 (remote access update prompts, Start OBS wait, pairing hint, relay restart). Full device list: docs/superpowers/specs/2026-11-30-native-chat-batch.md "Device check (collected)".
+4.4.0 test build 3 - native chat batch + stream info. Includes everything from 4.3.1 (remote access update prompts, Start OBS wait, pairing hint, relay restart). Full device list: docs/superpowers/specs/2026-11-30-native-chat-batch.md "Device check (collected)".
 
-NEW IN BUILD 2
-- Activity options: "To thank" switches (Follows, Subs and memberships, Bits / Super Chats / KICKs / tips, Raids, Channel points). Follows on: follows get the heart and swipe, the count includes them; off again: they leave the queue, thanked marks kept; survives a restart. Kick hosts count as Raids.
-- Activity: a row outside the queue (follow with Follows off) has no swipe; tapping it in the person sheet no longer flips a hidden mark.
-- Twitch: @mentions in the history loaded on join show the person's colour (if they chatted) and open their card (also someone who didn't chat: one lookup, then the card). A renamed / banned name: the tap does nothing.
-- Kick stream info with the app missing channel:read: note says it's switched on at Kick, no app update.
+NEW IN BUILD 3
+- Kick + YouTube @mentions: colour (Kick, if they chatted) and the card on tap in the Kick, YouTube and Combined views. Try someone who chatted (card at once), someone who didn't (lookup, then card; YouTube 1 unit per handle), a made-up name ("Couldn't find @name"), a kick.com/@x or youtube.com/@x link (stays a link), a dotted / non-Latin handle, "@name." at a sentence end.
+- Twitch history: unknown name says "Couldn't find @name"; double tap opens one card.
+- Search, mentions sheet, user card history: mention colours only, no tap.
+
+FROM BUILD 2
+- Activity options "To thank" switches; Follows on: heart, swipe, count; off: leave the queue, marks kept; survives a restart. Kick hosts = Raids. A row outside the queue has no swipe.
+- Twitch history @mentions: colour + card on tap.
+- Kick stream info without channel:read: note says it's switched on at Kick.
 
 FIRST
 - Upgrade over the store version: saved connections, chats, settings, Pro kept. Pre-update Twitch / Kick sessions: chat works unchanged; new features ask "Sign in again" and upgrade without reopening.
