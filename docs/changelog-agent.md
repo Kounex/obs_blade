@@ -5,6 +5,29 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-01 - Activity: choose what goes into "To thank"
+
+Owner request while dogfooding 4.4.0: a toggle for which events land in
+the to-thank queue. Activity options (the "..." in the feed header) has a
+"To thank" section with one switch per `ActivityThankGroup`: Follows,
+Subs and memberships, Bits / Super Chats / KICKs / tips (`money`), Raids,
+Channel points. `ActivityKind.thankGroup` maps each kind; hype train and
+`other` are never thanked. Defaults = the old rule, except Kick hosts
+(Kick's raids), now under Raids and so in the queue by default. Stored
+in `SettingsKeys.ActivityThankGroups` (list of names; missing = defaults).
+`ActivityStore.isToThank` / `waitsForThanks` replace every `isBig` check
+(count, "To thank" chip, seen marks, header "Mark N thanked", person
+sheet, row heart / swipe via `ActivityRow.thankable`). Switching a group
+off keeps its rows' thanked marks; switching follows on brings every
+unthanked follow of the last 30 days into the queue (the stream headers'
+"Mark N thanked" clears them). Also: tapping a row in the person sheet
+toggled the hidden thanked flag on non-queue rows (same bug as the
+swipe); it now only toggles queue rows.
+Tests: store group tests, options-switch widget test (save injected via
+`saveThankGroups`: a Hive write from the fake-async zone never finishes
+and `Hive.close()` in tearDown then hangs), settings-box round trip as a
+plain test, mappers host expectation updated.
+
 ## 2026-12-01 - Twitch history @mentions open the right card
 
 Dogfood find on 4.4.0 build 2026120101: @mentions in the history rows

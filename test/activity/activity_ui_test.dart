@@ -162,6 +162,68 @@ void main() {
     expect(store.allEvents.single.thanked, isFalse);
   });
 
+  testWidgets('options "Follows" switch: a follow gets the heart and the '
+      'swipe, the choice is saved', (tester) async {
+    Set<ActivityThankGroup>? saved;
+    await GetIt.instance.unregister<ActivityStore>();
+    await tester.runAsync(store.dispose);
+    store = ActivityStore(
+      persistence: MemoryActivityPersistence(),
+      isProResolver: () => true,
+      relayClient: _NoRelay(),
+      relayEnabledResolver: () => true,
+      attachPlatformStores: false,
+      saveThankGroups: (groups) => saved = groups,
+    );
+    GetIt.instance.registerSingleton<ActivityStore>(store);
+    await tester.runAsync(store.init);
+
+    store.ingest(_event('follow', ActivityKind.follow, actor: 'Follower'));
+    await tester.pumpWidget(_wrap(const ActivityFeed()));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('swipe-follow')), findsNothing);
+
+    /// Fixed pumps: the options sheet never settles (live status line)
+    await tester.tap(find.byKey(const Key('activity-options')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byKey(const Key('activity-thank-follows')));
+    await tester.pump();
+    expect(store.thankGroups, contains(ActivityThankGroup.follows));
+    expect(saved, {...ActivityThankGroup.defaults, ActivityThankGroup.follows});
+    Navigator.of(tester.element(find.byType(ActivityFeed))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.byKey(const ValueKey('swipe-follow')), findsOneWidget);
+    expect(store.toThankCount, 1);
+    await tester.drag(
+      find.textContaining('Follower', findRichText: true),
+      const Offset(300, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(store.allEvents.single.thanked, isTrue);
+  });
+
+  test('to-thank switches round-trip through the settings box', () async {
+    store.setThankGroup(ActivityThankGroup.follows, true);
+    store.setThankGroup(ActivityThankGroup.money, false);
+    await settings().flush();
+    final reloaded = ActivityStore(
+      persistence: MemoryActivityPersistence(),
+      isProResolver: () => true,
+      relayClient: _NoRelay(),
+      relayEnabledResolver: () => true,
+      attachPlatformStores: false,
+    );
+    expect(reloaded.thankGroups, {
+      ActivityThankGroup.follows,
+      ActivityThankGroup.subs,
+      ActivityThankGroup.raids,
+    });
+    await reloaded.dispose();
+  });
+
   testWidgets('to-thank chip filters to unthanked big rows', (tester) async {
     store.ingest(_event('sub', ActivityKind.sub, actor: 'Subber'));
     store.ingest(_event('follow', ActivityKind.follow, actor: 'Follower'));

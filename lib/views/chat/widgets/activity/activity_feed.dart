@@ -540,6 +540,7 @@ class _GroupedList extends StatelessWidget {
         (final ActivityEvent event, final bool isNew) => ActivityRow(
           key: ValueKey(event.id),
           event: event,
+          thankable: this.store.isToThank(event),
           isNew: isNew,
           now: now,
           onThanked: (thanked) => this.store.setThanked(event, thanked),
@@ -568,9 +569,10 @@ class _GroupHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final totals = formatActivityTotals(this.group.totals);
-    final open = this.group.events
-        .where((event) => event.isBig && !event.thanked)
-        .length;
+    final store = activityStoreOrNull();
+    final open = store == null
+        ? 0
+        : this.group.events.where(store.waitsForThanks).length;
     final live = this.group.session?.isOpen ?? false;
     final statusColors =
         Theme.of(context).extension<AppStatusColors>() ??
@@ -759,6 +761,10 @@ class _NewDivider extends StatelessWidget {
 /// stays); tap opens the person's history.
 class ActivityRow extends StatelessWidget {
   final ActivityEvent event;
+
+  /// In the to-thank queue ([ActivityStore.isToThank]): heart / check and
+  /// the swipe
+  final bool thankable;
   final bool isNew;
   final DateTime now;
   final ValueChanged<bool> onThanked;
@@ -770,6 +776,7 @@ class ActivityRow extends StatelessWidget {
   const ActivityRow({
     super.key,
     required this.event,
+    required this.thankable,
     required this.isNew,
     required this.now,
     required this.onThanked,
@@ -786,7 +793,7 @@ class ActivityRow extends StatelessWidget {
     final chatType = chatTypeOf(this.event.platform);
     final detail = activityDetailText(this.event);
     final message = this.event.message;
-    final bool toThank = this.event.isBig && !this.event.thanked;
+    final bool toThank = this.thankable && !this.event.thanked;
 
     final Widget row = Pressable(
       springy: false,
@@ -866,7 +873,7 @@ class ActivityRow extends StatelessWidget {
                   formatActivityAge(this.event.timestamp, now: this.now),
                   style: theme.textTheme.labelSmall,
                 ),
-                if (this.event.isBig) ...[
+                if (this.thankable) ...[
                   const SizedBox(height: AppSpacing.xs),
                   Icon(
                     this.event.thanked
@@ -885,7 +892,7 @@ class ActivityRow extends StatelessWidget {
     );
     // Swipe only where thanking means something: rows outside the to-thank
     // queue (follows, redemptions, ...) have no thanked mark to toggle
-    if (this.compact || !this.event.isBig) return row;
+    if (this.compact || !this.thankable) return row;
 
     return Dismissible(
       key: ValueKey('swipe-${this.event.id}'),

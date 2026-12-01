@@ -576,7 +576,12 @@ enum SettingsKeys {
   /// (`{"recent": [...], "starred": [...]}`, newest first): the last 10
   /// titles saved on any platform plus up to 20 starred ones. Missing /
   /// unreadable = none (`stream_title_history.dart`)
-  StreamTitleHistory;
+  StreamTitleHistory,
+
+  /// [List<String>]: which [ActivityThankGroup]s go into the Activity
+  /// to-thank queue (names); missing = the defaults (everything but
+  /// follows and channel points)
+  ActivityThankGroups;
 
   String get name => const {
     // SettingsKeys.HasUserSeenIntro: 'has-user-seen-intro',
@@ -722,5 +727,6 @@ enum SettingsKeys {
     SettingsKeys.ActivityChatTabSegment: 'activity-chat-tab-segment',
     SettingsKeys.ChatTimeoutPresets: 'chat-timeout-presets',
     SettingsKeys.StreamTitleHistory: 'stream-title-history',
+    SettingsKeys.ActivityThankGroups: 'activity-thank-groups',
   }[this]!;
 }

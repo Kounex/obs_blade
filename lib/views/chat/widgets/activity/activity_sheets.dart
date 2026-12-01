@@ -73,7 +73,7 @@ class _PersonSheet extends StatelessWidget {
               ]
             : store.historyOf(this.event);
         final totals = formatActivityTotals(ActivityTotals.of(history));
-        final open = history.where((e) => e.isBig && !e.thanked).toList();
+        final open = history.where(store.waitsForThanks).toList();
         final now = DateTime.now();
         return BaseSheetScaffold(
           header: Row(
@@ -130,11 +130,16 @@ class _PersonSheet extends StatelessWidget {
                 ActivityRow(
                   key: ValueKey('person-${item.id}'),
                   event: item,
+                  thankable: store.isToThank(item),
                   isNew: false,
                   now: now,
                   compact: true,
                   onThanked: (thanked) => store.setThanked(item, thanked),
-                  onTap: () => store.setThanked(item, !item.thanked),
+
+                  /// Only rows in the to-thank queue have a mark to toggle
+                  onTap: store.isToThank(item)
+                      ? () => store.setThanked(item, !item.thanked)
+                      : () {},
                 ),
             ],
           ),
@@ -144,7 +149,21 @@ class _PersonSheet extends StatelessWidget {
   }
 }
 
-/// Feed options: mark all seen, the Kick relay switch, clear history.
+/// The "To thank" switches, in feed-filter order
+const List<(ActivityThankGroup, IconData, String)> _thankGroupRows = [
+  (ActivityThankGroup.follows, CupertinoIcons.heart, 'Follows'),
+  (ActivityThankGroup.subs, CupertinoIcons.star, 'Subs and memberships'),
+  (
+    ActivityThankGroup.money,
+    CupertinoIcons.money_dollar_circle,
+    'Bits, Super Chats, KICKs and tips',
+  ),
+  (ActivityThankGroup.raids, CupertinoIcons.person_3, 'Raids'),
+  (ActivityThankGroup.points, CupertinoIcons.sparkles, 'Channel points'),
+];
+
+/// Feed options: mark all seen, to-thank switches, the Kick relay switch,
+/// clear history.
 Future<void> showActivityOptionsSheet(BuildContext context) =>
     ModalHandler.showBaseBottomSheet(
       context: context,
@@ -180,6 +199,30 @@ class _OptionsSheet extends StatelessWidget {
                       store.markAllSeen();
                       Navigator.of(context).pop();
                     },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            const ChannelModSectionHeader('To thank'),
+            for (final (group, icon, label) in _thankGroupRows)
+              ChannelModActionRow(
+                key: Key('activity-thank-${group.name}'),
+                icon: icon,
+                label: label,
+                onTap: () => store.setThankGroup(
+                  group,
+                  !store.thankGroups.contains(group),
+                ),
+                trailing: BaseAdaptiveSwitch(
+                  value: store.thankGroups.contains(group),
+                  onChanged: (value) => store.setThankGroup(group, value),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                'What shows a heart, counts under "To thank" and swipes to '
+                'thanked. Rows already marked thanked keep their mark.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             const ChannelModSectionHeader('Kick'),

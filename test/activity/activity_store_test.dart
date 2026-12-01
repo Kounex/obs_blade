@@ -789,4 +789,61 @@ void main() {
       now.toIso8601String(),
     );
   });
+
+  group('to-thank switches', () {
+    test('defaults: subs / money / raids in, follows / points / hype out', () {
+      expect(store.thankGroups, ActivityThankGroup.defaults);
+      for (final (id, kind) in [
+        ('follow', ActivityKind.follow),
+        ('points', ActivityKind.redemption),
+        ('train', ActivityKind.hypeTrain),
+        ('sub', ActivityKind.sub),
+        ('cheer', ActivityKind.cheer),
+        ('raid', ActivityKind.raid),
+      ]) {
+        store.ingest(_event(id, kind: kind, at: now, actor: id));
+      }
+      expect(store.toThankCount, 3);
+      expect(
+        store.allEvents.where(store.isToThank).map((e) => e.id),
+        unorderedEquals(['sub', 'cheer', 'raid']),
+      );
+    });
+
+    test('follows on: they count, filter, swipe-mark and header-mark; '
+        'subs off: out of the queue, thanked marks kept', () {
+      store.ingest(
+        _event('f1', kind: ActivityKind.follow, at: now, actor: 'A'),
+      );
+      store.ingest(
+        _event('f2', kind: ActivityKind.follow, at: now, actor: 'B'),
+      );
+      store.ingest(_event('s1', at: now, actor: 'C'));
+      expect(store.toThankCount, 1);
+
+      store.setThankGroup(ActivityThankGroup.follows, true);
+      expect(store.toThankCount, 3);
+      store.setToThankOnly(true);
+      expect(
+        store.visibleEvents.map((e) => e.id),
+        unorderedEquals(['f1', 'f2', 's1']),
+      );
+      store.markThanked(store.allEvents.where((e) => e.id == 'f1'));
+      expect(store.toThankCount, 2);
+
+      store.setThanked(store.allEvents.firstWhere((e) => e.id == 's1'), true);
+      store.setThankGroup(ActivityThankGroup.subs, false);
+      expect(store.visibleEvents.map((e) => e.id), ['f2']);
+      store.setThankGroup(ActivityThankGroup.subs, true);
+      expect(store.toThankCount, 1, reason: 's1 stays thanked');
+    });
+
+    test('a switched-off group: header "mark thanked" leaves its rows', () {
+      store.ingest(
+        _event('f1', kind: ActivityKind.follow, at: now, actor: 'A'),
+      );
+      store.markThanked(store.allEvents);
+      expect(store.allEvents.single.thanked, isFalse);
+    });
+  });
 }

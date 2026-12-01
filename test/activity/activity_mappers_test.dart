@@ -506,7 +506,10 @@ void main() {
         viewers: 40,
       )!;
       expect(host.kind, ActivityKind.host);
-      expect(host.isBig, isFalse);
+
+      /// Kick's raid: under the Raids to-thank switch (on by default)
+      expect(host.kind.thankGroup, ActivityThankGroup.raids);
+      expect(host.isBig, isTrue);
     });
   });
 }

@@ -47,6 +47,32 @@ enum ActivitySource {
   }
 }
 
+/// One switch in the Activity options' "To thank" section: which rows go
+/// into the to-thank queue.
+enum ActivityThankGroup {
+  follows,
+  subs,
+  money,
+  raids,
+  points;
+
+  bool get defaultOn => switch (this) {
+    ActivityThankGroup.follows || ActivityThankGroup.points => false,
+    _ => true,
+  };
+
+  static Set<ActivityThankGroup> get defaults => {
+    for (final group in values)
+      if (group.defaultOn) group,
+  };
+
+  /// Stored names -> groups (unknown names dropped)
+  static Set<ActivityThankGroup> parse(Iterable<Object?> names) => {
+    for (final group in values)
+      if (names.contains(group.name)) group,
+  };
+}
+
 enum ActivityKind {
   follow,
   sub,
@@ -78,16 +104,33 @@ enum ActivityKind {
     return ActivityKind.other;
   }
 
-  /// Goes into the to-thank queue by default.
-  bool get isBig => switch (this) {
-    ActivityKind.follow ||
-    ActivityKind.redemption ||
-    ActivityKind.host ||
-    /// Nobody to thank - its contributors have their own rows
-    ActivityKind.hypeTrain ||
-    ActivityKind.other => false,
-    _ => true,
+  /// The to-thank switch this kind sits under (Activity options); null =
+  /// never thanked: a hype train has nobody to thank (its contributors
+  /// have their own rows).
+  ActivityThankGroup? get thankGroup => switch (this) {
+    ActivityKind.follow => ActivityThankGroup.follows,
+    ActivityKind.sub ||
+    ActivityKind.resub ||
+    ActivityKind.giftSub ||
+    ActivityKind.member ||
+    ActivityKind.memberMilestone ||
+    ActivityKind.memberGift => ActivityThankGroup.subs,
+    ActivityKind.cheer ||
+    ActivityKind.superChat ||
+    ActivityKind.superSticker ||
+    ActivityKind.kicks ||
+    ActivityKind.tip ||
+    ActivityKind.merch ||
+    ActivityKind.charity => ActivityThankGroup.money,
+
+    /// Kick's raid is called a host
+    ActivityKind.raid || ActivityKind.host => ActivityThankGroup.raids,
+    ActivityKind.redemption => ActivityThankGroup.points,
+    ActivityKind.hypeTrain || ActivityKind.other => null,
   };
+
+  /// Goes into the to-thank queue by default.
+  bool get isBig => this.thankGroup?.defaultOn ?? false;
 
   /// Money (real currency or a platform currency bought with it).
   bool get isMoney => switch (this) {

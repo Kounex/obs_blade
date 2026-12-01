@@ -157,7 +157,11 @@ abstract class _ActivityStore with Store {
     bool Function()? relayEnabledResolver,
     YouTubeOwnActivityPoller? youTubePoller,
     bool attachPlatformStores = true,
-  }) : _youTubePoller = youTubePoller ?? YouTubeOwnActivityPoller(),
+    Set<ActivityThankGroup>? thankGroups,
+    void Function(Set<ActivityThankGroup>)? saveThankGroups,
+  }) : thankGroups = ObservableSet.of(thankGroups ?? _storedThankGroups()),
+       _saveThankGroups = saveThankGroups ?? _storeThankGroups,
+       _youTubePoller = youTubePoller ?? YouTubeOwnActivityPoller(),
        _persistence = persistence ?? HiveActivityPersistence(),
        _isProResolver =
            isProResolver ?? (() => GetIt.instance<ProStore>().isPro),
@@ -202,6 +206,61 @@ abstract class _ActivityStore with Store {
   /// Bumped on every ledger change - the computeds below read it
   @observable
   int revision = 0;
+
+  /// What goes into the to-thank queue (Activity options, one switch per
+  /// group; [SettingsKeys.ActivityThankGroups])
+  final ObservableSet<ActivityThankGroup> thankGroups;
+
+  final void Function(Set<ActivityThankGroup>) _saveThankGroups;
+
+  static void _storeThankGroups(Set<ActivityThankGroup> groups) {
+    try {
+      unawaited(
+        Hive.box(HiveKeys.Settings.name).put(
+          SettingsKeys.ActivityThankGroups.name,
+          [for (final group in groups) group.name],
+        ),
+      );
+    } catch (e) {
+      GeneralHelper.logFailure('Activity: could not save to-thank switches', e);
+    }
+  }
+
+  static Set<ActivityThankGroup> _storedThankGroups() {
+    try {
+      final stored = Hive.box(
+        HiveKeys.Settings.name,
+      ).get(SettingsKeys.ActivityThankGroups.name);
+      if (stored is List) return ActivityThankGroup.parse(stored);
+    } catch (_) {
+      /// Box not open (tests, early start) - the defaults
+    }
+    return ActivityThankGroup.defaults;
+  }
+
+  /// [event] belongs in the to-thank queue (thanked or not)
+  bool isToThank(ActivityEvent event) {
+    final group = event.kind.thankGroup;
+    return group != null && this.thankGroups.contains(group);
+  }
+
+  /// [event] is in the queue and still waits for a thank-you
+  bool waitsForThanks(ActivityEvent event) =>
+      !event.thanked && this.isToThank(event);
+
+  /// Turn one to-thank switch on / off. Rows keep their thanked mark, so
+  /// switching a group back on brings back only the unthanked ones.
+  void setThankGroup(ActivityThankGroup group, bool on) {
+    runInAction(() {
+      if (on) {
+        this.thankGroups.add(group);
+      } else {
+        this.thankGroups.remove(group);
+      }
+      this.revision++;
+    });
+    this._saveThankGroups(Set.of(this.thankGroups));
+  }
 
   @observable
   bool loaded = false;
@@ -336,7 +395,7 @@ abstract class _ActivityStore with Store {
   @computed
   int get toThankCount {
     this.revision;
-    return this._ledger.events.where((e) => e.isBig && !e.thanked).length;
+    return this._ledger.events.where(this.waitsForThanks).length;
   }
 
   /// "New since you last looked" for the feed on screen
@@ -347,7 +406,7 @@ abstract class _ActivityStore with Store {
   List<ActivityEvent> get visibleEvents => [
     for (final event in this.allEvents)
       if (this.filter.matches(event) &&
-          (!this.toThankOnly || (event.isBig && !event.thanked)))
+          (!this.toThankOnly || this.waitsForThanks(event)))
         event,
   ];
 
@@ -1087,7 +1146,7 @@ abstract class _ActivityStore with Store {
   /// "To thank")
   bool _shown(ActivityEvent event) =>
       this.filter.matches(event) &&
-      (!this.toThankOnly || (event.isBig && !event.thanked));
+      (!this.toThankOnly || this.waitsForThanks(event));
 
   /// Leaving the feed: what it could show is seen - rows the filter or
   /// "To thank" hid stay new (the badge / "N new" chip promised them). The
@@ -1159,7 +1218,7 @@ abstract class _ActivityStore with Store {
     var changed = false;
     for (final event in events) {
       final stored = this._ledger[event.id];
-      if (stored == null || !stored.isBig || stored.thanked) continue;
+      if (stored == null || !this.waitsForThanks(stored)) continue;
       final updated = stored.copyWith(thanked: true);
       this._ledger.update(updated);
       unawaited(this._persistence.putEvent(updated));
