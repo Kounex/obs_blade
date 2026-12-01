@@ -320,8 +320,9 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
           kKickOAuthClientId.isNotEmpty && kickUsesExchangeHost()
               ? 'Kick approved the sign-in but left out changing your '
                     'stream info (channel:read, channel:write) - OBS '
-                    'Blade\'s Kick app doesn\'t have that permission yet. '
-                    'Chat works as before; try again after an app update.'
+                    'Blade\'s Kick app doesn\'t have that permission yet '
+                    '(it\'s switched on at Kick, no app update needed). '
+                    'Chat works as before; try again later.'
               : 'Kick approved the sign-in but left out changing your '
                     'stream info. Turn on channel:read and channel:write '
                     'for your app at kick.com/settings/developer, then try '
