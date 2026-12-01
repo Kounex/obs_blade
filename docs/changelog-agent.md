@@ -4,6 +4,40 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E2 review fixes (stale vote, short panes, banner slots)
+
+Independent review of E2; each finding verified, fixed, with a test that
+fails on the old code.
+
+- **Stale vote stuck** (`49c6bce7`): a prediction locked in the app,
+  resolved on twitch.tv while the socket was down, then a newer one ran
+  and ended - every read saw only the newest (ended, never seen running,
+  ignored), so the old one stayed current: "pick the winner", failing
+  actions, no form until a restart (polls alike). Helix lists newest first
+  ("descending order of start time" / "most recent prediction is first",
+  re-checked) and runs one at a time, so `load()` now drops the held vote
+  when the newest is another one or none - only if it's still the one held
+  when the read went out (a begin / create answer meanwhile wins); not
+  marked ended.
+- **Banner slots keyed** (`bd6da57a`): the `Positioned` slots had no keys,
+  so a prediction banner appearing or a result dismissed remounted the
+  expanded poll banner collapsed.
+- **Short panes** (`0734868b`): the slot was bottomless with details
+  capped at 45 % of the screen - in a ~300 pt streaming-mode pane the
+  prediction's Lock / Pick / Cancel under a poll fell off the clipped
+  edge. The slot runs to the pane's bottom (an `Align` keeps taps outside
+  the card for the timeline) and the details take what's left under the
+  line (`Flexible`, scrolling) - the pane bounds it, no separate
+  `LayoutBuilder` needed. Shots (streaming-mode pane, landscape, 320 pt)
+  looked at, deleted.
+- **Gate** `test/chat`: 2186 passed, 7 skipped, 0 failures, CLEAN.
+  Analyze: 0 new issues (564 total, as before E2).
+- **Device check:** streaming mode on a phone with a poll and a
+  prediction running: expand the prediction - Lock / Pick the winner /
+  Cancel reachable; landscape too. Leave a prediction locked, background
+  the app, resolve it on twitch.tv and run + end another one there, come
+  back - the banner clears and the form shows.
+
 ## 2026-12-01 - E2 (2/2): Twitch predictions
 
 Brief: as E2 (1/2). Code `29f6b8ec` (service, controller,
