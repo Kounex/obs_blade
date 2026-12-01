@@ -894,12 +894,31 @@ abstract class _KickChatStore with Store {
     } catch (e) {
       GeneralHelper.logFailure('Kick user fetch failed', e);
     }
-    final ownSlug = identity == null
+    var ownSlug = identity == null
         ? null
         : await this._resolveOwnChannelSlug(
             userId: identity.userId,
             username: identity.name,
           );
+
+    /// A stream tools upgrade replaces a session that already knows who
+    /// the user is: a failed lookup keeps that identity (else "You" and
+    /// the echo-dedup marker vanish until the next full sign-in). A
+    /// different account in the browser brings its own identity.
+    final keepPrevious =
+        upgrade &&
+        previous != null &&
+        (identity == null || identity.userId == previous.userId);
+    if (keepPrevious) {
+      identity ??= previous.userId == null
+          ? null
+          : KickUserIdentity(
+              userId: previous.userId!,
+              name: previous.username,
+              profilePicture: previous.profilePicture,
+            );
+      ownSlug ??= previous.channelSlug;
+    }
     await this._authBox.put(
       KickAuth.kBoxKey,
       KickAuth(

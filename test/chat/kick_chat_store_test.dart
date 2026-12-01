@@ -1360,6 +1360,36 @@ void main() {
         expect(store.streamInfoScopesNotGranted, isFalse);
       });
 
+      test('stream tools upgrade with a failed identity lookup keeps the '
+          'stored identity and own slug', () async {
+        configure();
+        await authBox().put(
+          KickAuth.kBoxKey,
+          validAuth()..channelSlug = 'kicker',
+        );
+        await store.init();
+
+        await store.beginLogin(streamTools: true);
+        authService.exchangeToken = const KickToken(
+          accessToken: 'access-2',
+          refreshToken: 'refresh-2',
+          expiresIn: 3600,
+          scope: kKickSignInScopes,
+        );
+        authService.fetchUserThrows = Exception('Kick 503');
+        final ok = await store.completeLogin(
+          'https://localhost/kick-callback?code=code-1&state=test-state',
+        );
+        expect(ok, isTrue);
+        final stored = authBox().get(KickAuth.kBoxKey);
+        expect(stored?.accessToken, 'access-2');
+        expect(stored?.userId, 9001);
+        expect(stored?.username, 'kicker');
+        expect(stored?.profilePicture, 'https://pic.example/k.png');
+        expect(stored?.channelSlug, 'kicker');
+        expect(store.selfUserId, 9001);
+      });
+
       test('stream tools on demand: asks for both bundles next to the '
           'stored session, which stays signed in until the new tokens '
           'land', () async {

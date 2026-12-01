@@ -672,7 +672,12 @@ bring-your-own apps for good).
   stored and explained ("Kick approved the sign-in but left out changing
   your stream info …", then "Allow stream tools again"). Replacing the
   session revokes the old access token. Leaving the setup sheet half way
-  clears the pending state.
+  clears the pending state. An upgrade whose identity lookup fails
+  (offline blip, Kick 5xx) keeps the stored user id / name / own slug
+  instead of saving nulls (final review 2026-12-01: "You" would have
+  vanished until the next full sign-in). Device check: after a full
+  stream tools grant, send a message and force a refresh ~1 min later -
+  the old-token revoke must not end the new session.
 - **Code:** `KickAuthService.authorizeUrl(session, {scopes})`,
   `KickChatStore.beginLogin({streamTools})` + `streamToolsUpgrade` /
   `streamToolsUpgradeError` (plain MobX `Observable`s, no codegen; the
