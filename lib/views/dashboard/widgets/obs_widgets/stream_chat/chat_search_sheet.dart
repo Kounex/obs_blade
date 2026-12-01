@@ -173,6 +173,11 @@ class _ChatSearchSheetState extends State<ChatSearchSheet> {
             child: NativeChatTextField(
               key: const Key('chat-search-field'),
               controller: this._text,
+
+              /// Quotes are syntax here (`"good game"`, `from:"Big
+              /// Spender"`) - iOS's curly ones would be typed otherwise
+              /// (the parser maps them too)
+              smartQuotesType: SmartQuotesType.disabled,
               onChanged: this._search.setQuery,
               hintText: 'Words, names or from: has:link…',
               prefixIcon: const Icon(CupertinoIcons.search, size: 16.0),

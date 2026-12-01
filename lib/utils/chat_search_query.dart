@@ -117,11 +117,15 @@ class ChatSearchQuery {
       if (token.isOperator) token,
   ];
 
-  static ChatSearchQuery parse(String input) {
+  static ChatSearchQuery parse(String source) {
+    /// Typographic double quotes count as `"` (iOS Smart Punctuation,
+    /// pasted text) - one UTF-16 unit for one, so the chips' ranges into
+    /// [source] hold
+    final input = source.replaceAllMapped(_kTypographicQuotes, (_) => '"');
     final tokens = <ChatSearchToken>[];
     final length = input.length;
     var i = 0;
-    bool isSpace(int at) => input.codeUnitAt(at) <= 0x20;
+    bool isSpace(int at) => _isChatSearchSpace(input.codeUnitAt(at));
 
     /// Index after the quote that closes the one at [open] (the end of
     /// the input when it isn't closed yet - still typing)
@@ -198,7 +202,7 @@ class ChatSearchQuery {
     }
     if (plain.isNotEmpty) phrases.insert(0, plain.join(' ').toLowerCase());
     return ChatSearchQuery._(
-      source: input,
+      source: source,
       tokens: tokens,
       fromNames: fromNames,
       hasLink: hasLink,
@@ -296,6 +300,25 @@ class ChatSearchQuery {
     return true;
   }
 }
+
+/// `“ ” „ ‟` - each one UTF-16 unit, like the `"` it stands for.
+final RegExp _kTypographicQuotes = RegExp('[\u201C\u201D\u201E\u201F]');
+
+/// A separator between query parts: ASCII whitespace / controls and the
+/// Unicode spaces (no-break, en / em / thin..., ideographic U+3000 of
+/// CJK keyboards, line / paragraph separators, BOM).
+bool _isChatSearchSpace(int unit) =>
+    unit <= 0x20 ||
+    unit == 0x85 ||
+    unit == 0xA0 ||
+    unit == 0x1680 ||
+    (unit >= 0x2000 && unit <= 0x200A) ||
+    unit == 0x2028 ||
+    unit == 0x2029 ||
+    unit == 0x202F ||
+    unit == 0x205F ||
+    unit == 0x3000 ||
+    unit == 0xFEFF;
 
 /// A name as `from:` compares it: trimmed, lower-cased, without a
 /// leading `@` (YouTube handles, a typed `from:@name`).

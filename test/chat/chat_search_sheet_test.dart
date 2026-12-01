@@ -184,6 +184,23 @@ void main() {
     expect(rendered, isNot(contains('Other')));
   });
 
+  testWidgets('the field types straight quotes (iOS Smart Punctuation '
+      'off for search only)', (tester) async {
+    GetIt.instance.registerSingleton<TwitchChatStore>(
+      TwitchChatStore(ircSidecarFactory: (_) => FakeSilentIrcSidecar()),
+    );
+    await tester.pumpWidget(
+      wrap(const ChatSearchSheet(chatType: ChatType.Twitch)),
+    );
+    final field = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('chat-search-field')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(field.smartQuotesType, SmartQuotesType.disabled);
+  });
+
   testWidgets('no matches shows the empty state', (tester) async {
     final store = TwitchChatStore(
       ircSidecarFactory: (_) => FakeSilentIrcSidecar(),

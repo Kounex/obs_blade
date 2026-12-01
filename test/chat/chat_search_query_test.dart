@@ -162,4 +162,37 @@ void main() {
       expect(only.without(only.operators.single), '');
     });
   });
+
+  /// Review 2026-12-01: iOS Smart Punctuation types curly quotes, CJK
+  /// keyboards an ideographic space - both broke quoted queries.
+  group('typed on a phone', () {
+    test('curly and low-9 quotes work like "', () {
+      expect(hit('“good game”', msg('that was a good game')), isTrue);
+      expect(hit('„good game“', msg('that was a good game')), isTrue);
+      expect(hit('‟good” “lost”', msg('good game')), isFalse);
+      final query = ChatSearchQuery.parse('from:“Big Spender” thanks');
+      expect(query.operators.single.names, ['big spender']);
+      expect(query.matches(msg('thanks!', authors: ['Big Spender'])), isTrue);
+    });
+
+    test('the chips keep their ranges in the typed text', () {
+      const typed = '“gg” from:“Big Spender” is:deleted';
+      final query = ChatSearchQuery.parse(typed);
+      expect(query.source, typed);
+      expect(query.without(query.operators.first), '“gg” is:deleted');
+    });
+
+    test('Unicode spaces separate parts', () {
+      for (final space in ['　', ' ', ' ', ' ']) {
+        final query = ChatSearchQuery.parse('from:viewer${space}is:deleted');
+        expect(
+          query.operators,
+          hasLength(2),
+          reason: space.codeUnits.first.toRadixString(16),
+        );
+        expect(query.matches(msg('x', deleted: true)), isTrue);
+      }
+      expect(hit('good　game', msg('good game')), isTrue);
+    });
+  });
 }

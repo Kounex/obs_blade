@@ -39,6 +39,11 @@ class NativeChatTextField extends StatelessWidget {
   /// When false, skip the Material optical nudge (rare — prefer default).
   final bool applyOpticalOffset;
 
+  /// Null keeps the platform default (iOS Smart Punctuation on: curly
+  /// quotes). A field whose text is parsed - chat search's quoted phrases
+  /// and `from:"name"` - turns it off; the chat input keeps it.
+  final SmartQuotesType? smartQuotesType;
+
   const NativeChatTextField({
     super.key,
     this.controller,
@@ -59,6 +64,7 @@ class NativeChatTextField extends StatelessWidget {
     this.keyboardType,
     this.inputFormatters,
     this.applyOpticalOffset = true,
+    this.smartQuotesType,
   });
 
   @override
@@ -90,6 +96,7 @@ class NativeChatTextField extends StatelessWidget {
       textInputAction: this.textInputAction,
       keyboardType: this.keyboardType,
       inputFormatters: this.inputFormatters,
+      smartQuotesType: this.smartQuotesType,
       onChanged: this.onChanged,
       onSubmitted: this.onSubmitted,
       style: Theme.of(context).textTheme.bodyMedium,
