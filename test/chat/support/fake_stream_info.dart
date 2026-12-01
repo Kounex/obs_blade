@@ -88,8 +88,14 @@ class FakeStreamInfoBackend implements StreamInfoBackend {
       ? StreamCategoryInput.list
       : StreamCategoryInput.search;
 
+  /// Like the real backends: YouTube refuses `<` / `>`, the others have
+  /// no rule beyond the length
   @override
-  String? titleRuleProblem(String title) => null;
+  String? titleRuleProblem(String title) =>
+      this.platform == ChatType.YouTube &&
+          (title.contains('<') || title.contains('>'))
+      ? 'YouTube titles can\'t contain < or >'
+      : null;
 
   @override
   StreamTagRules? get tagRules => switch (this.platform) {

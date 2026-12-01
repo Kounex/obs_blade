@@ -382,40 +382,62 @@ class CombinedPlatformTab extends StatelessWidget {
                   : Theme.of(context).dividerColor.withValues(alpha: 0.6),
             ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Opacity(
-                opacity: this.blocked ? 0.5 : 1.0,
 
-                /// The badge's own box would vanish on the brand fill
-                child: this.selected
-                    ? Icon(this.platform.icon, size: 14.0, color: onBrand)
-                    : CombinedPlatformBadge(platform: this.platform),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              if (this.blocked) ...[
-                Icon(
-                  CupertinoIcons.lock_fill,
-                  size: 11.0,
-                  color: foreground.withValues(alpha: 0.8),
+          /// Too narrow for the badge and the whole name (four tabs on a
+          /// 320 pt phone): the name wins, the badge goes
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final style = Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: foreground,
+                fontWeight: this.selected ? FontWeight.w700 : FontWeight.w500,
+              );
+              final name = TextPainter(
+                text: TextSpan(
+                  text: this.label,
+                  style: style?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(width: AppSpacing.xs / 2),
-              ],
-              Flexible(
-                child: Text(
-                  this.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: foreground,
-                    fontWeight: this.selected
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                maxLines: 1,
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout();
+              final lock = this.blocked ? 11.0 + AppSpacing.xs / 2 : 0.0;
+              final badge =
+                  16.0 + AppSpacing.xs + lock + name.width <=
+                  constraints.maxWidth;
+              name.dispose();
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (badge) ...[
+                    Opacity(
+                      opacity: this.blocked ? 0.5 : 1.0,
+
+                      /// The badge's own box would vanish on the brand fill
+                      child: this.selected
+                          ? Icon(this.platform.icon, size: 14.0, color: onBrand)
+                          : CombinedPlatformBadge(platform: this.platform),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
+                  if (this.blocked) ...[
+                    Icon(
+                      CupertinoIcons.lock_fill,
+                      size: 11.0,
+                      color: foreground.withValues(alpha: 0.8),
+                    ),
+                    const SizedBox(width: AppSpacing.xs / 2),
+                  ],
+                  Flexible(
+                    child: Text(
+                      this.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
                   ),
-                ),
-              ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ),

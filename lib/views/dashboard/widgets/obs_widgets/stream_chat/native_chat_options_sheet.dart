@@ -97,6 +97,13 @@ Future<void> showNativeChatOptionsSheet(
   },
 );
 
+/// "Twitch, Kick and YouTube"
+String _platformList(List<ChatType> platforms) {
+  final names = [for (final platform in platforms) platform.text];
+  if (names.length < 2) return names.join();
+  return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+}
+
 /// The sheet for [page] (not root / search) - [platform] is the one the
 /// platform pages (emotes, badges, event messages) are for.
 Widget _optionsPage(
@@ -514,9 +521,23 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
         final selected = platforms.contains(this._tab)
             ? this._tab!
             : platforms.first;
+        final streamInfo = streamInfoPlatformsFor(ChatType.Combined);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            /// Several own sources: the stream info sheet's "All" tab (one
+            /// title everywhere) - a platform's own row stays on its tab
+            if (streamInfo.length > 1)
+              this._navRow(
+                context,
+                key: const Key('options-stream-info-all'),
+                label: 'Stream info',
+                subtitle:
+                    'One title for ${_platformList(streamInfo)}, and each '
+                    'platform\'s own',
+                onTap: () =>
+                    this._open(_OptionsPage.streamInfo, tab: ChatType.Combined),
+              ),
             const ChannelModSectionHeader('Per platform'),
             const SizedBox(height: AppSpacing.xs),
             Row(

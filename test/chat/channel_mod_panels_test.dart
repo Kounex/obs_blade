@@ -472,6 +472,30 @@ void main() {
       expect(find.text('Subs, gifts, and host notices'), findsOneWidget);
     });
 
+    testWidgets('Stream info for all own sources: one row above the tabs '
+        'opens the sheet on "All"; Back returns to the options', (
+      tester,
+    ) async {
+      await tester.pumpWidget(sheet());
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          RegExp(r'^One title for (Kick and YouTube|YouTube and Kick), and'),
+        ),
+        findsOneWidget,
+      );
+      await tapVisible(
+        tester,
+        find.byKey(const Key('options-stream-info-all')),
+      );
+      expect(find.text('Stream info'), findsOneWidget);
+      expect(find.byKey(const Key('stream-info-tab-Combined')), findsOneWidget);
+      expect(find.byKey(const Key('stream-info-all-title')), findsOneWidget);
+      await tapVisible(tester, find.byIcon(CupertinoIcons.chevron_back));
+      expect(find.byKey(const Key('options-stream-info-all')), findsOneWidget);
+    });
+
     testWidgets('YouTube\'s own sheet: the same split, setup in its section', (
       tester,
     ) async {

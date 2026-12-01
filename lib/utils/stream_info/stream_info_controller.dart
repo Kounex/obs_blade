@@ -121,8 +121,8 @@ class StreamInfoController extends ChangeNotifier {
 
   /// Follows the session: on sign-in / sign-out / another account / a
   /// scope upgrade the panel's state is reset and reloaded. Called by the
-  /// panel whenever the platform store's auth state changes (and once at
-  /// start).
+  /// sheet (which owns the controller) whenever the platform store's auth
+  /// state changes (and once at start).
   void syncSession() {
     final key = '${this.backend.sessionKey}|${this.access.name}';
     if (key == this._syncedFor) return;
@@ -503,6 +503,59 @@ class StreamInfoController extends ChangeNotifier {
     }
     this.saving = false;
     this._notify();
+  }
+
+  /// Whether [saveTitle] would send [title]: signed in with the scopes,
+  /// loaded, not saving, [title] within this platform's rules and not
+  /// the title it has already
+  bool canSaveTitle(String title) =>
+      this.canEdit &&
+      this.info != null &&
+      !this.saving &&
+      this.titleProblemFor(title) == null &&
+      title.trim() != this.info!.title;
+
+  /// Saves [title] alone (the sheet's "All" tab): the title draft becomes
+  /// [title] and one edit with only the title goes out - whatever else is
+  /// drafted on this tab (category, tags, labels, description) stays a
+  /// draft and isn't sent. Returns null when the platform took it (also
+  /// when the sheet closed or the session changed meanwhile - it's
+  /// recorded in the history either way), the platform's refusal
+  /// otherwise (kept in [saveError] too, the draft stays). Sends nothing
+  /// and returns null unless [canSaveTitle] - callers check it first.
+  Future<StreamToolException?> saveTitle(String title) async {
+    final info = this.info;
+    if (!this.canSaveTitle(title) || info == null) return null;
+    final epoch = this._epoch;
+    final session = this.backend.sessionKey;
+    final edit = StreamInfoEdit(title: title.trim());
+    this
+      ..titleDraft = edit.title!
+      ..saving = true
+      ..saveError = null
+      ..saved = false;
+    this._notify();
+    try {
+      await this.backend.save(edit);
+      unawaited(this.titleHistory.record(edit.title!));
+      if (!this._current(epoch, session)) return null;
+
+      /// Only the title is new; the other drafts compare against the
+      /// rest of [info], unchanged - still dirty when they were
+      this
+        ..info = (this.info ?? info).applying(edit)
+        ..saved = !this.isDirty;
+    } on StreamToolException catch (e) {
+      if (!this._current(epoch, session)) return e;
+      this.saveError = e;
+      this._log('stream title save failed', e);
+      this.saving = false;
+      this._notify();
+      return e;
+    }
+    this.saving = false;
+    this._notify();
+    return null;
   }
 
   /// Category search for [text] (the panel debounces). Fewer than two

@@ -4,7 +4,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
-import 'package:mobx/mobx.dart';
 
 import '../../../../../../models/enums/chat_type.dart';
 import '../../../../../../shared/design/design.dart';
@@ -47,30 +46,79 @@ class StreamInfoActionRow extends StatelessWidget {
   );
 }
 
+/// The stream info sheet's Save pill in [accent] (a platform's brand
+/// color; the "All" tab's neutral one): a spinner while [saving], dimmed
+/// while [onTap] is null.
+class StreamInfoSaveButton extends StatelessWidget {
+  final Color accent;
+  final bool saving;
+  final VoidCallback? onTap;
+
+  const StreamInfoSaveButton({
+    super.key,
+    required this.accent,
+    required this.saving,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final onAccent =
+        ThemeData.estimateBrightnessForColor(this.accent) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    return Pressable(
+      haptic: true,
+      onTap: this.onTap,
+      child: Opacity(
+        opacity: this.onTap != null || this.saving ? 1.0 : 0.4,
+        child: Container(
+          constraints: const BoxConstraints(
+            minWidth: 96.0,
+            minHeight: kMinInteractiveDimensionCupertino,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: this.accent,
+            borderRadius: AppRadius.pill,
+          ),
+          child: this.saving
+              ? CupertinoActivityIndicator(color: onAccent)
+              : Text(
+                  'Save',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: onAccent,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// One platform's stream info: the own channel's title, category (a
 /// search, or YouTube's list picker) and the extra fields its backend
 /// supports - description (YouTube), tags (all three), content labels
 /// and branded content (Twitch) - edited and saved together, and on
-/// Twitch the marker action. State lives in a
-/// [StreamInfoController]; the panel follows the platform store's sign-in
-/// state (a sign-in that lands while the sheet is open reloads it).
+/// Twitch the marker action. State lives in [controller], owned by the
+/// sheet (it follows the platform store's sign-in state there - a
+/// sign-in that lands while the sheet is open reloads it; the "All" tab
+/// works on the same controller).
 class StreamInfoPanel extends StatefulWidget {
-  final StreamInfoBackend backend;
+  final StreamInfoController controller;
 
   /// The chat view - Kick's setup sheet opens there after this sheet pops
   final BuildContext? hostContext;
-
-  /// OBS for the marker's recording chapter (the live session when null)
-  final ObsChapterPort? obs;
 
   /// The app-lived raid state (Twitch only); null hides the raid part
   final TwitchRaidController? raid;
 
   const StreamInfoPanel({
     super.key,
-    required this.backend,
+    required this.controller,
     this.hostContext,
-    this.obs,
     this.raid,
   });
 
@@ -79,15 +127,11 @@ class StreamInfoPanel extends StatefulWidget {
 }
 
 class _StreamInfoPanelState extends State<StreamInfoPanel> {
-  late final StreamInfoController _controller = StreamInfoController(
-    this.widget.backend,
-    obs: this.widget.obs,
-  );
+  StreamInfoController get _controller => this.widget.controller;
   final TextEditingController _title = TextEditingController();
   final TextEditingController _description = TextEditingController();
   final TextEditingController _marker = TextEditingController();
   final TextEditingController _search = TextEditingController();
-  ReactionDisposer? _sessionReaction;
   Timer? _searchDebounce;
 
   final GlobalKey<StreamTagsEditorState> _tags =
@@ -104,22 +148,42 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
   /// YouTube's category list is open under the category row
   bool _categoryOpen = false;
 
-  ChatType get _platform => this.widget.backend.platform;
+  StreamInfoBackend get _backend => this._controller.backend;
+
+  ChatType get _platform => this._backend.platform;
 
   @override
   void initState() {
     super.initState();
     this._controller.addListener(this._onController);
 
-    /// The scope getters are plain reads of the stored token; the
-    /// session key / access read the store's observable auth state, so a
-    /// sign-in / sign-out / scope upgrade with the sheet open re-runs this
-    this._sessionReaction = reaction<String>(
-      (_) =>
-          '${this.widget.backend.sessionKey}|${this.widget.backend.access.name}',
-      (_) => this._controller.syncSession(),
-      fireImmediately: true,
-    );
+    /// The controller may have loaded already (it's the sheet's)
+    this._syncFields();
+  }
+
+  @override
+  void didUpdateWidget(StreamInfoPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != this.widget.controller) {
+      oldWidget.controller.removeListener(this._onController);
+      this.widget.controller.addListener(this._onController);
+      this._syncFields();
+    }
+  }
+
+  /// The fields follow their drafts: typing makes them equal (nothing
+  /// to do), a reload, save or Discard changes the draft and refills
+  /// the field
+  void _syncFields() {
+    if (this._title.text != this._controller.titleDraft) {
+      this._title.text = this._controller.titleDraft;
+    }
+    if (this._description.text != this._controller.descriptionDraft) {
+      this._description.text = this._controller.descriptionDraft;
+    }
+    if (this._controller.query.isEmpty && this._search.text.isNotEmpty) {
+      this._search.clear();
+    }
   }
 
   void _onController() {
@@ -131,29 +195,16 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       this._tags.currentState?.clearInput();
       this._tagPending = false;
     }
-
-    /// The fields follow their drafts: typing makes them equal (nothing
-    /// to do), a reload, save or Discard changes the draft and refills
-    /// the field
-    if (this._title.text != this._controller.titleDraft) {
-      this._title.text = this._controller.titleDraft;
-    }
-    if (this._description.text != this._controller.descriptionDraft) {
-      this._description.text = this._controller.descriptionDraft;
-    }
-    if (this._controller.query.isEmpty && this._search.text.isNotEmpty) {
-      this._search.clear();
-    }
+    this._syncFields();
     if (this.mounted) this.setState(() {});
   }
 
   @override
   void dispose() {
-    this._sessionReaction?.call();
     this._searchDebounce?.cancel();
-    this._controller
-      ..removeListener(this._onController)
-      ..dispose();
+
+    /// The sheet disposes the controller
+    this._controller.removeListener(this._onController);
     this._title.dispose();
     this._description.dispose();
     this._marker.dispose();
@@ -325,7 +376,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       ];
     }
     final editable = controller.canEdit && !controller.saving;
-    final max = this.widget.backend.titleMaxLength;
+    final max = this._backend.titleMaxLength;
     final length = controller.titleDraft.trim().length;
     final textColors =
         Theme.of(context).extension<AppTextColors>() ?? AppTextColors.standard;
@@ -384,14 +435,14 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       ),
       if (controller.supportsDescription)
         ...this._descriptionSection(context, editable: editable),
-      if (this.widget.backend.categoryInput != StreamCategoryInput.none) ...[
+      if (this._backend.categoryInput != StreamCategoryInput.none) ...[
         const ChannelModSectionHeader('Category'),
-        if (this.widget.backend.categoryInput == StreamCategoryInput.list)
+        if (this._backend.categoryInput == StreamCategoryInput.list)
           ...this._categoryPicker(context, info, editable: editable)
         else
           ...this._categorySection(context, info, editable: editable),
       ],
-      if (this.widget.backend.tagRules case final rules?) ...[
+      if (this._backend.tagRules case final rules?) ...[
         const ChannelModSectionHeader('Tags'),
         StreamTagsEditor(
           key: this._tags,
@@ -419,12 +470,12 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
       if (controller.supportsBrandedContent)
         ...this._brandedContentSection(context, editable: editable),
       if (controller.canEdit) ...this._saveSection(context),
-      if (this.widget.backend.supportsMarkers && controller.canEdit)
+      if (this._backend.supportsMarkers && controller.canEdit)
         ...this._markerSection(context, info),
 
       /// No platform marker (Kick / YouTube): the OBS chapter on its own
       /// - it needs no platform permission
-      if (!this.widget.backend.supportsMarkers) this._chapterSection(context),
+      if (!this._backend.supportsMarkers) this._chapterSection(context),
 
       ?this._raidSection(info.isLive),
     ];
@@ -720,7 +771,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     required bool editable,
   }) {
     final controller = this._controller;
-    final max = this.widget.backend.descriptionMaxBytes;
+    final max = this._backend.descriptionMaxBytes;
     final bytes = controller.descriptionBytes;
     final problem = controller.descriptionProblem;
     final textColors =
@@ -947,7 +998,7 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
     required bool editable,
   }) {
     final controller = this._controller;
-    final options = this.widget.backend.contentLabelOptions;
+    final options = this._backend.contentLabelOptions;
     final on = info.contentLabels ?? const <String>{};
     final setByPlatform = [
       for (final label in options)
@@ -1157,44 +1208,11 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
               onTap: this._discard,
             ),
           const Spacer(),
-          Pressable(
+          StreamInfoSaveButton(
             key: const Key('stream-info-save'),
-            haptic: true,
+            accent: accent,
+            saving: controller.saving,
             onTap: canSave ? this._save : null,
-            child: Opacity(
-              opacity: canSave || controller.saving ? 1.0 : 0.4,
-              child: Container(
-                constraints: const BoxConstraints(
-                  minWidth: 96.0,
-                  minHeight: kMinInteractiveDimensionCupertino,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: AppRadius.pill,
-                ),
-                child: controller.saving
-                    ? CupertinoActivityIndicator(
-                        color:
-                            ThemeData.estimateBrightnessForColor(accent) ==
-                                Brightness.dark
-                            ? Colors.white
-                            : Colors.black,
-                      )
-                    : Text(
-                        'Save',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color:
-                              ThemeData.estimateBrightnessForColor(accent) ==
-                                  Brightness.dark
-                              ? Colors.white
-                              : Colors.black,
-                        ),
-                      ),
-              ),
-            ),
           ),
         ],
       ),
