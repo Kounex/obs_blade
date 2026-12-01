@@ -454,7 +454,8 @@ each; one review for the batch.
     digits of any script (the reference's "special characters" read
     plainly); an unknown tag list (Kick without `stream`, or an empty one
     offline) is editable with a "replaces" note, unknown labels /
-    branded hide their section; Twitch 409 maps to `invalid`.
+    branded hide their section; Twitch 409 maps to `invalid`. Content
+    labels collapsed to a summary row by default (`4037c561`).
     Offline Kick `stream` shape and clearing via `custom_tags: []` are
     device checks.
 - **F3 - more fields, YouTube.** On the existing round trip (one
