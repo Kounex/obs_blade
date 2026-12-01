@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,6 +85,31 @@ void main() {
       expect(youTube.categoryLists, 2);
       expect(controller.categoryOptionsError, isNull);
       expect(controller.categoryName(loaded.category!), 'Gaming');
+      controller.dispose();
+    });
+
+    test('a new session (sign-in with the sheet open) asks again after a '
+        'failed list; a list that arrived is kept', () async {
+      youTube.categoriesAnswer = const StreamToolException(
+        StreamToolFailure.failed,
+      );
+      final controller = StreamInfoController(youTube)..syncSession();
+      await pumpEventQueue();
+      expect(controller.categoryOptionsError, isNotNull);
+      youTube.categoriesAnswer = const [
+        StreamCategory(id: '20', name: 'Gaming'),
+      ];
+      youTube.signInAs('UCother');
+      controller.syncSession();
+      await pumpEventQueue();
+      expect(youTube.categoryLists, 2);
+      expect(controller.categoryOptionsError, isNull);
+      expect(controller.categoryName(loaded.category!), 'Gaming');
+
+      youTube.signInAs('UCown');
+      controller.syncSession();
+      await pumpEventQueue();
+      expect(youTube.categoryLists, 2);
       controller.dispose();
     });
 
@@ -189,6 +216,16 @@ void main() {
       expect(categoryText(tester), 'Gaming');
       expect(youTube.categoryLists, 1);
       expect(find.byKey(const Key('stream-info-category-24')), findsNothing);
+    });
+
+    testWidgets('while the list is out the row says so - never the raw '
+        'id', (tester) async {
+      final gate = youTube.categoriesGate = Completer<void>();
+      await pumpSheet(tester);
+      expect(categoryText(tester), 'Loading category…');
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(categoryText(tester), 'Gaming');
     });
 
     testWidgets('category picker: opens the list with the current one '

@@ -138,7 +138,10 @@ class StreamInfoController extends ChangeNotifier {
       ..searchError = null
       ..markerRunning = false
       ..markerOutcome = null
-      ..checkingLive = false;
+      ..checkingLive = false
+      /// The category list stays (region, not account); a failure is
+      /// asked again with the new session's first load
+      ..categoryOptionsError = null;
     if (this.canRead) {
       this.load();
     } else {

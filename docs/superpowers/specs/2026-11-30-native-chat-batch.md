@@ -466,7 +466,9 @@ each; one review for the batch.
   `videoCategories.list?part=snippet&regionCode=<device country, US
   fallback>&hl=<device language>` (1 unit, once per sheet, only
   `assignable`), not a search.
-  - **Done `797bcd49`, `5ebb5ebc`** (agent) + the docs commit:
+  - **Done `797bcd49`, `5ebb5ebc`, docs `dc6167fb`** + a follow-up
+    (row reads "Loading category…" while the list is out, a new session
+    re-asks after a failed list) (agent):
     `StreamCategoryInput` (none / search / list) replaces
     `supportsCategory`; `listCategories()`, `descriptionMaxBytes`,
     `descriptionProblem` on the backend; `StreamTagRules.maxTotal` /
@@ -482,8 +484,8 @@ each; one review for the batch.
     with US + YouTube's default language; `hl` = the device's bare
     language code. Also fixed: Discard left the typed title in the
     field. Deviation: no fresh-context review agent (batch review).
-    Gate (12 stream info / YouTube / mod panel files): 200 passed, 0
-    failures, CLEAN (load-flake retries only).
+    Gate (12 stream info / YouTube / mod panel files): 202 passed, 0
+    failures, CLEAN (load-flake retries only; not all of `test/chat`).
 - **F4 - recent and saved titles.** Local only (settings box, new key):
   the last 10 saved titles (any platform, deduped, newest first) plus
   starred ones; a picker next to the title field fills the draft (not

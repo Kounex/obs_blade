@@ -779,9 +779,16 @@ class _StreamInfoPanelState extends State<StreamInfoPanel> {
         key: const Key('stream-info-category-picker'),
         textKey: const Key('stream-info-category'),
         icon: CupertinoIcons.square_grid_2x2,
-        text: current == null
-            ? 'No category'
-            : controller.categoryName(current),
+        text: switch (current) {
+          null => 'No category',
+
+          /// The name comes with the list - no raw id while it's out
+          _
+              when controller.categoryOptions == null &&
+                  controller.categoryOptionsLoading =>
+            'Loading category…',
+          final category => controller.categoryName(category),
+        },
         pending: pending,
         expanded: open,
         onTap: editable

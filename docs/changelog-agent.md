@@ -43,9 +43,10 @@ resource and videos/list (`hl`).
   without id / title skipped), asked **once a sheet, right after the
   first load** - taste call against "lazily": the current category's
   name only exists in that list, so lazy would show "Category 20" until
-  the picker opens. An id not in the list reads "Category <id>". A
-  failed list: the picker says so with Try again (not re-asked on
-  reload or on opening); the rest of the sheet works. A 400 (region /
+  the picker opens; while it's out the row reads "Loading category…".
+  An id not in the list reads "Category <id>". A failed list: the picker
+  says so with Try again (not re-asked on reload or on opening; a new
+  session asks again); the rest of the sheet works. A 400 (region /
   language refused) or an empty list asks once more for US in YouTube's
   default language. Quota meter: `videoCategories.list` 1.
 - Also: Discard now refills the title (and description) field - the
