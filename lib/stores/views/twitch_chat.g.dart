@@ -900,24 +900,27 @@ mixin _$TwitchChatStore on _TwitchChatStore, Store {
   }
 
   @override
-  void applyClearUserMessages(String targetUserId) {
+  void applyClearUserMessages(String targetUserId, {String? broadcasterId}) {
     final _$actionInfo = _$_TwitchChatStoreActionController.startAction(
       name: '_TwitchChatStore.applyClearUserMessages',
     );
     try {
-      return super.applyClearUserMessages(targetUserId);
+      return super.applyClearUserMessages(
+        targetUserId,
+        broadcasterId: broadcasterId,
+      );
     } finally {
       _$_TwitchChatStoreActionController.endAction(_$actionInfo);
     }
   }
 
   @override
-  void applyChatClear() {
+  void applyChatClear({String? broadcasterId}) {
     final _$actionInfo = _$_TwitchChatStoreActionController.startAction(
       name: '_TwitchChatStore.applyChatClear',
     );
     try {
-      return super.applyChatClear();
+      return super.applyChatClear(broadcasterId: broadcasterId);
     } finally {
       _$_TwitchChatStoreActionController.endAction(_$actionInfo);
     }

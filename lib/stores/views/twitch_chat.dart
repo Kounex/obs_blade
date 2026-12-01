@@ -869,8 +869,12 @@ abstract class _TwitchChatStore with Store {
               this._appendMessage,
               this._appendNotification,
               (event) => this.applyMessageDelete(event),
-              (event) => this.applyClearUserMessages(event.targetUserId),
-              (_) => this.applyChatClear(),
+              (event) => this.applyClearUserMessages(
+                event.targetUserId,
+                broadcasterId: event.broadcasterUserId,
+              ),
+              (event) =>
+                  this.applyChatClear(broadcasterId: event.broadcasterUserId),
               (event) => this.applyChannelModerate(event),
               (event) => this.applyAutoModMessageHold(event),
               (event) => this.applyAutoModMessageUpdate(event),
@@ -2135,6 +2139,7 @@ abstract class _TwitchChatStore with Store {
   /// message id: Twitch redelivers after socket reconnects).
   @action
   void applyAutoModMessageHold(AutoModMessageHoldEvent event) {
+    if (!this._isCurrentRoom(event.broadcasterUserId)) return;
     if (!this._moderationKeyIsNew(
       '${this.effectiveBroadcasterIdSafe}:automod-hold:${event.messageId}',
     )) {
@@ -2988,12 +2993,23 @@ abstract class _TwitchChatStore with Store {
     return merged;
   }
 
+  /// Whether an EventSub event about [broadcasterId] belongs to the room
+  /// on screen. A channel switch selects the new room first, then deletes
+  /// the old subscriptions one by one - their clear / purge / delete
+  /// events keep arriving meanwhile and must not land on (or in the
+  /// session history of) the new room. The own-channel `channel.moderate`
+  /// sub delivers the own channel's actions while another channel is
+  /// viewed. Null (a local action, an event without the field) = here.
+  bool _isCurrentRoom(String? broadcasterId) =>
+      broadcasterId == null || broadcasterId == this.effectiveBroadcasterIdSafe;
+
   /// Moderation lifecycle — all idempotent; events for unknown/evicted
   /// ids are no-ops. [lifecycleVersion] bumps only on real mutations.
   /// Duplicate deliveries (and the EventSub echo of a local mod action)
   /// are skipped via the applied-keys dedup.
   @action
   void applyMessageDelete(ChatMessageDeleteEvent event) {
+    if (!this._isCurrentRoom(event.broadcasterUserId)) return;
     if (!this._moderationKeyIsNew(
       '${this.effectiveBroadcasterIdSafe}:delete:${event.messageId}',
     )) {
@@ -3036,6 +3052,7 @@ abstract class _TwitchChatStore with Store {
   /// `channel.moderate` — delete (actor reveal), timeout / ban (marker).
   @action
   void applyChannelModerate(ChannelModerateEvent event) {
+    if (!this._isCurrentRoom(event.broadcasterUserId)) return;
     switch (event.action) {
       case 'delete':
       case 'shared_chat_delete':
@@ -3136,7 +3153,8 @@ abstract class _TwitchChatStore with Store {
   }
 
   @action
-  void applyClearUserMessages(String targetUserId) {
+  void applyClearUserMessages(String targetUserId, {String? broadcasterId}) {
+    if (!this._isCurrentRoom(broadcasterId)) return;
     if (!this._moderationKeyIsNew(
       '${this.effectiveBroadcasterIdSafe}:purge:$targetUserId',
     )) {
@@ -3194,7 +3212,8 @@ abstract class _TwitchChatStore with Store {
   /// Duplicate deliveries of the SAME /clear (same arrival seq) are
   /// deduped so the banner never doubles.
   @action
-  void applyChatClear() {
+  void applyChatClear({String? broadcasterId}) {
+    if (!this._isCurrentRoom(broadcasterId)) return;
     if (this.messages.isEmpty) return;
     if (!this._moderationKeyIsNew(
       '${this.effectiveBroadcasterIdSafe}:clear:${this._arrivalSeq}',

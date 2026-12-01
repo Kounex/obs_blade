@@ -15,7 +15,10 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ChannelModerateEvent {
 
- String get action; String get moderatorUserName; ModerateDeleteAction? get delete; ModerateTimeoutAction? get timeout; ModerateBanAction? get ban; ModerateDeleteAction? get sharedChatDelete; ModerateTimeoutAction? get sharedChatTimeout; ModerateBanAction? get sharedChatBan;
+ String get action; String get moderatorUserName; ModerateDeleteAction? get delete; ModerateTimeoutAction? get timeout; ModerateBanAction? get ban; ModerateDeleteAction? get sharedChatDelete; ModerateTimeoutAction? get sharedChatTimeout; ModerateBanAction? get sharedChatBan;/// The channel the action happened in. The `channel.moderate` sub is
+/// the OWN channel's and stays while another channel is viewed - the
+/// store applies only the room on screen. Null in tests.
+ String? get broadcasterUserId;
 /// Create a copy of ChannelModerateEvent
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -26,16 +29,16 @@ $ChannelModerateEventCopyWith<ChannelModerateEvent> get copyWith => _$ChannelMod
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChannelModerateEvent&&(identical(other.action, action) || other.action == action)&&(identical(other.moderatorUserName, moderatorUserName) || other.moderatorUserName == moderatorUserName)&&(identical(other.delete, delete) || other.delete == delete)&&(identical(other.timeout, timeout) || other.timeout == timeout)&&(identical(other.ban, ban) || other.ban == ban)&&(identical(other.sharedChatDelete, sharedChatDelete) || other.sharedChatDelete == sharedChatDelete)&&(identical(other.sharedChatTimeout, sharedChatTimeout) || other.sharedChatTimeout == sharedChatTimeout)&&(identical(other.sharedChatBan, sharedChatBan) || other.sharedChatBan == sharedChatBan));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChannelModerateEvent&&(identical(other.action, action) || other.action == action)&&(identical(other.moderatorUserName, moderatorUserName) || other.moderatorUserName == moderatorUserName)&&(identical(other.delete, delete) || other.delete == delete)&&(identical(other.timeout, timeout) || other.timeout == timeout)&&(identical(other.ban, ban) || other.ban == ban)&&(identical(other.sharedChatDelete, sharedChatDelete) || other.sharedChatDelete == sharedChatDelete)&&(identical(other.sharedChatTimeout, sharedChatTimeout) || other.sharedChatTimeout == sharedChatTimeout)&&(identical(other.sharedChatBan, sharedChatBan) || other.sharedChatBan == sharedChatBan)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,action,moderatorUserName,delete,timeout,ban,sharedChatDelete,sharedChatTimeout,sharedChatBan);
+int get hashCode => Object.hash(runtimeType,action,moderatorUserName,delete,timeout,ban,sharedChatDelete,sharedChatTimeout,sharedChatBan,broadcasterUserId);
 
 @override
 String toString() {
-  return 'ChannelModerateEvent(action: $action, moderatorUserName: $moderatorUserName, delete: $delete, timeout: $timeout, ban: $ban, sharedChatDelete: $sharedChatDelete, sharedChatTimeout: $sharedChatTimeout, sharedChatBan: $sharedChatBan)';
+  return 'ChannelModerateEvent(action: $action, moderatorUserName: $moderatorUserName, delete: $delete, timeout: $timeout, ban: $ban, sharedChatDelete: $sharedChatDelete, sharedChatTimeout: $sharedChatTimeout, sharedChatBan: $sharedChatBan, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -46,7 +49,7 @@ abstract mixin class $ChannelModerateEventCopyWith<$Res>  {
   factory $ChannelModerateEventCopyWith(ChannelModerateEvent value, $Res Function(ChannelModerateEvent) _then) = _$ChannelModerateEventCopyWithImpl;
 @useResult
 $Res call({
- String action, String moderatorUserName, ModerateDeleteAction? delete, ModerateTimeoutAction? timeout, ModerateBanAction? ban, ModerateDeleteAction? sharedChatDelete, ModerateTimeoutAction? sharedChatTimeout, ModerateBanAction? sharedChatBan
+ String action, String moderatorUserName, ModerateDeleteAction? delete, ModerateTimeoutAction? timeout, ModerateBanAction? ban, ModerateDeleteAction? sharedChatDelete, ModerateTimeoutAction? sharedChatTimeout, ModerateBanAction? sharedChatBan, String? broadcasterUserId
 });
 
 
@@ -63,7 +66,7 @@ class _$ChannelModerateEventCopyWithImpl<$Res>
 
 /// Create a copy of ChannelModerateEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? action = null,Object? moderatorUserName = null,Object? delete = freezed,Object? timeout = freezed,Object? ban = freezed,Object? sharedChatDelete = freezed,Object? sharedChatTimeout = freezed,Object? sharedChatBan = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? action = null,Object? moderatorUserName = null,Object? delete = freezed,Object? timeout = freezed,Object? ban = freezed,Object? sharedChatDelete = freezed,Object? sharedChatTimeout = freezed,Object? sharedChatBan = freezed,Object? broadcasterUserId = freezed,}) {
   return _then(_self.copyWith(
 action: null == action ? _self.action : action // ignore: cast_nullable_to_non_nullable
 as String,moderatorUserName: null == moderatorUserName ? _self.moderatorUserName : moderatorUserName // ignore: cast_nullable_to_non_nullable
@@ -73,7 +76,8 @@ as ModerateTimeoutAction?,ban: freezed == ban ? _self.ban : ban // ignore: cast_
 as ModerateBanAction?,sharedChatDelete: freezed == sharedChatDelete ? _self.sharedChatDelete : sharedChatDelete // ignore: cast_nullable_to_non_nullable
 as ModerateDeleteAction?,sharedChatTimeout: freezed == sharedChatTimeout ? _self.sharedChatTimeout : sharedChatTimeout // ignore: cast_nullable_to_non_nullable
 as ModerateTimeoutAction?,sharedChatBan: freezed == sharedChatBan ? _self.sharedChatBan : sharedChatBan // ignore: cast_nullable_to_non_nullable
-as ModerateBanAction?,
+as ModerateBanAction?,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 /// Create a copy of ChannelModerateEvent
@@ -230,10 +234,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String action,  String moderatorUserName,  ModerateDeleteAction? delete,  ModerateTimeoutAction? timeout,  ModerateBanAction? ban,  ModerateDeleteAction? sharedChatDelete,  ModerateTimeoutAction? sharedChatTimeout,  ModerateBanAction? sharedChatBan)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String action,  String moderatorUserName,  ModerateDeleteAction? delete,  ModerateTimeoutAction? timeout,  ModerateBanAction? ban,  ModerateDeleteAction? sharedChatDelete,  ModerateTimeoutAction? sharedChatTimeout,  ModerateBanAction? sharedChatBan,  String? broadcasterUserId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChannelModerateEvent() when $default != null:
-return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,_that.ban,_that.sharedChatDelete,_that.sharedChatTimeout,_that.sharedChatBan);case _:
+return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,_that.ban,_that.sharedChatDelete,_that.sharedChatTimeout,_that.sharedChatBan,_that.broadcasterUserId);case _:
   return orElse();
 
 }
@@ -251,10 +255,10 @@ return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String action,  String moderatorUserName,  ModerateDeleteAction? delete,  ModerateTimeoutAction? timeout,  ModerateBanAction? ban,  ModerateDeleteAction? sharedChatDelete,  ModerateTimeoutAction? sharedChatTimeout,  ModerateBanAction? sharedChatBan)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String action,  String moderatorUserName,  ModerateDeleteAction? delete,  ModerateTimeoutAction? timeout,  ModerateBanAction? ban,  ModerateDeleteAction? sharedChatDelete,  ModerateTimeoutAction? sharedChatTimeout,  ModerateBanAction? sharedChatBan,  String? broadcasterUserId)  $default,) {final _that = this;
 switch (_that) {
 case _ChannelModerateEvent():
-return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,_that.ban,_that.sharedChatDelete,_that.sharedChatTimeout,_that.sharedChatBan);case _:
+return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,_that.ban,_that.sharedChatDelete,_that.sharedChatTimeout,_that.sharedChatBan,_that.broadcasterUserId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -271,10 +275,10 @@ return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String action,  String moderatorUserName,  ModerateDeleteAction? delete,  ModerateTimeoutAction? timeout,  ModerateBanAction? ban,  ModerateDeleteAction? sharedChatDelete,  ModerateTimeoutAction? sharedChatTimeout,  ModerateBanAction? sharedChatBan)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String action,  String moderatorUserName,  ModerateDeleteAction? delete,  ModerateTimeoutAction? timeout,  ModerateBanAction? ban,  ModerateDeleteAction? sharedChatDelete,  ModerateTimeoutAction? sharedChatTimeout,  ModerateBanAction? sharedChatBan,  String? broadcasterUserId)?  $default,) {final _that = this;
 switch (_that) {
 case _ChannelModerateEvent() when $default != null:
-return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,_that.ban,_that.sharedChatDelete,_that.sharedChatTimeout,_that.sharedChatBan);case _:
+return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,_that.ban,_that.sharedChatDelete,_that.sharedChatTimeout,_that.sharedChatBan,_that.broadcasterUserId);case _:
   return null;
 
 }
@@ -286,7 +290,7 @@ return $default(_that.action,_that.moderatorUserName,_that.delete,_that.timeout,
 
 @JsonSerializable(fieldRename: FieldRename.snake, createToJson: false)
 class _ChannelModerateEvent implements ChannelModerateEvent {
-  const _ChannelModerateEvent({required this.action, required this.moderatorUserName, this.delete, this.timeout, this.ban, this.sharedChatDelete, this.sharedChatTimeout, this.sharedChatBan});
+  const _ChannelModerateEvent({required this.action, required this.moderatorUserName, this.delete, this.timeout, this.ban, this.sharedChatDelete, this.sharedChatTimeout, this.sharedChatBan, this.broadcasterUserId});
   factory _ChannelModerateEvent.fromJson(Map<String, dynamic> json) => _$ChannelModerateEventFromJson(json);
 
 @override final  String action;
@@ -297,6 +301,10 @@ class _ChannelModerateEvent implements ChannelModerateEvent {
 @override final  ModerateDeleteAction? sharedChatDelete;
 @override final  ModerateTimeoutAction? sharedChatTimeout;
 @override final  ModerateBanAction? sharedChatBan;
+/// The channel the action happened in. The `channel.moderate` sub is
+/// the OWN channel's and stays while another channel is viewed - the
+/// store applies only the room on screen. Null in tests.
+@override final  String? broadcasterUserId;
 
 /// Create a copy of ChannelModerateEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -308,16 +316,16 @@ _$ChannelModerateEventCopyWith<_ChannelModerateEvent> get copyWith => __$Channel
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChannelModerateEvent&&(identical(other.action, action) || other.action == action)&&(identical(other.moderatorUserName, moderatorUserName) || other.moderatorUserName == moderatorUserName)&&(identical(other.delete, delete) || other.delete == delete)&&(identical(other.timeout, timeout) || other.timeout == timeout)&&(identical(other.ban, ban) || other.ban == ban)&&(identical(other.sharedChatDelete, sharedChatDelete) || other.sharedChatDelete == sharedChatDelete)&&(identical(other.sharedChatTimeout, sharedChatTimeout) || other.sharedChatTimeout == sharedChatTimeout)&&(identical(other.sharedChatBan, sharedChatBan) || other.sharedChatBan == sharedChatBan));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChannelModerateEvent&&(identical(other.action, action) || other.action == action)&&(identical(other.moderatorUserName, moderatorUserName) || other.moderatorUserName == moderatorUserName)&&(identical(other.delete, delete) || other.delete == delete)&&(identical(other.timeout, timeout) || other.timeout == timeout)&&(identical(other.ban, ban) || other.ban == ban)&&(identical(other.sharedChatDelete, sharedChatDelete) || other.sharedChatDelete == sharedChatDelete)&&(identical(other.sharedChatTimeout, sharedChatTimeout) || other.sharedChatTimeout == sharedChatTimeout)&&(identical(other.sharedChatBan, sharedChatBan) || other.sharedChatBan == sharedChatBan)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,action,moderatorUserName,delete,timeout,ban,sharedChatDelete,sharedChatTimeout,sharedChatBan);
+int get hashCode => Object.hash(runtimeType,action,moderatorUserName,delete,timeout,ban,sharedChatDelete,sharedChatTimeout,sharedChatBan,broadcasterUserId);
 
 @override
 String toString() {
-  return 'ChannelModerateEvent(action: $action, moderatorUserName: $moderatorUserName, delete: $delete, timeout: $timeout, ban: $ban, sharedChatDelete: $sharedChatDelete, sharedChatTimeout: $sharedChatTimeout, sharedChatBan: $sharedChatBan)';
+  return 'ChannelModerateEvent(action: $action, moderatorUserName: $moderatorUserName, delete: $delete, timeout: $timeout, ban: $ban, sharedChatDelete: $sharedChatDelete, sharedChatTimeout: $sharedChatTimeout, sharedChatBan: $sharedChatBan, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -328,7 +336,7 @@ abstract mixin class _$ChannelModerateEventCopyWith<$Res> implements $ChannelMod
   factory _$ChannelModerateEventCopyWith(_ChannelModerateEvent value, $Res Function(_ChannelModerateEvent) _then) = __$ChannelModerateEventCopyWithImpl;
 @override @useResult
 $Res call({
- String action, String moderatorUserName, ModerateDeleteAction? delete, ModerateTimeoutAction? timeout, ModerateBanAction? ban, ModerateDeleteAction? sharedChatDelete, ModerateTimeoutAction? sharedChatTimeout, ModerateBanAction? sharedChatBan
+ String action, String moderatorUserName, ModerateDeleteAction? delete, ModerateTimeoutAction? timeout, ModerateBanAction? ban, ModerateDeleteAction? sharedChatDelete, ModerateTimeoutAction? sharedChatTimeout, ModerateBanAction? sharedChatBan, String? broadcasterUserId
 });
 
 
@@ -345,7 +353,7 @@ class __$ChannelModerateEventCopyWithImpl<$Res>
 
 /// Create a copy of ChannelModerateEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? action = null,Object? moderatorUserName = null,Object? delete = freezed,Object? timeout = freezed,Object? ban = freezed,Object? sharedChatDelete = freezed,Object? sharedChatTimeout = freezed,Object? sharedChatBan = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? action = null,Object? moderatorUserName = null,Object? delete = freezed,Object? timeout = freezed,Object? ban = freezed,Object? sharedChatDelete = freezed,Object? sharedChatTimeout = freezed,Object? sharedChatBan = freezed,Object? broadcasterUserId = freezed,}) {
   return _then(_ChannelModerateEvent(
 action: null == action ? _self.action : action // ignore: cast_nullable_to_non_nullable
 as String,moderatorUserName: null == moderatorUserName ? _self.moderatorUserName : moderatorUserName // ignore: cast_nullable_to_non_nullable
@@ -355,7 +363,8 @@ as ModerateTimeoutAction?,ban: freezed == ban ? _self.ban : ban // ignore: cast_
 as ModerateBanAction?,sharedChatDelete: freezed == sharedChatDelete ? _self.sharedChatDelete : sharedChatDelete // ignore: cast_nullable_to_non_nullable
 as ModerateDeleteAction?,sharedChatTimeout: freezed == sharedChatTimeout ? _self.sharedChatTimeout : sharedChatTimeout // ignore: cast_nullable_to_non_nullable
 as ModerateTimeoutAction?,sharedChatBan: freezed == sharedChatBan ? _self.sharedChatBan : sharedChatBan // ignore: cast_nullable_to_non_nullable
-as ModerateBanAction?,
+as ModerateBanAction?,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

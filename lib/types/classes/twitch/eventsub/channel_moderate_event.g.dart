@@ -35,6 +35,7 @@ _ChannelModerateEvent _$ChannelModerateEventFromJson(
       : ModerateBanAction.fromJson(
           json['shared_chat_ban'] as Map<String, dynamic>,
         ),
+  broadcasterUserId: json['broadcaster_user_id'] as String?,
 );
 
 _ModerateDeleteAction _$ModerateDeleteActionFromJson(

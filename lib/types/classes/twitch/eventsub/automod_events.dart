@@ -25,6 +25,11 @@ abstract class AutoModMessageHoldEvent with _$AutoModMessageHoldEvent {
     /// AutoMod classification — null when [reason] is `blocked_term`.
     AutoModClassification? automod,
     DateTime? heldAt,
+
+    /// The channel the event is about - the store drops events for any
+    /// other room (a channel switch's old subscriptions are deleted one
+    /// by one, their events keep coming meanwhile). Null in tests.
+    String? broadcasterUserId,
   }) = _AutoModMessageHoldEvent;
 
   factory AutoModMessageHoldEvent.fromJson(Map<String, Object?> json) =>

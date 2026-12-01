@@ -17,6 +17,11 @@ abstract class ChatMessageDeleteEvent with _$ChatMessageDeleteEvent {
     required String messageId,
     required String targetUserId,
     String? userName,
+
+    /// The channel the event is about - the store drops events for any
+    /// other room (a channel switch's old subscriptions are deleted one
+    /// by one, their events keep coming meanwhile). Null in tests.
+    String? broadcasterUserId,
   }) = _ChatMessageDeleteEvent;
 
   factory ChatMessageDeleteEvent.fromJson(Map<String, Object?> json) =>
@@ -29,8 +34,14 @@ abstract class ChatMessageDeleteEvent with _$ChatMessageDeleteEvent {
 abstract class ChatClearUserMessagesEvent with _$ChatClearUserMessagesEvent {
   // ignore: invalid_annotation_target
   @JsonSerializable(fieldRename: FieldRename.snake, createToJson: false)
-  const factory ChatClearUserMessagesEvent({required String targetUserId}) =
-      _ChatClearUserMessagesEvent;
+  const factory ChatClearUserMessagesEvent({
+    required String targetUserId,
+
+    /// The channel the event is about - the store drops events for any
+    /// other room (a channel switch's old subscriptions are deleted one
+    /// by one, their events keep coming meanwhile). Null in tests.
+    String? broadcasterUserId,
+  }) = _ChatClearUserMessagesEvent;
 
   factory ChatClearUserMessagesEvent.fromJson(Map<String, Object?> json) =>
       _$ChatClearUserMessagesEventFromJson(json);

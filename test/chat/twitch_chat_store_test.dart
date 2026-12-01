@@ -1874,7 +1874,11 @@ void main() {
       emitPurge(const ChatClearUserMessagesEvent(targetUserId: 'u2'));
       expect(store.isMessageDeleted('m2'), isTrue);
 
-      emitClear(const ChatClearEvent(broadcasterUserId: 'b1'));
+      /// The room on screen (the own channel) - another room's clear is
+      /// dropped (twitch_room_guard_test)
+      emitClear(
+        ChatClearEvent(broadcasterUserId: store.effectiveBroadcasterIdSafe),
+      );
       expect(store.systemNotices, hasLength(1));
     });
 

@@ -23,6 +23,7 @@ _AutoModMessageHoldEvent _$AutoModMessageHoldEventFromJson(
   heldAt: json['held_at'] == null
       ? null
       : DateTime.parse(json['held_at'] as String),
+  broadcasterUserId: json['broadcaster_user_id'] as String?,
 );
 
 _AutoModMessageContent _$AutoModMessageContentFromJson(

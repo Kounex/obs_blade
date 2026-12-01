@@ -15,7 +15,10 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ChatMessageDeleteEvent {
 
- String get messageId; String get targetUserId; String? get userName;
+ String get messageId; String get targetUserId; String? get userName;/// The channel the event is about - the store drops events for any
+/// other room (a channel switch's old subscriptions are deleted one
+/// by one, their events keep coming meanwhile). Null in tests.
+ String? get broadcasterUserId;
 /// Create a copy of ChatMessageDeleteEvent
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -26,16 +29,16 @@ $ChatMessageDeleteEventCopyWith<ChatMessageDeleteEvent> get copyWith => _$ChatMe
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessageDeleteEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId)&&(identical(other.userName, userName) || other.userName == userName));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessageDeleteEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,messageId,targetUserId,userName);
+int get hashCode => Object.hash(runtimeType,messageId,targetUserId,userName,broadcasterUserId);
 
 @override
 String toString() {
-  return 'ChatMessageDeleteEvent(messageId: $messageId, targetUserId: $targetUserId, userName: $userName)';
+  return 'ChatMessageDeleteEvent(messageId: $messageId, targetUserId: $targetUserId, userName: $userName, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -46,7 +49,7 @@ abstract mixin class $ChatMessageDeleteEventCopyWith<$Res>  {
   factory $ChatMessageDeleteEventCopyWith(ChatMessageDeleteEvent value, $Res Function(ChatMessageDeleteEvent) _then) = _$ChatMessageDeleteEventCopyWithImpl;
 @useResult
 $Res call({
- String messageId, String targetUserId, String? userName
+ String messageId, String targetUserId, String? userName, String? broadcasterUserId
 });
 
 
@@ -63,11 +66,12 @@ class _$ChatMessageDeleteEventCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessageDeleteEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? messageId = null,Object? targetUserId = null,Object? userName = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? messageId = null,Object? targetUserId = null,Object? userName = freezed,Object? broadcasterUserId = freezed,}) {
   return _then(_self.copyWith(
 messageId: null == messageId ? _self.messageId : messageId // ignore: cast_nullable_to_non_nullable
 as String,targetUserId: null == targetUserId ? _self.targetUserId : targetUserId // ignore: cast_nullable_to_non_nullable
 as String,userName: freezed == userName ? _self.userName : userName // ignore: cast_nullable_to_non_nullable
+as String?,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -153,10 +157,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String messageId,  String targetUserId,  String? userName)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String messageId,  String targetUserId,  String? userName,  String? broadcasterUserId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChatMessageDeleteEvent() when $default != null:
-return $default(_that.messageId,_that.targetUserId,_that.userName);case _:
+return $default(_that.messageId,_that.targetUserId,_that.userName,_that.broadcasterUserId);case _:
   return orElse();
 
 }
@@ -174,10 +178,10 @@ return $default(_that.messageId,_that.targetUserId,_that.userName);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String messageId,  String targetUserId,  String? userName)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String messageId,  String targetUserId,  String? userName,  String? broadcasterUserId)  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessageDeleteEvent():
-return $default(_that.messageId,_that.targetUserId,_that.userName);case _:
+return $default(_that.messageId,_that.targetUserId,_that.userName,_that.broadcasterUserId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -194,10 +198,10 @@ return $default(_that.messageId,_that.targetUserId,_that.userName);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String messageId,  String targetUserId,  String? userName)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String messageId,  String targetUserId,  String? userName,  String? broadcasterUserId)?  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessageDeleteEvent() when $default != null:
-return $default(_that.messageId,_that.targetUserId,_that.userName);case _:
+return $default(_that.messageId,_that.targetUserId,_that.userName,_that.broadcasterUserId);case _:
   return null;
 
 }
@@ -209,12 +213,16 @@ return $default(_that.messageId,_that.targetUserId,_that.userName);case _:
 
 @JsonSerializable(fieldRename: FieldRename.snake, createToJson: false)
 class _ChatMessageDeleteEvent implements ChatMessageDeleteEvent {
-  const _ChatMessageDeleteEvent({required this.messageId, required this.targetUserId, this.userName});
+  const _ChatMessageDeleteEvent({required this.messageId, required this.targetUserId, this.userName, this.broadcasterUserId});
   factory _ChatMessageDeleteEvent.fromJson(Map<String, dynamic> json) => _$ChatMessageDeleteEventFromJson(json);
 
 @override final  String messageId;
 @override final  String targetUserId;
 @override final  String? userName;
+/// The channel the event is about - the store drops events for any
+/// other room (a channel switch's old subscriptions are deleted one
+/// by one, their events keep coming meanwhile). Null in tests.
+@override final  String? broadcasterUserId;
 
 /// Create a copy of ChatMessageDeleteEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -226,16 +234,16 @@ _$ChatMessageDeleteEventCopyWith<_ChatMessageDeleteEvent> get copyWith => __$Cha
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessageDeleteEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId)&&(identical(other.userName, userName) || other.userName == userName));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessageDeleteEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,messageId,targetUserId,userName);
+int get hashCode => Object.hash(runtimeType,messageId,targetUserId,userName,broadcasterUserId);
 
 @override
 String toString() {
-  return 'ChatMessageDeleteEvent(messageId: $messageId, targetUserId: $targetUserId, userName: $userName)';
+  return 'ChatMessageDeleteEvent(messageId: $messageId, targetUserId: $targetUserId, userName: $userName, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -246,7 +254,7 @@ abstract mixin class _$ChatMessageDeleteEventCopyWith<$Res> implements $ChatMess
   factory _$ChatMessageDeleteEventCopyWith(_ChatMessageDeleteEvent value, $Res Function(_ChatMessageDeleteEvent) _then) = __$ChatMessageDeleteEventCopyWithImpl;
 @override @useResult
 $Res call({
- String messageId, String targetUserId, String? userName
+ String messageId, String targetUserId, String? userName, String? broadcasterUserId
 });
 
 
@@ -263,11 +271,12 @@ class __$ChatMessageDeleteEventCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessageDeleteEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? messageId = null,Object? targetUserId = null,Object? userName = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? messageId = null,Object? targetUserId = null,Object? userName = freezed,Object? broadcasterUserId = freezed,}) {
   return _then(_ChatMessageDeleteEvent(
 messageId: null == messageId ? _self.messageId : messageId // ignore: cast_nullable_to_non_nullable
 as String,targetUserId: null == targetUserId ? _self.targetUserId : targetUserId // ignore: cast_nullable_to_non_nullable
 as String,userName: freezed == userName ? _self.userName : userName // ignore: cast_nullable_to_non_nullable
+as String?,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -279,7 +288,10 @@ as String?,
 /// @nodoc
 mixin _$ChatClearUserMessagesEvent {
 
- String get targetUserId;
+ String get targetUserId;/// The channel the event is about - the store drops events for any
+/// other room (a channel switch's old subscriptions are deleted one
+/// by one, their events keep coming meanwhile). Null in tests.
+ String? get broadcasterUserId;
 /// Create a copy of ChatClearUserMessagesEvent
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -290,16 +302,16 @@ $ChatClearUserMessagesEventCopyWith<ChatClearUserMessagesEvent> get copyWith => 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatClearUserMessagesEvent&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatClearUserMessagesEvent&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,targetUserId);
+int get hashCode => Object.hash(runtimeType,targetUserId,broadcasterUserId);
 
 @override
 String toString() {
-  return 'ChatClearUserMessagesEvent(targetUserId: $targetUserId)';
+  return 'ChatClearUserMessagesEvent(targetUserId: $targetUserId, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -310,7 +322,7 @@ abstract mixin class $ChatClearUserMessagesEventCopyWith<$Res>  {
   factory $ChatClearUserMessagesEventCopyWith(ChatClearUserMessagesEvent value, $Res Function(ChatClearUserMessagesEvent) _then) = _$ChatClearUserMessagesEventCopyWithImpl;
 @useResult
 $Res call({
- String targetUserId
+ String targetUserId, String? broadcasterUserId
 });
 
 
@@ -327,10 +339,11 @@ class _$ChatClearUserMessagesEventCopyWithImpl<$Res>
 
 /// Create a copy of ChatClearUserMessagesEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? targetUserId = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? targetUserId = null,Object? broadcasterUserId = freezed,}) {
   return _then(_self.copyWith(
 targetUserId: null == targetUserId ? _self.targetUserId : targetUserId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
@@ -415,10 +428,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String targetUserId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String targetUserId,  String? broadcasterUserId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChatClearUserMessagesEvent() when $default != null:
-return $default(_that.targetUserId);case _:
+return $default(_that.targetUserId,_that.broadcasterUserId);case _:
   return orElse();
 
 }
@@ -436,10 +449,10 @@ return $default(_that.targetUserId);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String targetUserId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String targetUserId,  String? broadcasterUserId)  $default,) {final _that = this;
 switch (_that) {
 case _ChatClearUserMessagesEvent():
-return $default(_that.targetUserId);case _:
+return $default(_that.targetUserId,_that.broadcasterUserId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -456,10 +469,10 @@ return $default(_that.targetUserId);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String targetUserId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String targetUserId,  String? broadcasterUserId)?  $default,) {final _that = this;
 switch (_that) {
 case _ChatClearUserMessagesEvent() when $default != null:
-return $default(_that.targetUserId);case _:
+return $default(_that.targetUserId,_that.broadcasterUserId);case _:
   return null;
 
 }
@@ -471,10 +484,14 @@ return $default(_that.targetUserId);case _:
 
 @JsonSerializable(fieldRename: FieldRename.snake, createToJson: false)
 class _ChatClearUserMessagesEvent implements ChatClearUserMessagesEvent {
-  const _ChatClearUserMessagesEvent({required this.targetUserId});
+  const _ChatClearUserMessagesEvent({required this.targetUserId, this.broadcasterUserId});
   factory _ChatClearUserMessagesEvent.fromJson(Map<String, dynamic> json) => _$ChatClearUserMessagesEventFromJson(json);
 
 @override final  String targetUserId;
+/// The channel the event is about - the store drops events for any
+/// other room (a channel switch's old subscriptions are deleted one
+/// by one, their events keep coming meanwhile). Null in tests.
+@override final  String? broadcasterUserId;
 
 /// Create a copy of ChatClearUserMessagesEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -486,16 +503,16 @@ _$ChatClearUserMessagesEventCopyWith<_ChatClearUserMessagesEvent> get copyWith =
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatClearUserMessagesEvent&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatClearUserMessagesEvent&&(identical(other.targetUserId, targetUserId) || other.targetUserId == targetUserId)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,targetUserId);
+int get hashCode => Object.hash(runtimeType,targetUserId,broadcasterUserId);
 
 @override
 String toString() {
-  return 'ChatClearUserMessagesEvent(targetUserId: $targetUserId)';
+  return 'ChatClearUserMessagesEvent(targetUserId: $targetUserId, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -506,7 +523,7 @@ abstract mixin class _$ChatClearUserMessagesEventCopyWith<$Res> implements $Chat
   factory _$ChatClearUserMessagesEventCopyWith(_ChatClearUserMessagesEvent value, $Res Function(_ChatClearUserMessagesEvent) _then) = __$ChatClearUserMessagesEventCopyWithImpl;
 @override @useResult
 $Res call({
- String targetUserId
+ String targetUserId, String? broadcasterUserId
 });
 
 
@@ -523,10 +540,11 @@ class __$ChatClearUserMessagesEventCopyWithImpl<$Res>
 
 /// Create a copy of ChatClearUserMessagesEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? targetUserId = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? targetUserId = null,Object? broadcasterUserId = freezed,}) {
   return _then(_ChatClearUserMessagesEvent(
 targetUserId: null == targetUserId ? _self.targetUserId : targetUserId // ignore: cast_nullable_to_non_nullable
-as String,
+as String,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

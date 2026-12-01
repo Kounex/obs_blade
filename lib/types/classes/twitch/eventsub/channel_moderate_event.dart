@@ -21,6 +21,11 @@ abstract class ChannelModerateEvent with _$ChannelModerateEvent {
     ModerateDeleteAction? sharedChatDelete,
     ModerateTimeoutAction? sharedChatTimeout,
     ModerateBanAction? sharedChatBan,
+
+    /// The channel the action happened in. The `channel.moderate` sub is
+    /// the OWN channel's and stays while another channel is viewed - the
+    /// store applies only the room on screen. Null in tests.
+    String? broadcasterUserId,
   }) = _ChannelModerateEvent;
 
   factory ChannelModerateEvent.fromJson(Map<String, Object?> json) =>

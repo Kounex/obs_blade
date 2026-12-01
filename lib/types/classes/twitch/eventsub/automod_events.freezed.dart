@@ -17,7 +17,10 @@ mixin _$AutoModMessageHoldEvent {
 
  String get messageId; String get userId; String get userLogin; String get userName; AutoModMessageContent get message;/// `automod` or `blocked_term` — which filter caught the message.
  String get reason;/// AutoMod classification — null when [reason] is `blocked_term`.
- AutoModClassification? get automod; DateTime? get heldAt;
+ AutoModClassification? get automod; DateTime? get heldAt;/// The channel the event is about - the store drops events for any
+/// other room (a channel switch's old subscriptions are deleted one
+/// by one, their events keep coming meanwhile). Null in tests.
+ String? get broadcasterUserId;
 /// Create a copy of AutoModMessageHoldEvent
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +31,16 @@ $AutoModMessageHoldEventCopyWith<AutoModMessageHoldEvent> get copyWith => _$Auto
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoModMessageHoldEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.userLogin, userLogin) || other.userLogin == userLogin)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.message, message) || other.message == message)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.automod, automod) || other.automod == automod)&&(identical(other.heldAt, heldAt) || other.heldAt == heldAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AutoModMessageHoldEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.userLogin, userLogin) || other.userLogin == userLogin)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.message, message) || other.message == message)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.automod, automod) || other.automod == automod)&&(identical(other.heldAt, heldAt) || other.heldAt == heldAt)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,messageId,userId,userLogin,userName,message,reason,automod,heldAt);
+int get hashCode => Object.hash(runtimeType,messageId,userId,userLogin,userName,message,reason,automod,heldAt,broadcasterUserId);
 
 @override
 String toString() {
-  return 'AutoModMessageHoldEvent(messageId: $messageId, userId: $userId, userLogin: $userLogin, userName: $userName, message: $message, reason: $reason, automod: $automod, heldAt: $heldAt)';
+  return 'AutoModMessageHoldEvent(messageId: $messageId, userId: $userId, userLogin: $userLogin, userName: $userName, message: $message, reason: $reason, automod: $automod, heldAt: $heldAt, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -48,7 +51,7 @@ abstract mixin class $AutoModMessageHoldEventCopyWith<$Res>  {
   factory $AutoModMessageHoldEventCopyWith(AutoModMessageHoldEvent value, $Res Function(AutoModMessageHoldEvent) _then) = _$AutoModMessageHoldEventCopyWithImpl;
 @useResult
 $Res call({
- String messageId, String userId, String userLogin, String userName, AutoModMessageContent message, String reason, AutoModClassification? automod, DateTime? heldAt
+ String messageId, String userId, String userLogin, String userName, AutoModMessageContent message, String reason, AutoModClassification? automod, DateTime? heldAt, String? broadcasterUserId
 });
 
 
@@ -65,7 +68,7 @@ class _$AutoModMessageHoldEventCopyWithImpl<$Res>
 
 /// Create a copy of AutoModMessageHoldEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? messageId = null,Object? userId = null,Object? userLogin = null,Object? userName = null,Object? message = null,Object? reason = null,Object? automod = freezed,Object? heldAt = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? messageId = null,Object? userId = null,Object? userLogin = null,Object? userName = null,Object? message = null,Object? reason = null,Object? automod = freezed,Object? heldAt = freezed,Object? broadcasterUserId = freezed,}) {
   return _then(_self.copyWith(
 messageId: null == messageId ? _self.messageId : messageId // ignore: cast_nullable_to_non_nullable
 as String,userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
@@ -75,7 +78,8 @@ as String,message: null == message ? _self.message : message // ignore: cast_nul
 as AutoModMessageContent,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
 as String,automod: freezed == automod ? _self.automod : automod // ignore: cast_nullable_to_non_nullable
 as AutoModClassification?,heldAt: freezed == heldAt ? _self.heldAt : heldAt // ignore: cast_nullable_to_non_nullable
-as DateTime?,
+as DateTime?,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 /// Create a copy of AutoModMessageHoldEvent
@@ -181,10 +185,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String messageId,  String userId,  String userLogin,  String userName,  AutoModMessageContent message,  String reason,  AutoModClassification? automod,  DateTime? heldAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String messageId,  String userId,  String userLogin,  String userName,  AutoModMessageContent message,  String reason,  AutoModClassification? automod,  DateTime? heldAt,  String? broadcasterUserId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AutoModMessageHoldEvent() when $default != null:
-return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_that.message,_that.reason,_that.automod,_that.heldAt);case _:
+return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_that.message,_that.reason,_that.automod,_that.heldAt,_that.broadcasterUserId);case _:
   return orElse();
 
 }
@@ -202,10 +206,10 @@ return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String messageId,  String userId,  String userLogin,  String userName,  AutoModMessageContent message,  String reason,  AutoModClassification? automod,  DateTime? heldAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String messageId,  String userId,  String userLogin,  String userName,  AutoModMessageContent message,  String reason,  AutoModClassification? automod,  DateTime? heldAt,  String? broadcasterUserId)  $default,) {final _that = this;
 switch (_that) {
 case _AutoModMessageHoldEvent():
-return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_that.message,_that.reason,_that.automod,_that.heldAt);case _:
+return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_that.message,_that.reason,_that.automod,_that.heldAt,_that.broadcasterUserId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -222,10 +226,10 @@ return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_tha
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String messageId,  String userId,  String userLogin,  String userName,  AutoModMessageContent message,  String reason,  AutoModClassification? automod,  DateTime? heldAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String messageId,  String userId,  String userLogin,  String userName,  AutoModMessageContent message,  String reason,  AutoModClassification? automod,  DateTime? heldAt,  String? broadcasterUserId)?  $default,) {final _that = this;
 switch (_that) {
 case _AutoModMessageHoldEvent() when $default != null:
-return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_that.message,_that.reason,_that.automod,_that.heldAt);case _:
+return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_that.message,_that.reason,_that.automod,_that.heldAt,_that.broadcasterUserId);case _:
   return null;
 
 }
@@ -237,7 +241,7 @@ return $default(_that.messageId,_that.userId,_that.userLogin,_that.userName,_tha
 
 @JsonSerializable(fieldRename: FieldRename.snake, createToJson: false)
 class _AutoModMessageHoldEvent implements AutoModMessageHoldEvent {
-  const _AutoModMessageHoldEvent({required this.messageId, required this.userId, required this.userLogin, required this.userName, required this.message, required this.reason, this.automod, this.heldAt});
+  const _AutoModMessageHoldEvent({required this.messageId, required this.userId, required this.userLogin, required this.userName, required this.message, required this.reason, this.automod, this.heldAt, this.broadcasterUserId});
   factory _AutoModMessageHoldEvent.fromJson(Map<String, dynamic> json) => _$AutoModMessageHoldEventFromJson(json);
 
 @override final  String messageId;
@@ -250,6 +254,10 @@ class _AutoModMessageHoldEvent implements AutoModMessageHoldEvent {
 /// AutoMod classification — null when [reason] is `blocked_term`.
 @override final  AutoModClassification? automod;
 @override final  DateTime? heldAt;
+/// The channel the event is about - the store drops events for any
+/// other room (a channel switch's old subscriptions are deleted one
+/// by one, their events keep coming meanwhile). Null in tests.
+@override final  String? broadcasterUserId;
 
 /// Create a copy of AutoModMessageHoldEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -261,16 +269,16 @@ _$AutoModMessageHoldEventCopyWith<_AutoModMessageHoldEvent> get copyWith => __$A
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AutoModMessageHoldEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.userLogin, userLogin) || other.userLogin == userLogin)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.message, message) || other.message == message)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.automod, automod) || other.automod == automod)&&(identical(other.heldAt, heldAt) || other.heldAt == heldAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AutoModMessageHoldEvent&&(identical(other.messageId, messageId) || other.messageId == messageId)&&(identical(other.userId, userId) || other.userId == userId)&&(identical(other.userLogin, userLogin) || other.userLogin == userLogin)&&(identical(other.userName, userName) || other.userName == userName)&&(identical(other.message, message) || other.message == message)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.automod, automod) || other.automod == automod)&&(identical(other.heldAt, heldAt) || other.heldAt == heldAt)&&(identical(other.broadcasterUserId, broadcasterUserId) || other.broadcasterUserId == broadcasterUserId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,messageId,userId,userLogin,userName,message,reason,automod,heldAt);
+int get hashCode => Object.hash(runtimeType,messageId,userId,userLogin,userName,message,reason,automod,heldAt,broadcasterUserId);
 
 @override
 String toString() {
-  return 'AutoModMessageHoldEvent(messageId: $messageId, userId: $userId, userLogin: $userLogin, userName: $userName, message: $message, reason: $reason, automod: $automod, heldAt: $heldAt)';
+  return 'AutoModMessageHoldEvent(messageId: $messageId, userId: $userId, userLogin: $userLogin, userName: $userName, message: $message, reason: $reason, automod: $automod, heldAt: $heldAt, broadcasterUserId: $broadcasterUserId)';
 }
 
 
@@ -281,7 +289,7 @@ abstract mixin class _$AutoModMessageHoldEventCopyWith<$Res> implements $AutoMod
   factory _$AutoModMessageHoldEventCopyWith(_AutoModMessageHoldEvent value, $Res Function(_AutoModMessageHoldEvent) _then) = __$AutoModMessageHoldEventCopyWithImpl;
 @override @useResult
 $Res call({
- String messageId, String userId, String userLogin, String userName, AutoModMessageContent message, String reason, AutoModClassification? automod, DateTime? heldAt
+ String messageId, String userId, String userLogin, String userName, AutoModMessageContent message, String reason, AutoModClassification? automod, DateTime? heldAt, String? broadcasterUserId
 });
 
 
@@ -298,7 +306,7 @@ class __$AutoModMessageHoldEventCopyWithImpl<$Res>
 
 /// Create a copy of AutoModMessageHoldEvent
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? messageId = null,Object? userId = null,Object? userLogin = null,Object? userName = null,Object? message = null,Object? reason = null,Object? automod = freezed,Object? heldAt = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? messageId = null,Object? userId = null,Object? userLogin = null,Object? userName = null,Object? message = null,Object? reason = null,Object? automod = freezed,Object? heldAt = freezed,Object? broadcasterUserId = freezed,}) {
   return _then(_AutoModMessageHoldEvent(
 messageId: null == messageId ? _self.messageId : messageId // ignore: cast_nullable_to_non_nullable
 as String,userId: null == userId ? _self.userId : userId // ignore: cast_nullable_to_non_nullable
@@ -308,7 +316,8 @@ as String,message: null == message ? _self.message : message // ignore: cast_nul
 as AutoModMessageContent,reason: null == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
 as String,automod: freezed == automod ? _self.automod : automod // ignore: cast_nullable_to_non_nullable
 as AutoModClassification?,heldAt: freezed == heldAt ? _self.heldAt : heldAt // ignore: cast_nullable_to_non_nullable
-as DateTime?,
+as DateTime?,broadcasterUserId: freezed == broadcasterUserId ? _self.broadcasterUserId : broadcasterUserId // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 
