@@ -429,7 +429,9 @@ _Items are appended as agents report._
   category set in Studio: change the title in the sheet - the watch page
   shows it (refresh), and description, tags, category, language and
   audio language are unchanged in Studio. Not live: "Not live on
-  YouTube". A Studio preview (testing) is editable too. Settings → Logs'
+  YouTube". A Studio preview (testing): editable only if `broadcastStatus=active`
+  lists it (Google documents "current live broadcasts" only) - else the
+  not-live text, which is fine. Settings → Logs'
   quota line shows `videos.update` at 50.
 - **A1:** as a mod, switch channels fast while the pin banner loads, and
   unpin then switch - each channel shows only its own pin.
