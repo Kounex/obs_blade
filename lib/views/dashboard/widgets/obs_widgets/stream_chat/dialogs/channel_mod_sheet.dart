@@ -18,6 +18,7 @@ import '../twitch_device_code_dialog.dart';
 import 'automod_queue_sheet.dart';
 import 'channel_bans_sheet.dart';
 import 'stream_info_sheet.dart';
+import 'twitch_chatters_sheet.dart';
 import 'twitch_vote_entry_rows.dart';
 
 /// Opens the channel-level Mod actions sheet (clear / modes / shield /
@@ -469,6 +470,25 @@ class _ChannelModSheetState extends State<ChannelModSheet> {
             () => showChannelBansSheet(context),
           ),
         ),
+
+        /// Who is in chat - broadcaster and mods only (Helix 403s anyone
+        /// else); a sign-in from before the stream tools bundle gets the
+        /// sign-in-again row instead
+        if (this._store.canModerateSelectedChannel) ...[
+          this._sectionHeader(context, 'Viewers'),
+          this._actionRow(
+            context,
+            icon: CupertinoIcons.person_2,
+            label: this._store.canReadChatters
+                ? 'Chatters…'
+                : 'Sign in again for the chatters list',
+            onTap: () => this._requireScopeOr(this._store.canReadChatters, () {
+              final host = this.widget.hostContext ?? context;
+              Navigator.of(context).pop();
+              if (host.mounted) showTwitchChattersSheet(host);
+            }),
+          ),
+        ],
 
         /// Wave 3: the queue only exists with the manage scope (the
         /// EventSub pair requires it) — pre-upgrade tokens never see the

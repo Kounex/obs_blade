@@ -20,6 +20,7 @@ import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/automod_queue_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/channel_bans_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/channel_mod_sheet.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/dialogs/twitch_chatters_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_text_field.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/twitch_device_code_dialog.dart';
 
@@ -219,6 +220,23 @@ void main() {
       await openSheet(tester);
       expect(find.byKey(const Key('twitch-poll-entry')), findsNothing);
       expect(find.byKey(const Key('twitch-prediction-entry')), findsNothing);
+    });
+
+    testWidgets('a token from before the stream tools bundle: the chatters '
+        'row asks for a sign-in', (tester) async {
+      await openSheet(tester);
+      expect(find.text('Viewers'), findsOneWidget);
+      expect(find.text('Sign in again for the chatters list'), findsOneWidget);
+      expect(find.text('Chatters…'), findsNothing);
+    });
+
+    testWidgets('no chatters row where the user can\'t moderate', (
+      tester,
+    ) async {
+      store.selectedChannelId = 'not-a-mod-here';
+      await openSheet(tester);
+      expect(find.text('Viewers'), findsNothing);
+      expect(find.text('Sign in again for the chatters list'), findsNothing);
     });
 
     testWidgets('Bans & requests… opens the ban inbox sheet', (tester) async {
@@ -483,6 +501,25 @@ void main() {
       await openSheet(tester);
 
       expect(find.text('AutoMod queue (1)…'), findsOneWidget);
+    });
+  });
+
+  group('chatters scope', () {
+    setUp(
+      () =>
+          harnessSetUp(scopes: [..._fullRoomScopes, 'moderator:read:chatters']),
+    );
+    tearDown(harnessTearDown);
+
+    testWidgets('Chatters… closes the mod sheet and opens the list', (
+      tester,
+    ) async {
+      await openSheet(tester);
+      expect(find.text('Chatters…'), findsOneWidget);
+      await tapVisible(tester, find.text('Chatters…'));
+      await settle(tester);
+      expect(find.byType(ChannelModSheet), findsNothing);
+      expect(find.byType(TwitchChattersSheet), findsOneWidget);
     });
   });
 }
