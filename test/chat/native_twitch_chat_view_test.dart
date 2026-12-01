@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:obs_blade/models/enums/chat_type.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_row_context.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mobx/mobx.dart';
 import 'package:obs_blade/utils/stream_info/twitch_poll_controller.dart';
@@ -447,6 +450,103 @@ void main() {
 
       await tester.tap(find.text('@Bob'));
       expect(tappedId, 'u2');
+    });
+
+    testWidgets('history @mention without an id: tap opens the card of the '
+        'login resolved from the buffer', (tester) async {
+      String? tappedId;
+      String? askedTwitch;
+      await tester.pumpWidget(
+        wrap(
+          TwitchChatMessageRow(
+            event: mentionEvent(
+              id: '1',
+              author: 'Viewer32',
+              mentionedUserId: '',
+              mentionText: '@Bob',
+            ),
+            settingsBox: Hive.box(HiveKeys.Settings.name),
+            room: ChatRowContext(
+              platform: ChatType.Twitch,
+              mentionUserIdFor: (login) => login == 'bob' ? 'u-bob' : null,
+              resolveMentionUserId: (login) async {
+                askedTwitch = login;
+                return null;
+              },
+            ),
+            onMentionTap: (id) => tappedId = id,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('@Bob'));
+      await tester.pump();
+      expect(tappedId, 'u-bob');
+      expect(askedTwitch, isNull);
+    });
+
+    testWidgets('history @mention of someone not in the buffer: tap asks '
+        'Twitch by login, then opens their card', (tester) async {
+      String? tappedId;
+      final completer = Completer<String?>();
+      await tester.pumpWidget(
+        wrap(
+          TwitchChatMessageRow(
+            event: mentionEvent(
+              id: '1',
+              author: 'Viewer32',
+              mentionedUserId: '',
+              mentionText: '@Carol',
+            ),
+            settingsBox: Hive.box(HiveKeys.Settings.name),
+            room: ChatRowContext(
+              platform: ChatType.Twitch,
+              mentionUserIdFor: (_) => null,
+              resolveMentionUserId: (login) {
+                expect(login, 'carol');
+                return completer.future;
+              },
+            ),
+            onMentionTap: (id) => tappedId = id,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('@Carol'));
+      await tester.pump();
+      expect(tappedId, isNull);
+      completer.complete('u-carol');
+      await tester.pump();
+      expect(tappedId, 'u-carol');
+    });
+
+    testWidgets('history @mention Twitch has no user for: no card for nobody', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        wrap(
+          TwitchChatMessageRow(
+            event: mentionEvent(
+              id: '1',
+              author: 'Viewer32',
+              mentionedUserId: '',
+              mentionText: '@Gone',
+            ),
+            settingsBox: Hive.box(HiveKeys.Settings.name),
+            room: ChatRowContext(
+              platform: ChatType.Twitch,
+              mentionUserIdFor: (_) => null,
+              resolveMentionUserId: (_) async => null,
+            ),
+            onMentionTap: (_) => taps++,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('@Gone'));
+      await tester.pump();
+      expect(taps, 0);
     });
 
     testWidgets('reply parent @name tap fires mention callback', (

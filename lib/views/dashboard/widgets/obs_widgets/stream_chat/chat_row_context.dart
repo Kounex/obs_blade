@@ -66,6 +66,13 @@ class ChatRowContext {
   /// history ([TwitchChatStore.chatterColor]). Null elsewhere.
   final String? Function(String userId)? mentionHexFor;
 
+  /// Twitch: the user id behind an @login whose mention fragment has none
+  /// (recent-messages history) - [mentionUserIdFor] from what the store
+  /// already knows (colour, tap), [resolveMentionUserId] also asks Twitch
+  /// (tap). Null elsewhere.
+  final String? Function(String login)? mentionUserIdFor;
+  final Future<String?> Function(String login)? resolveMentionUserId;
+
   const ChatRowContext({
     required this.platform,
     this.sourceChannel,
@@ -74,6 +81,8 @@ class ChatRowContext {
     this.lifecycleVersion = 0,
     this.canModerate = false,
     this.mentionHexFor,
+    this.mentionUserIdFor,
+    this.resolveMentionUserId,
   });
 
   /// [channel]: a room the store holds rows for other than the selected
@@ -93,6 +102,8 @@ class ChatRowContext {
       lifecycleVersion: store.lifecycleVersion,
       canModerate: isSelected && store.canModerateSelectedChannel,
       mentionHexFor: isSelected ? store.chatterColor : null,
+      mentionUserIdFor: store.userIdForLogin,
+      resolveMentionUserId: store.resolveUserIdForLogin,
     );
   }
 

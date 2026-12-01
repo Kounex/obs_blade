@@ -48,6 +48,27 @@ class TwitchUserService {
     return TwitchUser.fromJson(data.first as Map<String, Object?>);
   }
 
+  /// The user with [login] (`GET /users?login=`), for an @mention that
+  /// carries no id (recent-messages history). Null when Twitch has no such
+  /// user (renamed / banned) or the lookup failed (logged).
+  Future<TwitchUser?> fetchUserByLogin({
+    required String accessToken,
+    required String login,
+  }) async {
+    final response = await this._client.get(
+      Uri.parse(
+        '$kTwitchHelixBase/users',
+      ).replace(queryParameters: {'login': login.toLowerCase()}),
+      headers: TwitchAuthService.helixHeaders(accessToken),
+    );
+    if (response.statusCode != 200) {
+      return _logError('Twitch mention: user lookup by login failed', response);
+    }
+    final data = (json.decode(response.body) as Map<String, dynamic>)['data'];
+    if (data is! List || data.isEmpty) return null;
+    return TwitchUser.fromJson(data.first as Map<String, Object?>);
+  }
+
   /// When [userId] follows [broadcasterId] — `moderator:read:followers`.
   Future<DateTime?> followerSince({
     required String accessToken,

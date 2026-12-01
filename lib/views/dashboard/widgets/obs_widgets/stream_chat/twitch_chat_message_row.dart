@@ -344,14 +344,21 @@ class TwitchChatMessageRow extends StatelessWidget {
 
   InlineSpan _mentionSpan(BuildContext context, ChatMessageFragment fragment) {
     final mention = fragment.mention!;
+
+    /// History rows (recent-messages) carry the login only - resolve it
+    final String? userId = mention.userId.isNotEmpty
+        ? mention.userId
+        : this.room?.mentionUserIdFor?.call(mention.userLogin);
     final style = TextStyle(
       fontWeight: FontWeight.w700,
       color:
-          mentionColorForFragment(
-            mentionUserId: mention.userId,
-            broadcasterUserId: this.event.broadcasterUserId,
-            chatterHex: this._mentionHexFor?.call(mention.userId),
-          ) ??
+          (userId == null
+              ? null
+              : mentionColorForFragment(
+                  mentionUserId: userId,
+                  broadcasterUserId: this.event.broadcasterUserId,
+                  chatterHex: this._mentionHexFor?.call(userId),
+                )) ??
           (Theme.of(context).extension<AppTextColors>() ??
                   AppTextColors.standard)
               .highlightText,
@@ -359,12 +366,22 @@ class TwitchChatMessageRow extends StatelessWidget {
     if (this.onMentionTap == null) {
       return TextSpan(text: fragment.text, style: style);
     }
+    final resolve = this.room?.resolveMentionUserId;
+    if (userId == null && resolve == null) {
+      return TextSpan(text: fragment.text, style: style);
+    }
     return WidgetSpan(
       alignment: PlaceholderAlignment.middle,
-      child: Pressable(
-        haptic: true,
-        onTap: () => this.onMentionTap!(mention.userId),
-        child: Text(fragment.text, style: style),
+      child: Builder(
+        builder: (spanContext) => Pressable(
+          haptic: true,
+          onTap: () async {
+            final id = userId ?? await resolve!(mention.userLogin);
+            if (id == null || !spanContext.mounted) return;
+            this.onMentionTap!(id);
+          },
+          child: Text(fragment.text, style: style),
+        ),
       ),
     );
   }

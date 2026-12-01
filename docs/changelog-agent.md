@@ -5,6 +5,26 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-01 - Twitch history @mentions open the right card
+
+Dogfood find on 4.4.0 build 2026120101: @mentions in the history rows
+(recent-messages, loaded on join) were plain blue and a tap opened a
+generic "Chatter" card. `parseIrcPrivmsgToChatMessage` builds mention
+fragments from the text, so they carry the login but `userId: ''`; the
+row passed that empty id to the card and the colour lookup. Now the row
+resolves the login: `TwitchChatStore.userIdForLogin` (a buffered row of
+that login, cached) for colour and tap, and on a tap with no local match
+`resolveUserIdForLogin` asks Helix (`GET /users?login=`,
+`TwitchUserService.fetchUserByLogin`, no new scope) before opening the
+card. Twitch knowing no such login (renamed / banned): the tap does
+nothing instead of an empty card. Wired through `ChatRowContext.twitch`
+(`mentionUserIdFor`, `resolveMentionUserId`), so every Twitch row surface
+(chat, Combined, search, user card history, mentions sheet) gets it.
+Tests: three row tests in `native_twitch_chat_view_test.dart` (the first
+fails on the old code: the card got ''), `fetchUserByLogin` service tests.
+Device check: tap an @mention in the join history - the card of that
+person; a chatter in the buffer shows in their colour.
+
 ## 2026-12-01 - Activity: no swipe on rows outside the to-thank queue
 
 Dogfood find on 4.4.0 build 2026120101: swiping a follow in Activity

@@ -26,6 +26,51 @@ void main() {
 
   setUp(GeneralHelper.resetFailureLog);
 
+  group('fetchUserByLogin', () {
+    test(
+      'GETs /users?login= (lowercased) and parses the first entry',
+      () async {
+        final client = MockClient((request) async {
+          expect(
+            request.url.toString(),
+            'https://api.twitch.tv/helix/users?login=bob',
+          );
+          expect(request.headers['Authorization'], 'Bearer $token');
+          return http.Response(
+            json.encode({
+              'data': [
+                {
+                  'id': 'u-bob',
+                  'login': 'bob',
+                  'display_name': 'Bob',
+                  'profile_image_url': '',
+                  'created_at': '2016-03-10T15:45:00Z',
+                },
+              ],
+            }),
+            200,
+          );
+        });
+
+        final user = await TwitchUserService(
+          client: client,
+        ).fetchUserByLogin(accessToken: token, login: 'Bob');
+
+        expect(user?.id, 'u-bob');
+      },
+    );
+
+    test('no such login (empty data) -> null', () async {
+      final client = MockClient(
+        (_) async => http.Response(json.encode({'data': []}), 200),
+      );
+      final user = await TwitchUserService(
+        client: client,
+      ).fetchUserByLogin(accessToken: token, login: 'gone');
+      expect(user, isNull);
+    });
+  });
+
   group('fetchUser', () {
     test('GETs /users?id= and parses the first entry', () async {
       final client = MockClient((request) async {

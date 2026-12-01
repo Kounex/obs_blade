@@ -39,6 +39,7 @@ import 'package:obs_blade/utils/general_helper.dart';
 import 'package:obs_blade/utils/twitch/twitch_auth_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_channel_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_eventsub_service.dart';
+import 'package:obs_blade/utils/twitch/twitch_user_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_irc_sidecar.dart';
 import 'package:obs_blade/utils/twitch/twitch_recent_messages_service.dart';
 import 'package:obs_blade/utils/twitch/twitch_message_service.dart';
@@ -2861,6 +2862,56 @@ abstract class _TwitchChatStore with Store {
 
   /// Hex color last seen for [userId], if any (`#RRGGBB`).
   String? chatterColor(String userId) => this._chatterColors[userId];
+
+  /// Lowercase login -> user id, learnt from rows and Helix lookups (an
+  /// id never changes; a login can, which the lookup by login then misses).
+  final Map<String, String> _loginIds = <String, String>{};
+
+  /// The user id behind an @[login] whose mention fragment has none -
+  /// recent-messages history builds mentions from the text alone - when
+  /// someone with that login has a row in the buffer or was looked up.
+  String? userIdForLogin(String login) {
+    final key = login.toLowerCase();
+    final known = this._loginIds[key];
+    if (known != null) return known;
+    for (final message in this.messages) {
+      if (message.chatterUserLogin.toLowerCase() == key) {
+        return this._loginIds[key] = message.chatterUserId;
+      }
+    }
+    return null;
+  }
+
+  /// [userIdForLogin], else Twitch's user lookup by login (tap on a history
+  /// @mention). Null when signed out, no such user or the lookup failed.
+  Future<String?> resolveUserIdForLogin(
+    String login, {
+    TwitchUserService? userService,
+  }) async {
+    final local = this.userIdForLogin(login);
+    if (local != null) return local;
+    final accessToken = await this.accessTokenForRead();
+    if (accessToken == null) return null;
+    final service =
+        userService ??
+        (GetIt.instance.isRegistered<TwitchUserService>()
+            ? GetIt.instance<TwitchUserService>()
+            : TwitchUserService());
+    try {
+      final user = await service.fetchUserByLogin(
+        accessToken: accessToken,
+        login: login,
+      );
+      if (user == null) return null;
+      return this._loginIds[login.toLowerCase()] = user.id;
+    } catch (e) {
+      GeneralHelper.logFailure(
+        'Twitch mention: user lookup by login failed',
+        e,
+      );
+      return null;
+    }
+  }
 
   /// Messages from [userId] in the current channel for the user card,
   /// newest first: the live buffer's matches (full fidelity, live
