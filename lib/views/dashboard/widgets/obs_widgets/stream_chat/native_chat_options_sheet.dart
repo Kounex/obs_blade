@@ -662,9 +662,10 @@ class _NativeChatOptionsSheetState extends State<NativeChatOptionsSheet> {
         key: Key('options-stream-info-${platform.name}'),
         label: 'Stream info',
         subtitle: switch (platform) {
-          ChatType.Twitch => 'Your title, category, stream markers and raids',
-          ChatType.YouTube => 'Your live stream\'s title',
-          _ => 'Your title and category',
+          ChatType.Twitch => 'Your title, category, tags, markers and raids',
+          ChatType.YouTube =>
+            'Your live stream\'s title, description, tags and category',
+          _ => 'Your title, category and tags',
         },
         onTap: () => this._open(_OptionsPage.streamInfo, tab: platform),
       );

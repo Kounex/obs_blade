@@ -454,7 +454,10 @@ void main() {
         find.byKey(const Key('options-stream-info-YouTube')),
         findsOneWidget,
       );
-      expect(find.text('Your live stream\'s title'), findsOneWidget);
+      expect(
+        find.text('Your live stream\'s title, description, tags and category'),
+        findsOneWidget,
+      );
       await tapVisible(tester, find.byKey(const Key('options-tab-Kick')));
       await tapVisible(
         tester,

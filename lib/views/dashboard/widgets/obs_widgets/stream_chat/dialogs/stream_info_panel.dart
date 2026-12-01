@@ -38,9 +38,9 @@ class StreamInfoActionRow extends StatelessWidget {
   Widget build(BuildContext context) => ChannelModActionRow(
     icon: CupertinoIcons.pencil_outline,
     label: switch (this.platform) {
-      ChatType.Twitch => 'Stream info: title, category, markers, raid…',
+      ChatType.Twitch => 'Stream info: title, category, tags, markers, raid…',
       ChatType.YouTube => 'Stream info: title, description, tags…',
-      _ => 'Stream info: title, category…',
+      _ => 'Stream info: title, category, tags…',
     },
     onTap: this.onTap,
   );
