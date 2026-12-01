@@ -247,6 +247,16 @@ no mention colors; the Kick user card no channel emotes).
   late YouTube `invalid_grant` from an old session could sign out the
   new one). Token refresh: one in flight per session, never shared
   across sessions.
+- A socket event names its room (`broadcaster_user_id`): check it
+  against the room on screen before touching any state. A switch selects
+  the new room before the old subscriptions are gone, and an own-channel
+  subscription keeps delivering while another channel is viewed
+  (2026-12-01: an old channel's /clear marked the new one's history
+  deleted; own-channel bans hit a friend's chat).
+- Text a field parses (search operators): iOS Smart Punctuation types
+  “ ” and CJK keyboards a full-width space - turn smart quotes off on
+  that field and accept both anyway (2026-12-01: quoted searches found
+  nothing on iPhone).
 - One-off reads outside a store (user cards, pickers) get their token
   from the store's refresh path, never the raw stored token (it 401s
   after expiry), and log their failures - no bare `catch (_)` (2026-11-30:

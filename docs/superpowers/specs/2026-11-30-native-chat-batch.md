@@ -380,6 +380,10 @@ Follow-up 2026-12-01 (`4de36a2e`, `110fad4e`): single deletes of rows
 already in the history (Kick, YouTube incl. the mod sheet, Twitch
 `channel.moderate`) mark that copy; a `/clear` marks open Kick results
 and both platforms' older history rows deleted. Gate: 2273 passed, 7 skipped, 0 failures, CLEAN.
+Review fixes 2026-12-01: `cf6faea9` (curly quotes, Unicode spaces, smart quotes
+off in the search field), `28a77073` (Twitch events for another room - switch
+window, own-channel `channel.moderate` - never touch the room on screen),
+`583b275e` (later pages keep a row's eviction / clear state). Gate: 2282 passed, 7 skipped, 0 failures, CLEAN.
 
 Status: E1 done: `29f47f5b`, `3b0018ff`, `66a9bb71`, `5f6ac42c`,
 `9363c486`, `46cc39ee`, `05df11f6` - `ChatMentionsStore` (GetIt, attaches
@@ -541,3 +545,8 @@ _Items are appended as agents report._
   YouTube - search shows it deleted; Kick `/clear` with results open -
   rows turn deleted; `/clear` then search older words (Kick, Twitch) -
   deleted.
+- **E3 review fixes:** iPhone Smart Punctuation on - quoted searches work;
+  full-width space between operators; ban in your own channel while
+  modding a friend's - their chat unchanged; switch channels mid-clear -
+  new channel untouched; "Show older matches" after a delete scrolled out
+  - shows deleted.

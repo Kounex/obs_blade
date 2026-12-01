@@ -4,6 +4,49 @@ Running log of upgrade/migration work. Not store release notes.
 
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
+## 2026-12-01 - E3 review fixes (curly quotes, switch-window events, later pages)
+
+Independent review of E3; each finding verified in the code, fixed, with
+a test that fails on the code before.
+
+- **iOS Smart Punctuation** (`cf6faea9`): iOS types “ ” by default; the parser
+  only knew `"`, so `"good game"` and `from:"Big Spender"` matched
+  nothing. The parser maps “ ” „ ‟ to `"` (one UTF-16 unit each, so the
+  chips' ranges into the typed text hold) and splits on Unicode spaces
+  (U+3000 from CJK keyboards, no-break, thin, ...). The search field
+  turns smart quotes off (`NativeChatTextField.smartQuotesType`, opt-in -
+  the chat input keeps them). Tests in `chat_search_query_test` and
+  `chat_search_sheet_test`.
+- **Twitch switch window** (`28a77073`): `_switchChannel` selects the new room,
+  then `switchChannel` deletes the old subscriptions one by one; until
+  they're gone the old channel's clear / purge / delete / AutoMod hold
+  events were applied to the new room - and, since E3, marked its session
+  history deleted. Found on the way: the own-channel `channel.moderate`
+  sub (never re-scoped) applied the own channel's bans / deletes to any
+  channel on screen. `ChatMessageDeleteEvent`, `ChatClearUserMessagesEvent`,
+  `ChannelModerateEvent` and `AutoModMessageHoldEvent` now carry
+  `broadcaster_user_id`; every lifecycle handler drops another room's
+  events (`_isCurrentRoom`). Chat messages and notices were already
+  routed by their broadcaster. New `twitch_room_guard_test` (payloads
+  parsed from Twitch's shape through the store's EventSub callbacks); one
+  wiring test had fired a clear for an unrelated room id - fixed to the
+  room on screen.
+- **Later pages** (`583b275e`): page 2+ comes from the live snapshot taken at
+  the start; a row evicted (its delete state leaves with the buffer) or
+  dropped by a Kick `/clear` before its page was scanned was listed as a
+  normal message. The controller remembers unscanned snapshot rows'
+  history entry or removal and lists them with it (`is:deleted` too).
+  Tests in `chat_search_controller_test`.
+- **Device check:** iPhone with Smart Punctuation on: `"good game"` and
+  `from:"Some Name"` find their rows, the chat input still curls quotes;
+  a Japanese keyboard's full-width space between operators; Twitch: as a
+  mod in a friend's channel, ban someone in your own channel - nothing
+  changes in the friend's chat; switch channels while the old one is
+  busy (clears / timeouts) - the new channel's chat and search stay
+  untouched; a search over a fast chat, wait, "Show older matches" - a
+  message deleted before it left the chat shows deleted.
+- **Gate** `test/chat`: 2282 passed, 7 skipped, 0 failures, CLEAN.
+
 ## 2026-12-01 - E3 follow-up: removed messages stay removed in search
 
 Coordinator: two of E3's "noticed" items are the ban fix's class - a
