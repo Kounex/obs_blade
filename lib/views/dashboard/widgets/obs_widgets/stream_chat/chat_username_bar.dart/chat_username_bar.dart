@@ -108,13 +108,19 @@ class _ChatUsernameBarState extends State<ChatUsernameBar> {
                 children: [
                   Row(
                     children: [
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 256.0),
-                          child: ChatTypeDropdown(settingsBox: settingsBox),
+                      /// All the room the cluster leaves (a Flexible next to
+                      /// a Spacer only got half of it); the cluster is capped
+                      /// so that is at least [kChatBarDropdownMinWidth]
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 256.0),
+                            child: ChatTypeDropdown(settingsBox: settingsBox),
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: AppSpacing.sm),
                       Observer(
                         builder: (_) => GetIt.instance<ProStore>().isPro
                             ? ConstrainedBox(

@@ -18,12 +18,20 @@ import 'package:obs_blade/types/classes/combined/combined_combo.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/youtube_target.dart';
+import 'package:obs_blade/stores/pro_store.dart';
+import 'package:obs_blade/stores/views/chat_mentions.dart';
+import 'package:obs_blade/utils/pro_purchase_service.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_mentions_button.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_username_bar.dart/chat_type_dropdown.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_username_bar.dart/chat_username_bar.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/native_chat_options_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_username_bar.dart/combined_chat_picker.dart';
 
 import '../persistence/support/hive_test_harness.dart';
 import 'support/fake_kick_services.dart';
 import 'support/fake_twitch_services.dart';
 import 'support/fake_youtube_services.dart';
+import '../pro/support/fake_pro_purchase_gateway.dart';
 
 Widget wrap(Widget child) => MaterialApp(
   theme: ThemeData(
@@ -107,6 +115,61 @@ void main() {
     await harness.close();
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
+
+  /// 288 / 358 / 398: 320 / 390 / 430 pt phones minus the 16 pt margins
+  for (final width in [288.0, 358.0, 398.0]) {
+    testWidgets('Combined bar at $width: the type dropdown keeps '
+        '$kChatBarDropdownMinWidth pt next to the tiles', (tester) async {
+      await tester.runAsync(() async {
+        final settings = Hive.box(HiveKeys.Settings.name);
+        await settings.put(SettingsKeys.BoughtPro.name, true);
+        await settings.put(SettingsKeys.ProColdStartRestoreDone.name, true);
+        await settings.put(
+          SettingsKeys.SelectedChatType.name,
+          ChatType.Combined,
+        );
+      });
+      final pro = ProStore(
+        service: ProPurchaseService(gateway: FakeProPurchaseGateway()),
+      )..init();
+      final mentions = ChatMentionsStore(chatHistory: () => null);
+      addTearDown(() {
+        mentions.dispose();
+        pro.dispose();
+      });
+      GetIt.instance
+        ..registerSingleton<ProStore>(pro)
+        ..registerSingleton<ChatMentionsStore>(mentions);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            extensions: const [
+              AppStatusColors.standard,
+              AppTextColors.standard,
+            ],
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(width: width, child: const ChatUsernameBar()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final dropdown = tester.getRect(find.byType(ChatTypeDropdown));
+      final options = tester.getRect(find.byType(NativeChatOptionsButton));
+      expect(
+        dropdown.width,
+        greaterThanOrEqualTo(kChatBarDropdownMinWidth),
+        reason: 'width $width',
+      );
+      expect(dropdown.right, lessThan(options.left), reason: 'width $width');
+      expect(options.right, width, reason: 'width $width');
+    });
+  }
 
   testWidgets('the card spans the row and shows name, channels, on-air '
       'summary', (tester) async {

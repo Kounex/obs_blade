@@ -12,6 +12,7 @@ import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/pro_store.dart';
 import 'package:obs_blade/stores/views/chat_mention_sources.dart';
 import 'package:obs_blade/stores/views/chat_mentions.dart';
+import 'package:obs_blade/stores/views/combined_chat.dart';
 import 'package:obs_blade/stores/views/dashboard.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
@@ -300,6 +301,31 @@ void main() {
       size: const Size(320, 640),
     );
   });
+
+  /// Combined: the type dropdown keeps its room next to the tiles
+  for (final width in [320.0, 390.0, 430.0]) {
+    testWidgets('Combined bar at $width', (tester) async {
+      await fill(tester);
+      GetIt.instance.registerSingleton<CombinedChatStore>(
+        CombinedChatStore(
+          twitchStore: () => twitch,
+          youTubeStore: () => youTube,
+          kickStore: () => kick,
+        ),
+      );
+      await tester.runAsync(
+        () => Hive.box(
+          HiveKeys.Settings.name,
+        ).put(SettingsKeys.SelectedChatType.name, ChatType.Combined),
+      );
+      await harness.shot(
+        tester,
+        'mentions_combined_${width.toInt()}',
+        bar(),
+        size: Size(width, 320),
+      );
+    });
+  }
 
   /// Signed out at the common phone widths: Kick with its channel
   /// dropdown beside the cluster, Twitch without one
