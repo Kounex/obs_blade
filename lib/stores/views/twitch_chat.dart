@@ -3211,6 +3211,17 @@ abstract class _TwitchChatStore with Store {
     /// The session history intentionally survives: the buffer's /clear UX
     /// is content-visible tombstones, and rows evicted after the clear
     /// carry that tombstone into their snapshot — erasing would diverge.
+    /// Its older rows are cleared too, so they don't stay searchable.
+    this._chatHistory?.markRoomDeleted(
+      room: (
+        platform: ChatHistoryPlatform.twitch,
+        channel: this.effectiveBroadcasterIdSafe,
+      ),
+      tombstone: ChatHistoryTombstone(
+        isDeleted: true,
+        marker: chatTombstoneMarker(const ChatTombstoneInfo.deleted()),
+      ),
+    );
     this.systemNotices.add(
       ChatSystemNotice(
         afterSeq: this._arrivalSeq,

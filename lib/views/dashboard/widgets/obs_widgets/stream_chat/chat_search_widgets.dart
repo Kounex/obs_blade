@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../../models/enums/chat_type.dart';
 import '../../../../../shared/design/design.dart';
+import '../../../../../stores/views/chat_history.dart';
 import '../../../../../stores/views/twitch_chat.dart';
 import '../../../../../types/classes/kick/kick_chat_message.dart';
 import '../../../../../types/classes/twitch/eventsub/channel_chat_message.dart';
@@ -186,7 +187,10 @@ class ChatSearchResultTile extends StatelessWidget {
   });
 
   Widget _row() {
-    final snapshot = this.result.entry?.tombstone;
+    /// A row a /clear dropped from its buffer reads as deleted
+    final snapshot = this.result.removed
+        ? const ChatHistoryTombstone(isDeleted: true)
+        : this.result.entry?.tombstone;
     final leading = this.showPlatform
         ? CombinedPlatformBadge(platform: this.result.platform)
         : null;

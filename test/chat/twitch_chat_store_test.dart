@@ -1285,8 +1285,8 @@ void main() {
       expect(rows('u3').single.tombstone.actor, 'Cool_Mod');
     });
 
-    test('a channel.moderate delete of a history-only row reaches the '
-        'session history', () {
+    test('a channel.moderate delete of a history-only row and a /clear '
+        'reach the session history', () {
       final channel = store.effectiveBroadcasterIdSafe;
       for (final id in ['old1', 'old2']) {
         history.record(
@@ -1307,6 +1307,10 @@ void main() {
       expect(rows()[0].tombstone.actor, 'Cool_Mod');
       expect(rows()[1].tombstone.isDeleted, isFalse);
       expect(store.lifecycleVersion, greaterThan(version));
+
+      store.appendChatMessageForTest(chatMessage('live', 'u1'));
+      store.applyChatClear();
+      expect(rows().every((e) => e.tombstone.isDeleted), isTrue);
     });
 
     test(

@@ -29,6 +29,7 @@ import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/utils/kick/kick_auth_service.dart';
 import 'package:obs_blade/utils/youtube/youtube_auth_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_search_sheet.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/kick_chat_message_row.dart';
 
 import '../persistence/support/hive_test_harness.dart';
 import 'support/fake_twitch_services.dart';
@@ -563,6 +564,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('No matches'), findsOneWidget);
+    });
+
+    testWidgets('a Kick /clear with results open draws them deleted', (
+      tester,
+    ) async {
+      kick.messages.add(kickMessage('live', content: 'giveaway live'));
+      await open(tester);
+      await type(tester, 'giveaway');
+      KickChatMessage shown() => tester
+          .widget<KickChatMessageRow>(
+            find.descendant(
+              of: find.byKey(const ValueKey('search-Kick|streamer|live')),
+              matching: find.byType(KickChatMessageRow),
+            ),
+          )
+          .message;
+      expect(shown().isTombstoned, isFalse);
+
+      runInAction(() => kick.messages.clear());
+      await tester.pumpAndSettle();
+      expect(shown().isTombstoned, isTrue);
     });
 
     testWidgets('a retained row opens the chatter\'s card', (tester) async {

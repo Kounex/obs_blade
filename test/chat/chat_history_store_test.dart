@@ -693,7 +693,8 @@ void main() {
       );
     });
 
-    test('markMessageDeleted finds a row by id, newest first', () {
+    test('markMessageDeleted finds a row by id, newest first; '
+        'markRoomDeleted takes the whole room', () {
       final store = feed(6)
         ..record(
           platform: ChatHistoryPlatform.kick,
@@ -743,6 +744,27 @@ void main() {
           tombstone: const ChatHistoryTombstone(isDeleted: true, actor: 'Mod'),
         ),
         isTrue,
+      );
+
+      expect(
+        store.markRoomDeleted(
+          room: (platform: ChatHistoryPlatform.twitch, channel: 'b1'),
+          tombstone: deleted,
+        ),
+        5,
+      );
+      expect(isDeleted('t3'), isTrue);
+      expect(
+        store
+            .historyFor(
+              platform: ChatHistoryPlatform.kick,
+              channelKey: 'slug',
+              authorKey: '7',
+            )
+            .single
+            .tombstone
+            .isDeleted,
+        isFalse,
       );
     });
 

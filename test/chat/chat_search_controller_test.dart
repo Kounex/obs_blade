@@ -37,6 +37,12 @@ class FakeSource extends ChatMentionSource<Msg> {
   @override
   String? roomOfLive(Msg message) => 'room';
 
+  /// The room on screen - a switch moves it away first
+  String? selected = 'room';
+
+  @override
+  String? get selectedRoom => this.selected;
+
   @override
   Map<String, List<Msg>> bufferedRooms() => {'room': this.live};
 
@@ -235,7 +241,7 @@ void main() {
     c.addListener(() => notified++);
     expect(c.results.single.entry, isNull);
 
-    source.live.remove(live);
+    /// The stores record the row first, then take it out of the buffer
     history.record(
       platform: ChatHistoryPlatform.kick,
       channelKey: 'room',
@@ -243,7 +249,34 @@ void main() {
       message: live,
       tombstone: const ChatHistoryTombstone(isDeleted: true),
     );
+    source.live.remove(live);
     expect(c.results.single.entry?.tombstone.isDeleted, isTrue);
+    expect(c.results.single.removed, isFalse, reason: 'evicted, not cleared');
+    expect(notified, 1);
+  });
+
+  test('a /clear dropping the live buffer marks open live results '
+      'removed; a switch leaves them alone', () async {
+    source.live.addAll([
+      const Msg('l0', 'a', 'hi'),
+      const Msg('l1', 'a', 'hi'),
+    ]);
+    final c = controller()..setQuery('hi');
+    await settle(c);
+    var notified = 0;
+    c.addListener(() => notified++);
+
+    /// A switch moves the selection first, then swaps the rows
+    source.selected = 'other';
+    source.live.removeAt(0);
+    expect(c.results.any((r) => r.removed), isFalse);
+
+    source.selected = 'room';
+    source.live.clear();
+    expect(
+      {for (final r in c.results) r.id: r.removed},
+      {'l1': true, 'l0': false},
+    );
     expect(notified, 1);
   });
 

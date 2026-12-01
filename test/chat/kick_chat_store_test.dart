@@ -2033,6 +2033,21 @@ void main() {
       /// Ratified: /clear is content-visible tombstones, not an erase -
       /// the history mirrors that.
       expect(retained(7), 1);
+
+      /// ... and the retained rows are cleared too: not searchable as if
+      /// never removed (E3 follow-up)
+      expect(
+        history
+            .historyFor(
+              platform: ChatHistoryPlatform.kick,
+              channelKey: 'aaa',
+              authorKey: '7',
+            )
+            .single
+            .tombstone
+            .isDeleted,
+        isTrue,
+      );
     });
 
     test('MessageDeletedEvent of a row already in the history marks that '
@@ -2087,7 +2102,10 @@ void main() {
         'old-1',
         'd1',
       ]);
-      expect(retained7.first.tombstone.isDeleted, isFalse);
+
+      /// old-1 was already in the history when the chat was cleared: the
+      /// clear reaches it too (E3 follow-up - before, it stayed readable)
+      expect(retained7.first.tombstone.isDeleted, isTrue);
       expect(retained7.last.tombstone.isDeleted, isTrue);
     });
 

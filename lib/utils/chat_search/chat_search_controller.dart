@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mobx/mobx.dart';
 
 import '../../models/enums/chat_type.dart';
 import '../../stores/views/chat_history.dart';
@@ -33,6 +34,10 @@ class ChatSearchResult {
   /// with results open ([ChatSearchController] hears it): the live
   /// buffer's delete state for the row is gone then, the entry has it.
   ChatHistoryEntry? entry;
+
+  /// Taken out of its live buffer without going to the history - Kick's
+  /// `/clear` drops the buffer: drawn as deleted from then on.
+  bool removed = false;
 
   /// The chat hides it (ignored user, muted word) - listed only with
   /// "Show hidden messages", dimmed.
@@ -93,7 +98,46 @@ class ChatSearchController extends ChangeNotifier
   }) : _yield = yieldSlice ?? (() => Future<void>.delayed(Duration.zero)) {
     this.history?.addEvictionListener(this);
     this.history?.addTombstoneListener(this._tombstonesChanged);
+    for (final room in this.scope.rooms) {
+      this._disposers.add(this._watchRemovals(room));
+    }
   }
+
+  final List<Dispose> _disposers = [];
+
+  /// Rows that leave a room's live list other than by eviction (the
+  /// eviction listener runs first and takes those): a `/clear` that drops
+  /// the buffer (Kick). A channel switch moves the selection first, so
+  /// its rows are left alone.
+  Dispose _watchRemovals(ChatSearchRoom room) {
+    final source = room.source;
+    void gone(Object? message) {
+      if (message == null || source.selectedRoom != room.room) return;
+      final id = source.idOfAny(message);
+      if (id == null) return;
+      final result = this._liveResults.remove('${room.platform.name}|$id');
+      if (result == null) return;
+      result.removed = true;
+      this._removedChanged = true;
+    }
+
+    return source.live.observe((change) {
+      for (final element in change.elementChanges ?? const []) {
+        if (element.type == OperationType.remove) gone(element.oldValue);
+      }
+      for (final range in change.rangeChanges ?? const []) {
+        for (final message in range.oldValues ?? const []) {
+          gone(message);
+        }
+      }
+      if (this._removedChanged) {
+        this._removedChanged = false;
+        this._notify();
+      }
+    });
+  }
+
+  bool _removedChanged = false;
 
   ChatSearchQuery query = ChatSearchQuery.empty;
   bool showHidden = false;
@@ -346,6 +390,10 @@ class ChatSearchController extends ChangeNotifier
 
   @override
   void dispose() {
+    for (final dispose in this._disposers) {
+      dispose();
+    }
+    this._disposers.clear();
     this._disposed = true;
     this._generation++;
     this.history?.removeEvictionListener(this);

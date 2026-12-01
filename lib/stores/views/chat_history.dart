@@ -26,9 +26,10 @@ import '../../types/enums/settings_keys.dart';
 ///
 /// Deletes after eviction: a timeout / ban purge and a single delete
 /// reach the retained rows too ([ChatHistoryStore.markDeleted] by author,
-/// [ChatHistoryStore.markMessageDeleted] by message, newest first) -
-/// otherwise a removed message would stay readable and searchable in the
-/// history as if it had never been removed.
+/// [ChatHistoryStore.markMessageDeleted] by message, newest first), and
+/// so does a `/clear` ([ChatHistoryStore.markRoomDeleted]) - otherwise a
+/// removed message would stay readable and searchable in the history as
+/// if it had never been removed.
 ///
 /// Erase semantics: the platform stores call [clearChannel] when a
 /// channel leaves the user's list, [clearPlatform] on logout / invalid
@@ -447,6 +448,26 @@ class ChatHistoryStore {
       return changed;
     }
     return false;
+  }
+
+  /// A `/clear`: every retained row of [room] takes [tombstone] - the
+  /// chat's /clear is content-visible tombstones, and older rows must not
+  /// stay searchable as if they had never been cleared. (Not an erase:
+  /// see the class doc.) Returns how many changed.
+  int markRoomDeleted({
+    required ChatHistoryRoom room,
+    required ChatHistoryTombstone tombstone,
+  }) {
+    var changed = 0;
+    for (final entry in this._global) {
+      if (entry.platform == room.platform &&
+          entry.channelKey == room.channel &&
+          _stamp(entry, tombstone)) {
+        changed++;
+      }
+    }
+    if (changed > 0) this._tombstonesChanged();
+    return changed;
   }
 
   /// [entry] takes [tombstone] unless it shows it already; a known actor

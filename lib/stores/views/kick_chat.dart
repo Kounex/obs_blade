@@ -1539,6 +1539,13 @@ abstract class _KickChatStore with Store {
     /// The session history intentionally survives the /clear (ratified):
     /// the platforms' /clear UX is content-visible tombstones, and rows
     /// evicted after the clear carry that tombstone into their snapshot.
+    /// Its rows are cleared too, so they don't stay searchable.
+    if (this.selectedChannelSlug case final slug?) {
+      this._chatHistory?.markRoomDeleted(
+        room: (platform: ChatHistoryPlatform.kick, channel: slug),
+        tombstone: const ChatHistoryTombstone(isDeleted: true),
+      );
+    }
     this._appendNotice(
       idPrefix: 'system-clear',
       content: 'Chat was cleared by a moderator',

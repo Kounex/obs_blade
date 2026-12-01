@@ -32,6 +32,9 @@ abstract class ChatMentionSource<T extends Object> {
   /// The room a row arriving in [live] right now belongs to.
   String? roomOfLive(T message);
 
+  /// The room [live] shows now (selection), null before one is picked.
+  String? get selectedRoom;
+
   /// Every buffered room's rows (the selected room's live list included).
   Map<String, List<T>> bufferedRooms();
 
@@ -98,6 +101,10 @@ class TwitchMentionSource extends ChatMentionSource<ChatMessageEvent> {
   /// when the selection already names the next one.
   @override
   String? roomOfLive(ChatMessageEvent message) => message.broadcasterUserId;
+
+  @override
+  String? get selectedRoom =>
+      this.store.selectedChannelId ?? this.store.user?.id;
 
   @override
   Map<String, List<ChatMessageEvent>> bufferedRooms() =>
@@ -179,6 +186,9 @@ class KickMentionSource extends ChatMentionSource<KickChatMessage> {
   String? roomOfLive(KickChatMessage message) => this.store.selectedChannelSlug;
 
   @override
+  String? get selectedRoom => this.store.selectedChannelSlug;
+
+  @override
   Map<String, List<KickChatMessage>> bufferedRooms() =>
       this.store.bufferedRooms();
 
@@ -243,6 +253,9 @@ class YouTubeMentionSource extends ChatMentionSource<YouTubeChatMessage> {
   @override
   String? roomOfLive(YouTubeChatMessage message) =>
       this.store.selectedChannelLabel;
+
+  @override
+  String? get selectedRoom => this.store.selectedChannelLabel;
 
   @override
   Map<String, List<YouTubeChatMessage>> bufferedRooms() =>
