@@ -445,6 +445,17 @@ each; one review for the batch.
   - Kick (`PATCH /public/v1/channels` `custom_tags`: array, maxItems 10,
     no per-tag limit documented; `GET` returns them at
     `stream.custom_tags` - check what an offline channel returns).
+  - **Done `e173f3da`** (agent): `StreamInfoEdit` save object, capability
+    getters `tagRules` / `contentLabelOptions` / `supportsBrandedContent`
+    / `supportsDescription`, `StreamTagsEditor`. Taste calls: Twitch's
+    label names / descriptions are the reference's en-US constants (no
+    extra `GET /content_classification_labels`); labels are sent as all
+    six settable ids with `is_enabled`; Twitch tags allow letters /
+    digits of any script (the reference's "special characters" is
+    undefined); an unknown tag list (Kick without `stream`) is editable
+    with a "replaces" note, unknown labels / branded hide their section.
+    Offline Kick `stream` shape and clearing via `custom_tags: []` are
+    device checks.
 - **F3 - more fields, YouTube.** On the existing round trip (one
   `videos.update`, still 51 units a save): `snippet.description` (5000
   bytes UTF-8, no `<` `>`; multi-line field), `snippet.tags` (500
@@ -612,3 +623,15 @@ _Items are appended as agents report._
   modding a friend's - their chat unchanged; switch channels mid-clear -
   new channel untouched; "Show older matches" after a delete scrolled out
   - shows deleted.
+- **F2:** Twitch: tags add / remove / clear all show on twitch.tv; a
+  tag with `_` / `-`, a non-Latin one and one AutoMod refuses - note
+  Twitch's real 400 wording. Content labels on / off match twitch.tv; a
+  Mature-rated category shows "Set by the category" and survives other
+  saves; saving only tags doesn't undo labels changed on twitch.tv
+  meanwhile. Branded content on / off; several fast toggles - note the
+  409 / 429 text. Kick: tags live and offline (does offline `GET
+  /channels` carry `stream.custom_tags`, or the "didn't send" note?),
+  remove every tag (`custom_tags: []` alone: cleared or a 400 - note
+  Kick's message), a tag with spaces / 30+ characters. Pre-bundle Twitch
+  token: chips without x, greyed switches, no Save, CTA upgrades. 320 pt
+  phone + tablet.
