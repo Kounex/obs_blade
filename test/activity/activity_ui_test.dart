@@ -144,6 +144,24 @@ void main() {
     expect(find.textContaining('Subber', findRichText: true), findsOneWidget);
   });
 
+  testWidgets('a follow (outside the to-thank queue) offers no swipe', (
+    tester,
+  ) async {
+    store.ingest(_event('follow', ActivityKind.follow, actor: 'Follower'));
+    await tester.pumpWidget(_wrap(const ActivityFeed()));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('swipe-follow')), findsNothing);
+    await tester.drag(
+      find.textContaining('Follower', findRichText: true),
+      const Offset(300, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Not thanked'), findsNothing);
+    expect(find.text('Thanked'), findsNothing);
+    expect(store.allEvents.single.thanked, isFalse);
+  });
+
   testWidgets('to-thank chip filters to unthanked big rows', (tester) async {
     store.ingest(_event('sub', ActivityKind.sub, actor: 'Subber'));
     store.ingest(_event('follow', ActivityKind.follow, actor: 'Follower'));

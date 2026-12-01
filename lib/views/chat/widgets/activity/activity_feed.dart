@@ -755,8 +755,8 @@ class _NewDivider extends StatelessWidget {
   }
 }
 
-/// One feed row. Swipe right toggles thanked (the row stays); tap opens
-/// the person's history.
+/// One feed row. Swipe right toggles thanked on to-thank rows (the row
+/// stays); tap opens the person's history.
 class ActivityRow extends StatelessWidget {
   final ActivityEvent event;
   final bool isNew;
@@ -883,7 +883,9 @@ class ActivityRow extends StatelessWidget {
         ),
       ),
     );
-    if (this.compact) return row;
+    // Swipe only where thanking means something: rows outside the to-thank
+    // queue (follows, redemptions, ...) have no thanked mark to toggle
+    if (this.compact || !this.event.isBig) return row;
 
     return Dismissible(
       key: ValueKey('swipe-${this.event.id}'),

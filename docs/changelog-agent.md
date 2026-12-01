@@ -5,6 +5,19 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-01 - Activity: no swipe on rows outside the to-thank queue
+
+Dogfood find on 4.4.0 build 2026120101: swiping a follow in Activity
+showed "Not thanked" and nothing changed. Follows (and redemptions, hosts,
+hype trains, other) aren't in the to-thank queue (`ActivityKind.isBig`),
+so the row has no heart / check to show, yet it was still a `Dismissible`:
+the swipe flipped a hidden `thanked` flag, and the label came from
+`toThank` (big && !thanked), so it read "Not thanked" for a row being
+marked thanked. Now only to-thank rows swipe (`ActivityRow`, the same
+rule as "Mark N thanked", which skips them too). Test: "a follow (outside
+the to-thank queue) offers no swipe" (fails on the old code). Rows already
+flagged by such a swipe stay flagged; nothing reads that flag for them.
+
 ## 2026-12-01 - Batch F review fix
 
 One fresh-context review of batch F (`9e438545..7dbe1a4c`); one finding,
