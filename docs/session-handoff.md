@@ -15,19 +15,23 @@ App Store versions (one `POST v1/appStoreVersions` via the tool's
 home: `ssh macbook` from the NAS falls back to Tailscale (it-env
 `docs/machines/macbook.md`).
 
-**4.4.0 build 2026120103 on TestFlight + Play internal (2026-12-01)** -
-build 3 adds @mentions on Kick and YouTube (colour + card on tap, `ef56322d`);
-build 2 added the dogfood fixes of the day (Activity to-thank switches + no
-swipe outside the queue, Twitch history @mentions resolved by login, Kick
-not-granted note; changelog 2026-12-01). Not submitted; `release-promote` takes this build to the stores. Contains
-everything below (4.3.1's remote access work, YouTube Mention, the whole
-native chat batch incl. stream info batch F, up to `a64b60d8`). 4.3.1 was
-never promoted and is superseded. Tester checklist:
-`fastlane/testflight_notes.txt`; full device list in the batch brief.
-`/code-review high` over `14f23e6a..8cd4fcd6` not run yet.
+**4.4.0 build 2026120103 in review on both stores (submitted
+2026-12-03)** - App Store version 4.4.0 `WAITING_FOR_REVIEW` (manual
+release; created with one `POST v1/appStoreVersions`, notes +
+screenshots via `release metadata ios`, App Preview carried over); Play
+promoted internal -> production at **100 %** (owner's choice), held by
+managed publishing. Owner dogfooded the whole device list and approved.
+Next: `release-publish` once both are approved (owner presses Publish in
+the Play Console). **Website at publish:** the 4.4 changes are ready on
+branch `whats-new-4-4` of obs-blade-site (What's new 4.4 card, stream
+tools in the chat + Pro sections, policy: stream titles / presets on the
+device) - merge into `main` (if it goes live after December, fix the card's
+month and the sitemap `lastmod`), `./deploy.sh`.
+Contents: everything below (4.3.1's remote access work, YouTube Mention,
+the native chat batch incl. stream info batch F, Kick / YouTube
+@mentions, up to `a64b60d8`). 4.3.1 was never promoted and is superseded.
 
-**4.3.1 build 2026112601 (superseded by 4.4.0) (2026-11-26)** -
-not submitted; `release-promote` takes this build to the stores. The
+**4.3.1 build 2026112601 (superseded by 4.4.0) (2026-11-26)** - The
 update prompts need relay 0.0.15 (live after the 04:00 run 11-27).
 Contents (were unreleased on master):
 `f8534538` quick retries after a relay restart (changelog 2026-11-15);
