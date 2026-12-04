@@ -5,6 +5,28 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-04 - 4.4.0 released (build 2026120103)
+
+- **iOS:** approved, `release publish ios` -> `READY_FOR_SALE` (manual
+  release, everyone at once).
+- **Play:** production 100 % under managed publishing; the owner pressed
+  Publish the same day, `release status` shows production 4.4.0
+  `completed`.
+- Tag `4.4.0` on `a64b60d8` (the build commit).
+- **FOSS: no `foss-4.4.0`.** Everything in 4.4.0 is Pro or native chat
+  (stream info, Twitch stream tools, mentions / search, activity,
+  remote access), all left out of the FOSS build, and since
+  `foss-4.3.0` only the `pubspec.yaml` version changed (no dependency,
+  `android/` or `ios/` change). A tag would only make F-Droid rebuild an
+  identical app. The next release with a free-tier change gets the next
+  `foss-*` tag. F-Droid has 4.3.0 live (`fdroid-status.sh`, 2026-12-04).
+- **Website:** What's new 4.4 (December 2026), stream tools in the chat
+  and Pro sections, policy (stream titles / presets on the device):
+  branch `whats-new-4-4` merged into obs-blade-site `main` (a merge
+  commit, `main` had 2 docs commits on top), sitemap `lastmod`
+  2026-12-04 for `/` and `/privacy-policy`, deployed and checked live.
+  Branch deleted.
+
 ## 2026-12-01 - @mentions on Kick and YouTube
 
 Owner request after the Twitch history fix: Kick and YouTube send

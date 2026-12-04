@@ -2,96 +2,50 @@
 
 **Reset this file at every handoff — see "Handoff hygiene" below before editing it.**
 
-Read this first after `AGENTS.md`. Last reset: **2026-11-16** (4.3.0
+Read this first after `AGENTS.md`. Last reset: **2026-12-04** (4.4.0
 released).
 
-**Live:** 4.3.0 (build 2026111304, tag `4.3.0` on `279887d8`) on both
-stores since 2026-11-16 (App Store `READY_FOR_SALE`, Play production
-100 %). FOSS `foss-4.3.0` (`3bd0cefc`, the lockfile fix after the release
-commit) is Latest on GitHub Releases. Branch `master`. Releases run through
+**Live:** 4.4.0 (build 2026120103, tag `4.4.0` on `a64b60d8`) on both
+stores since 2026-12-04 (App Store `READY_FOR_SALE`, Play production
+100 %). No `foss-4.4.0`: nothing in 4.4.0 reaches the FOSS build (all Pro
+/ native chat, changelog 2026-12-04), so FOSS stays on `foss-4.3.0`
+(`3bd0cefc`), live on F-Droid. Tag the next `foss-*` with the first
+release that changes the free tier. Branch `master`. Releases run through
 **store-release** (`release.yaml`); `release metadata ios` does not create
 App Store versions (one `POST v1/appStoreVersions` via the tool's
-`HttpApiClient`, as for 4.2.0 / 4.3.0). The MacBook is reachable away from
-home: `ssh macbook` from the NAS falls back to Tailscale (it-env
-`docs/machines/macbook.md`).
+`HttpApiClient`, as for 4.2.0 - 4.4.0). The MacBook is reachable away
+from home: `ssh macbook` from the NAS falls back to Tailscale (it-env
+`docs/machines/macbook.md`). Website: What's new 4.4 is live
+(obs-blade-site `main`).
 
-**4.4.0 build 2026120103 in review on both stores (submitted
-2026-12-03)** - App Store version 4.4.0 `WAITING_FOR_REVIEW` (manual
-release; created with one `POST v1/appStoreVersions`, notes +
-screenshots via `release metadata ios`, App Preview carried over); Play
-promoted internal -> production at **100 %** (owner's choice), held by
-managed publishing. Owner dogfooded the whole device list and approved.
-Next: `release-publish` once both are approved (owner presses Publish in
-the Play Console). **Website at publish:** the 4.4 changes are ready on
-branch `whats-new-4-4` of obs-blade-site (What's new 4.4 card, stream
-tools in the chat + Pro sections, policy: stream titles / presets on the
-device) - merge into `main` (if it goes live after December, fix the card's
-month and the sitemap `lastmod`), `./deploy.sh`.
-Contents: everything below (4.3.1's remote access work, YouTube Mention,
-the native chat batch incl. stream info batch F, Kick / YouTube
-@mentions, up to `a64b60d8`). 4.3.1 was never promoted and is superseded.
+**4.4.0 contents:** 4.3.1's remote access work (quick retries after a
+relay restart, pairing wait hint, Start OBS wait that survives the app
+being hidden, OBS Blade Remote update prompts - need relay 0.0.15+),
+YouTube Mention, the native chat batch (defect batch A/B, backlog 1-5, 8,
+9 incl. stream info batch F; brief and per-item status:
+`docs/superpowers/specs/2026-11-30-native-chat-batch.md`), Kick / YouTube
+@mentions. Owner dogfooded the device list before submitting. Native chat
+backlog items 6 / 7 stay with the owner (Threadwell 7c2ea5db).
 
-**4.3.1 build 2026112601 (superseded by 4.4.0) (2026-11-26)** - The
-update prompts need relay 0.0.15 (live after the 04:00 run 11-27).
-Contents (were unreleased on master):
-`f8534538` quick retries after a relay restart (changelog 2026-11-15);
-`615b25df` pairing wait hint after 5 s (changelog 2026-11-20) - **not on
-the dogfood device yet** (MacBook unreachable over Tailscale 2026-11-20),
-device check list in that entry; Start OBS wait that survives the app
-being hidden (changelog 2026-11-22, device check list there) - not on the
-dogfood device either; OBS Blade Remote update experience: sheet card,
-globe dot, once-per-release prompt after connecting, update dialog
-instead of Start OBS for a pre-0.4.2 PC (`1c4eba6d`, `8c1b524b`,
-changelog 2026-11-26, device check list there). MacBook clone
-pulled 2026-11-26 (up to `c51873ba`), nothing installed on a phone.
-
-**On master since the 4.3.1 build (2026-11-30):** YouTube "Mention
-@handle" in the YouTube and combined chat (`ca2e5cb6`, `5821f65f`;
-changelog 2026-11-30) - not on the dogfood device (MacBook unreachable
-that day). Device check: does a live YouTube payload carry `@handle`
-display names (else Mention never shows), Mention in both views, combined
-"Discard draft?" with a Kick / Twitch draft and with a reply, focus after
-the dialog. `/code-review high` not run on it yet. Native chat backlog +
-defect batch: Threadwell 7c2ea5db (decision in its close).
-
-**Native chat batch on master (2026-11-30 → 12-01, `14f23e6a..`):** the
-defect batch (A: pins, token refresh x3, user card, combined writes, Kick
-BYO / secret redirect; B: `ChatRowContext`, search rows) and backlog 1-5,
-8, 9 (own-channel YouTube discovery via `liveBroadcasts.list`, timeout
-presets, Twitch shoutout, stream info sheet + marker / OBS chapter, raid,
-YouTube title edit via `videos.update` (12-01, after the batch),
-Mentions & Highlights, polls + predictions, search operators over the
-session history + chatters list). Not 6 / 7 (owner). Brief, per-item
-status and the **collected device check list**:
-`docs/superpowers/specs/2026-11-30-native-chat-batch.md`. Each batch had
-one fresh-context review; findings fixed. Not on the dogfood device
-(MacBook unreachable 12-01), `/code-review high` not run yet. New scopes:
-Twitch `kTwitchStreamToolsScopes` requested at every sign-in (never
-required); Kick `channel:read` / `channel:write` only on demand ("Allow
-stream tools" in the stream info sheet) - owner: enable them on the Kick
-app if its settings list scopes. `https://localhost/kick-callback` was
-added to the OBS Blade Kick app for compiled-secret dev builds only -
-remove it if no such build is used.
-
-**Watch (4.3.0 = first public remote access):** crash reports + reviews;
-relay traffic (`tool/remote_relay/relay-report.sh`; NAS timer
-`relay-report-2026-11-27` pushes it at 13:00). First external bridge
-since 11-20: 5 connects, all "OBS not running", no relay session yet -
-relay 0.0.14's new lines say whether Start OBS works for it and whether
-its 4901s come with the bridge reporting OBS running (then the
-standalone's process check misses that OBS - fixed in obs-blade-remote
-0.4.2, released 2026-11-22: a bridge trusts its live OBS connection; the
-count only fires for bridges on 0.4.1 or older, so that user needs the
-update; a 0.4.2 bridge logs "OBS answers on its WebSocket, but its process
-wasn't found" instead). The 30-100
-reconnects a day are the maintainer's MacBook (likely sleep wakes), not the PC;
+**Watch (4.4.0, first stream tools release):** crash reports + reviews;
+Pro conversions; the new scopes - Twitch `kTwitchStreamToolsScopes`
+requested at every sign-in (never required), Kick `channel:read` /
+`channel:write` only on demand ("Allow stream tools"; owner: enable them
+on the Kick app if its settings list scopes); YouTube quota with title /
+description edits and `liveBroadcasts.list` discovery. Remote access
+(public since 4.3.0): relay traffic (`tool/remote_relay/relay-report.sh`),
+whether the app's update prompt moves pre-0.4.2 bridges along; the 30-100
+reconnects a day are the maintainer's MacBook (likely sleep wakes), and
 keepalive timeouts' "quiet 0s" is still unexplained (changelog
-2026-11-22); Pro
-conversions; Android 120 Hz and Bars & Sheets (build 2 had no dogfood
-install, build 4 was tested by the user). Kick's web client prefers
-Centrifugo - if Pusher stops being offered, that's the next transport
-(`kick-chat-audit.md` § Native read).
+2026-11-22). Kick's web client prefers Centrifugo - if Pusher stops being
+offered, that's the next transport (`kick-chat-audit.md` § Native read).
+`https://localhost/kick-callback` on the OBS Blade Kick app is for
+compiled-secret dev builds only - remove it if no such build is used.
 
+**`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,
+`5821f65f`), the native chat batch (`14f23e6a..a64b60d8`; each batch had
+one fresh-context review), and the remote access items under "Open"
+below. All shipped in 4.4.0, so findings become 4.4.1 fixes.
 **Open, remote access / backend:**
 - **One maintainer-only item:** `docs/private/maintainer-workflow.md` →
   "Open maintainer items".
@@ -112,33 +66,31 @@ Centrifugo - if Pusher stops being offered, that's the next transport
   `update`.
 - Device checks of the restart work (relay restart on mobile data, PC
   offline after quitting the bridge, Kick sign-in, activity catch-up after
-  a kick-events restart) once a master build is on the dogfood device.
+  a kick-events restart) on 4.4.0, if the owner's pre-release dogfood
+  didn't cover them.
 - Backup restore (`tool/backup/README.md`) not drilled live.
 - Optional: Hetzner Cloud server backups (~20 %); relay session resume
   for invisible restarts.
 
-**Backend facts:** relay `https://relay.obs-blade.com` (VPS Quadlet
-`remote-relay` 0.0.12 live, 0.0.14 published 2026-11-22 (diagnostic log lines; the fleet board's 04:00 patch run picks it up), `/etc/remote-relay.env`, RevenueCat
-project / entitlement IDs: `docs/private/backend-architecture.md`); kick-auth 1.0.5 / kick-events
-1.0.5 on the VPS since 2026-11-07; Quadlet health checks on all three;
-backups every 6 h to `/volume1/docker/obs-blade-backups/` (NAS timer
-`obs-blade-vps-backups`). Bridge = Kounex/obs-blade-remote
-(`~/agent/obs-blade-remote`), 0.4.3 live (2026-11-26). Update hint:
-the relay reads the latest GitHub release every 6 h and tells bridges
-behind it (`update_available`, shown from 0.4.3 on) and the app (bridge
-info, any bridge version - after the next app release). Sessions end-to-end encrypted
-(Noise IK) since relay 0.0.5. Spec:
-`docs/superpowers/specs/2026-11-07-remote-relay-design.md`.
+**Backend facts:** relay `https://relay.obs-blade.com`, kick-auth and
+kick-events as Quadlets on the VPS (running image tags: the Quadlet files
+there, patched by the fleet board's 04:00 run), health checks on all
+three; `/etc/remote-relay.env`, RevenueCat project / entitlement IDs:
+`docs/private/backend-architecture.md`. Backups every 6 h to
+`/volume1/docker/obs-blade-backups/` (NAS timer `obs-blade-vps-backups`).
+Bridge = Kounex/obs-blade-remote (`~/agent/obs-blade-remote`, latest
+GitHub release). Update hint: the relay reads the latest bridge release
+every 6 h and tells bridges behind it (`update_available`, shown from
+0.4.3 on) and the app (bridge info, any bridge version - live with
+4.4.0). Sessions end-to-end encrypted (Noise IK) since relay 0.0.5.
+Spec: `docs/superpowers/specs/2026-11-07-remote-relay-design.md`.
 
-**F-Droid:** 4.2.0 live there (MR !53709 merged 2026-10-23). 4.3.0 goes
-automatically: `UpdateCheckMode: Tags ^foss-` + `AutoUpdateMode: Version`,
-the bot's next daily run (~06:00 UTC 2026-11-17) opens the MR, F-Droid
-builds and must reproduce our APK. Checked 2026-11-16: signing cert =
-`AllowedAPKSigningKeys`, a CI rebuild of `foss-4.3.0` is byte-identical
-(SHA-256 `6207f9f1…`), same NDK / AGP / Flutter submodule as 4.2.0. NAS
-timers `fdroid-check-4-3-0-*` (2026-11-17 / 19 / 21, 13:00) push
-`tool/foss/fdroid-status.sh` results; exit 2 = stuck. Old 3.2.0 users must
-uninstall first (key lost).
+**F-Droid:** 4.3.0 live there (`fdroid-status.sh`, 2026-12-04). Updates go
+automatically: `UpdateCheckMode: Tags ^foss-` + `AutoUpdateMode: Version`;
+the bot's daily run (~06:00 UTC) opens the MR after a new `foss-*` tag,
+F-Droid builds and must reproduce our APK (process + checks:
+`docs/foss-build.md` § Releasing). Old 3.2.0 users must uninstall first
+(key lost).
 
 **Other follow-ups:**
 1. **Creative assets**: v2 header + v3 search images and the 15 s "live
@@ -192,7 +144,7 @@ tablet/landscape check; media hub VLC mapping unprobed; Astra follow-ups.
 | Branch | **`master`** (everything lands here; `feature/preview-transitions` merged 2026-10-07) |
 | Users | 500k+ live — persistence + release paths are sensitive |
 | Form factors | First-party **phone and tablet** — see `AGENTS.md` + `redesign/design-system.md` § Responsive layouts |
-| Live version | **4.3.0** (build 2026111304, tag `4.3.0`) on both stores since 2026-11-16 |
+| Live version | **4.4.0** (build 2026120103, tag `4.4.0`) on both stores since 2026-12-04 |
 
 ### Machines
 
