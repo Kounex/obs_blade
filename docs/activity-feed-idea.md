@@ -17,7 +17,7 @@ with a clear split between **new** and **already seen**, plus a **to-thank
 queue** so nothing gets forgotten on air.
 
 It's a streamer tool built on the "My chats" own-channel model (see
-`AGENTS.md` § Combined chat). Most event types are only sent for your own
+`chat-engines.md` § Combined chat). Most event types are only sent for your own
 channel or channels you moderate.
 
 ## Decisions (user, 2026-09-27)

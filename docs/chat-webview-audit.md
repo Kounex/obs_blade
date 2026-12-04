@@ -1,7 +1,7 @@
 # Chat WebView embed notes (Twitch / YouTube / Owncast)
 
 How OBS Blade's **WebView chat path** works and what keeps the embeds alive.
-The native engines (Twitch / YouTube / Kick) shipped — see `AGENTS.md` +
+The native engines (Twitch / YouTube / Kick) shipped — see `chat-engines.md` +
 `chat-native-roadmap.md` / `youtube-native-chat-audit.md` /
 `kick-chat-audit.md`; the WebView remains the free zero-setup viewer and the
 per-platform fallback. Owncast is WebView-only.
