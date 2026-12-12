@@ -174,7 +174,7 @@ abstract class _DashboardStore with Store {
 
   /// WebSocket API will return all top level scene items for
   /// the current scene and elements of groups have to be requested
-  /// seperately. To better maintain and work with scene items, I
+  /// separately. To better maintain and work with scene items, I
   /// flatten these so all scene items, even the children of groups
   /// are on top level and a custom [SceneItem.displayGroup] propertry
   /// toggles whether they will be displayed or not, but this makes
