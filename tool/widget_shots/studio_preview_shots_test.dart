@@ -19,6 +19,7 @@ import 'package:obs_blade/utils/pro_purchase_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/dashboard_content_streaming.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/resizeable_scene_preview.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/scene_preview.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/scene_preview_image.dart';
 
 import '../../test/dashboard/support/dashboard_page.dart';
 import '../../test/pro/support/fake_pro_purchase_gateway.dart';
@@ -142,6 +143,66 @@ void main() {
         );
       }
       await tester.pump(const Duration(seconds: 4));
+    });
+  }
+
+  /// The fullscreen button on scenes it could get lost on
+  for (final (name, color) in const [
+    ('white', Color(0xFFFFFFFF)),
+    ('black', Color(0xFF000000)),
+    ('grey', Color(0xFF808080)),
+  ]) {
+    testWidgets('button on $name', (tester) async {
+      await tester.runAsync(
+        () => Hive.box<dynamic>(
+          HiveKeys.Settings.name,
+        ).put(SettingsKeys.ExposeStudioControls.name, true),
+      );
+      await page.fill(tester);
+      final Uint8List scene = (await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(color, BlendMode.src);
+        final image = await recorder.endRecording().toImage(640, 360);
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      }))!;
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(
+        () => precacheImage(
+          MemoryImage(scene),
+          tester.element(find.byType(SizedBox)),
+        ),
+      );
+      runInAction(() {
+        page.store.scenePreviewImageBytes = scene;
+        page.store.shouldRequestPreviewImage = true;
+      });
+      page.store.debugSetStudioPreviewImage(scene);
+      for (final state in ['one', 'two', 'full']) {
+        runInAction(() => page.store.studioMode = state == 'two');
+        await harness.shot(
+          tester,
+          'studio_button_${name}_$state',
+          const Align(
+            alignment: Alignment.topCenter,
+            child: SingleChildScrollView(child: ScenePreview()),
+          ),
+          size: state == 'full' ? const Size(500, 340) : const Size(390, 300),
+          devicePixelRatio: 1.0,
+          beforeCapture: (tester) async {
+            await tester.tap(find.byType(ScenePreviewImage).last);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+            if (state != 'full') return;
+            await tester.tap(find.byIcon(CupertinoIcons.fullscreen));
+            for (var i = 0; i < 6; i++) {
+              await tester.pump(const Duration(milliseconds: 100));
+            }
+          },
+        );
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   }
 

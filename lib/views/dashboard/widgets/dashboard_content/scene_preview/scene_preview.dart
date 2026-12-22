@@ -1,15 +1,16 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:mobx/mobx.dart';
 import 'package:obs_blade/shared/design/design.dart';
 
-import '../../../../../shared/general/base/icon_button.dart';
 import '../../../../../shared/general/custom_expansion_tile.dart';
 import '../../../../../shared/general/hive_builder.dart';
 import '../../../../../shared/overlay/base_progress_indicator.dart';
@@ -72,6 +73,9 @@ double _previewAspectRatio() {
 /// 16:9 at ~850 pt - as wide as the page on a tablet in portrait
 const double _kMaxPreviewHeight = 480.0;
 
+/// Where streaming mode's insights button ends, from the top of the preview
+const double _kInsightsButtonBottom = 52.0;
+
 class ScenePreview extends StatefulWidget {
   final bool expandable;
 
@@ -126,6 +130,7 @@ class _ScenePreviewState extends State<ScenePreview> {
 
   void _handleImageTap([int msToHide = 3000]) {
     if (!_uiVisible) {
+      HapticFeedback.lightImpact();
       setState(() => _uiVisible = true);
       _timer = Timer(
         Duration(milliseconds: msToHide),
@@ -168,71 +173,55 @@ class _ScenePreviewState extends State<ScenePreview> {
     );
   }
 
-  /// Shown for a moment after a tap on the picture
-  Widget _tapControls({required Widget child}) => AnimatedOpacity(
-    duration: AppMotion.medium,
-    opacity: _uiVisible ? 1.0 : 0.0,
-    child: IgnorePointer(ignoring: !_uiVisible, child: child),
-  );
+  /// Shown for a moment after a tap on the picture, always at its bottom
+  /// right - with two pictures ([pair]) the program's, above its name
+  Widget _fullscreenButton({required bool pair}) {
+    final double nameHeight = pair
+        ? StudioPreviewPair.captionHeightOf(this.context)
+        : 0.0;
+    return AnimatedOpacity(
+      duration: AppMotion.medium,
+      opacity: _uiVisible ? 1.0 : 0.0,
+      child: IgnorePointer(
+        ignoring: !_uiVisible,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const double size = _RoundPictureButton.size;
+            final double height = constraints.maxHeight;
 
-  Widget _fullscreenButton() => IconButton(
-    tooltip: 'Fullscreen',
-    onPressed: _uiVisible ? _openFullscreen : null,
-    icon: const Padding(
-      padding: EdgeInsets.all(12.0),
-      child: Icon(CupertinoIcons.fullscreen, color: Colors.white),
-    ),
-  );
-
-  Widget _fullscreenBar() => _tapControls(
-    child: Align(
-      alignment: Alignment.bottomCenter,
-      child: Container(
-        height: 64.0,
-        alignment: Alignment.bottomRight,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.transparent, Colors.black.withValues(alpha: 0.7)],
-          ),
-        ),
-        child: _fullscreenButton(),
-      ),
-    ),
-  );
-
-  /// Studio Mode's pictures can be 80 pt tall - the bar would cover them.
-  /// In the middle between the two, away from streaming mode's overlays in
-  /// the corners; [corner] when that's where the upper one's name is
-  Widget _pairFullscreenButton({required bool corner}) => _tapControls(
-    child: Align(
-      alignment: corner ? Alignment.bottomRight : Alignment.center,
-      child: Padding(
-        padding: EdgeInsets.only(
-          right: corner ? AppSpacing.xs : 0.0,
-          bottom:
-              StudioPreviewPair.captionHeightOf(this.context) +
-              (corner ? AppSpacing.xs : 0.0),
-        ),
-        child: SizedBox.square(
-          dimension: 44.0,
-          child: IconButton(
-            tooltip: 'Fullscreen',
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.black.withValues(alpha: 0.6),
-            ),
-            onPressed: _uiVisible ? _openFullscreen : null,
-            icon: const Icon(
-              CupertinoIcons.fullscreen,
-              color: Colors.white,
-              size: 20.0,
-            ),
-          ),
+            /// Streaming mode has its insights button in the top right
+            /// corner: next to it when the preview is too low for both
+            final bool beside =
+                !this.widget.expandable &&
+                height - nameHeight < size + _kInsightsButtonBottom;
+            return Align(
+              alignment: Alignment.bottomRight,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  right: math.max(
+                    math.min(
+                      beside ? size + AppSpacing.sm : AppSpacing.xs,
+                      constraints.maxWidth - size,
+                    ),
+                    0.0,
+                  ),
+                  bottom: math.max(
+                    math.min(nameHeight + AppSpacing.xs, height - size),
+                    0.0,
+                  ),
+                ),
+                child: _RoundPictureButton(
+                  icon: CupertinoIcons.fullscreen,
+                  label: 'Fullscreen',
+                  onTap: _openFullscreen,
+                ),
+              ),
+            );
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// Built inside the [HiveBuilder]s below: the studio settings decide what
   /// it shows
@@ -257,9 +246,8 @@ class _ScenePreviewState extends State<ScenePreview> {
           /// settling. A stable aspect keeps the expand animation's target
           /// size constant from the first frame
           aspectRatio: _previewAspectRatio(),
-          controls: _imageAvailable ? _fullscreenBar() : null,
-          pairControls: _imageAvailable
-              ? (axis) => _pairFullscreenButton(corner: axis == Axis.vertical)
+          controls: _imageAvailable
+              ? _fullscreenButton(pair: _showsStudioPair())
               : null,
           child: Stack(
             alignment: Alignment.center,
@@ -548,6 +536,52 @@ class _StackingButton extends StatelessWidget {
   }
 }
 
+/// On top of a scene, which can be any color: the black disc stands out on a
+/// bright one, the white ring and icon on a dark one
+class _RoundPictureButton extends StatelessWidget {
+  /// Hit area - the disc is a bit smaller
+  static const double size = 44.0;
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _RoundPictureButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: this.label,
+    excludeSemantics: true,
+    onTap: this.onTap,
+    child: Pressable(
+      haptic: true,
+      springy: false,
+      scale: 0.9,
+      onTap: this.onTap,
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: Container(
+            width: 38.0,
+            height: 38.0,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.black.withValues(alpha: 0.7),
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+            child: Icon(this.icon, color: Colors.white, size: 18.0),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// The picture ([child], fixed [aspectRatio]) or Studio Mode's two, with the
 /// [controls] on top
 class _PreviewFrame extends StatelessWidget {
@@ -556,7 +590,6 @@ class _PreviewFrame extends StatelessWidget {
   final VoidCallback? onPairTap;
   final double aspectRatio;
   final Widget? controls;
-  final Widget Function(Axis axis)? pairControls;
   final Widget child;
 
   const _PreviewFrame({
@@ -565,7 +598,6 @@ class _PreviewFrame extends StatelessWidget {
     required this.onPairTap,
     required this.aspectRatio,
     required this.controls,
-    required this.pairControls,
     required this.child,
   });
 
@@ -576,7 +608,7 @@ class _PreviewFrame extends StatelessWidget {
         ? StudioPreviewPair(
             axis: this.pairAxis,
             onTap: this.onPairTap == null ? null : (_) => this.onPairTap!(),
-            overlay: this.pairControls,
+            overlay: controls,
           )
         : AspectRatio(
             aspectRatio: this.aspectRatio,
@@ -618,8 +650,10 @@ class _ScenePreviewFullscreenState extends State<_ScenePreviewFullscreen> {
                     child: Center(
                       child: StudioPreviewPair(
                         only: _only,
-                        onTap: (pane) =>
-                            setState(() => _only = _only == null ? pane : null),
+                        onTap: (pane) {
+                          HapticFeedback.lightImpact();
+                          setState(() => _only = _only == null ? pane : null);
+                        },
                       ),
                     ),
                   )
@@ -640,10 +674,10 @@ class _ScenePreviewFullscreenState extends State<_ScenePreviewFullscreen> {
           Positioned(
             top: 12.0 + MediaQuery.paddingOf(context).top,
             right: 12.0 + MediaQuery.paddingOf(context).right,
-            child: BaseIconButton(
-              backgroundColor: Colors.transparent,
-              onTap: () => Navigator.of(context).pop(),
+            child: _RoundPictureButton(
               icon: CupertinoIcons.clear,
+              label: 'Close',
+              onTap: () => Navigator.of(context).pop(),
             ),
           ),
         ],

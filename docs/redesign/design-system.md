@@ -80,7 +80,7 @@ OBS Blade is a **first-party phone and tablet** app. Prefer great UI on both; ne
 - **Phone:** adjacent Scene Items + Audio compose into one **tabbed** block to save scroll. Separating them in Elements Order stacks them independently.
 - **Tablet (from 700):** the same pair sits **side by side**; everything else is one column.
 - **Large (from 1000 available width, `kDashboardWideMinWidth`):** the default order in paired rows - profile, canvas, scenes, transition | Exposed Controls, preview; Scene Items | Audio; Media | Stats. A side with nothing on it gives its room away. Not for an order the user arranged (that stays top to bottom), and Force Tablet Mode doesn't trigger it.
-- Exposed Controls use two columns from 500 pt inside the card; the preview is at most 480 pt tall on tablets. Studio Mode's two pictures: side by side by default; the button in the header stacks them, only where that makes them bigger (`studioPairLayout`). Streaming mode and fullscreen take the bigger arrangement by themselves.
+- Exposed Controls use two columns from 500 pt inside the card; the preview is at most 480 pt tall on tablets. Studio Mode's two pictures: side by side by default; the button in the header stacks them, only where that makes them bigger (`studioPairLayout`). Streaming mode and fullscreen take the bigger arrangement by themselves. Buttons on a scene picture (`_RoundPictureButton`): black disc, white ring and icon - a scene can be any color.
 
 When editing dashboard layout or the order feature, route through `ResponsiveWidgetWrapper` — do not collapse tablet to the mobile tab UI. Intro may portrait-lock phones only; tablets keep landscape.
 

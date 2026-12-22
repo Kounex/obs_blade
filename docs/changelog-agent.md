@@ -38,6 +38,12 @@ Antigravity (Threadwell 6b697435).
 - Limits: OBS' transition is recreated in the app, plugin transitions
   (Move) show as a fade. Each picture ~19 frames/s on the LAN, 2 over the
   relay.
+- **Fullscreen button** (owner, after trying it): one round button, black
+  disc with white ring and icon, readable on any scene. Always at the bottom
+  right of the picture, with two on the program's; before it was a bare icon
+  on a gradient. Next to streaming mode's insights button when the preview is
+  too low for both. A light haptic when a tap brings it up and when it's
+  pressed. The fullscreen view's close button looks the same.
 - Streaming mode: the activity chip moves above the PVW tag as far as the
   health pill leaves room; a preview dragged very low keeps only the tags.
 - Studio Mode started in OBS while the app's setting is off: the preview

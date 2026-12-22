@@ -61,8 +61,8 @@ class StudioPreviewPair extends StatefulWidget {
 
   final void Function(StudioPane pane)? onTap;
 
-  /// On top of both, told how they ended up being arranged
-  final Widget Function(Axis axis)? overlay;
+  /// On top of both
+  final Widget? overlay;
 
   const StudioPreviewPair({
     super.key,
@@ -115,7 +115,7 @@ class _StudioPreviewPairState extends State<StudioPreviewPair> {
                 ),
               );
         _store.setStudioPictureWidth(this, (layout.width * pixelRatio).ceil());
-        final Widget? overlay = this.widget.overlay?.call(layout.axis);
+        final Widget? overlay = this.widget.overlay;
         return Stack(
           alignment: Alignment.center,
           children: [

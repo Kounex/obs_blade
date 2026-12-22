@@ -2,10 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:mobx/mobx.dart';
 import 'package:obs_blade/app.dart';
+import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/resizeable_scene_preview.dart';
@@ -85,6 +87,13 @@ void main() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
 
+    Rect buttonRect(WidgetTester tester) => tester.getRect(
+      find.ancestor(
+        of: find.byIcon(CupertinoIcons.fullscreen),
+        matching: find.byType(Pressable),
+      ),
+    );
+
     Future<void> settle(WidgetTester tester) async {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 100));
@@ -114,6 +123,97 @@ void main() {
         ),
       );
       await settle(tester);
+    }
+
+    testWidgets('the fullscreen button: bottom right of the picture, with '
+        'one and with two', (tester) async {
+      final List<MethodCall> haptics = [];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') haptics.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      Offset fromCorner() =>
+          tester
+              .getRect(
+                find
+                    .ancestor(
+                      of: find.byType(ScenePreviewImage).last,
+                      matching: find.byType(AspectRatio),
+                    )
+                    .first,
+              )
+              .bottomRight -
+          buttonRect(tester).bottomRight;
+
+      await show(tester, studioMode: false);
+      await tester.tap(find.byType(ScenePreviewImage));
+      await settle(tester);
+      expect(haptics, hasLength(1), reason: 'the button came up');
+      final Offset single = fromCorner();
+      expect(single, const Offset(4, 4));
+      await tester.tap(find.byType(ScenePreviewImage));
+      await settle(tester);
+      expect(haptics, hasLength(1), reason: 'nothing to find when it goes');
+
+      runInAction(() => page.store.studioMode = true);
+      await settle(tester);
+      await tester.tap(find.text('PVW'));
+      await settle(tester);
+      expect(fromCorner(), single);
+
+      await tester.tap(find.byIcon(CupertinoIcons.fullscreen));
+      await settle(tester);
+      expect(haptics, hasLength(3));
+      await tester.tap(find.byIcon(CupertinoIcons.clear));
+      await settle(tester);
+      expect(haptics, hasLength(4));
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    for (final studioMode in [false, true]) {
+      testWidgets('streaming mode, dragged low (studio mode $studioMode): next '
+          'to the insights button, not under it', (tester) async {
+        for (final double height in [53, 75, 111, 160]) {
+          await show(
+            tester,
+            size: const Size(375, 667),
+            studioMode: studioMode,
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey(height),
+              theme: App.buildTheme(settings()),
+              home: Scaffold(
+                body: ResizeableScenePreview(initialHeight: height),
+              ),
+            ),
+          );
+          await settle(tester);
+          await tester.tap(find.byType(ScenePreviewImage).last);
+          await settle(tester);
+          final Rect button = buttonRect(tester);
+          expect(button.width, closeTo(44, 0.01), reason: '$height');
+          expect(button.height, closeTo(44, 0.01), reason: '$height');
+
+          /// `_OverlayToggleButton`: 44 pt, 8 pt from the top right corner
+          expect(
+            button.overlaps(const Rect.fromLTWH(375 - 52, 8, 44, 44)),
+            isFalse,
+            reason: '$height',
+          );
+          await tester.pump(const Duration(seconds: 4));
+        }
+      });
     }
 
     testWidgets('both, labeled like the scene buttons - only in studio '
@@ -205,12 +305,7 @@ void main() {
       );
       await tester.tap(find.text('PVW'));
       await settle(tester);
-      final Rect button = tester.getRect(
-        find.ancestor(
-          of: find.byIcon(CupertinoIcons.fullscreen),
-          matching: find.byType(IconButton),
-        ),
-      );
+      final Rect button = buttonRect(tester);
       expect(button.overlaps(preview), isFalse);
       expect(button.overlaps(tester.getRect(find.text('PGM'))), isFalse);
       await tester.pump(const Duration(seconds: 4));
