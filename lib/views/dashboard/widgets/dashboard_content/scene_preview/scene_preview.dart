@@ -73,8 +73,9 @@ double _previewAspectRatio() {
 /// 16:9 at ~850 pt - as wide as the page on a tablet in portrait
 const double _kMaxPreviewHeight = 480.0;
 
-/// Where streaming mode's insights button ends, from the top of the preview
-const double _kInsightsButtonBottom = 52.0;
+/// Where streaming mode's insights button ends, from the top and from the
+/// right of the preview
+const double _kInsightsButtonExtent = 52.0;
 
 class ScenePreview extends StatefulWidget {
   final bool expandable;
@@ -175,7 +176,7 @@ class _ScenePreviewState extends State<ScenePreview> {
 
   /// Shown for a moment after a tap on the picture, always at its bottom
   /// right - with two pictures ([pair]) the program's, above its name
-  Widget _fullscreenButton({required bool pair}) {
+  Widget _fullscreenButton({required bool pair, required Size? area}) {
     final double nameHeight = pair
         ? StudioPreviewPair.captionHeightOf(this.context)
         : 0.0;
@@ -187,28 +188,38 @@ class _ScenePreviewState extends State<ScenePreview> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             const double size = _RoundPictureButton.size;
-            final double height = constraints.maxHeight;
+            final double bottom = math.max(
+              math.min(
+                nameHeight + AppSpacing.xs,
+                constraints.maxHeight - size,
+              ),
+              0.0,
+            );
+            double right = AppSpacing.xs;
 
-            /// Streaming mode has its insights button in the top right
-            /// corner: next to it when the preview is too low for both
-            final bool beside =
-                !this.widget.expandable &&
-                height - nameHeight < size + _kInsightsButtonBottom;
+            /// Streaming mode ([area]: all of its preview, the pictures are
+            /// in the middle) has its insights button in the top right
+            /// corner - just far enough aside to not end up under it
+            if (area != null) {
+              final double top =
+                  (area.height + constraints.maxHeight) / 2 - bottom - size;
+              if (top < _kInsightsButtonExtent) {
+                right = math.max(
+                  right,
+                  _kInsightsButtonExtent -
+                      (area.width - constraints.maxWidth) / 2,
+                );
+              }
+            }
             return Align(
               alignment: Alignment.bottomRight,
               child: Padding(
                 padding: EdgeInsets.only(
                   right: math.max(
-                    math.min(
-                      beside ? size + AppSpacing.sm : AppSpacing.xs,
-                      constraints.maxWidth - size,
-                    ),
+                    math.min(right, constraints.maxWidth - size),
                     0.0,
                   ),
-                  bottom: math.max(
-                    math.min(nameHeight + AppSpacing.xs, height - size),
-                    0.0,
-                  ),
+                  bottom: bottom,
                 ),
                 child: _RoundPictureButton(
                   icon: CupertinoIcons.fullscreen,
@@ -225,7 +236,7 @@ class _ScenePreviewState extends State<ScenePreview> {
 
   /// Built inside the [HiveBuilder]s below: the studio settings decide what
   /// it shows
-  Widget _preview(Axis? studioAxis) {
+  Widget _preview(Axis? studioAxis, {Size? area}) {
     return GestureDetector(
       onTap: _imageAvailable
           ? () {
@@ -247,7 +258,7 @@ class _ScenePreviewState extends State<ScenePreview> {
           /// size constant from the first frame
           aspectRatio: _previewAspectRatio(),
           controls: _imageAvailable
-              ? _fullscreenButton(pair: _showsStudioPair())
+              ? _fullscreenButton(pair: _showsStudioPair(), area: area)
               : null,
           child: Stack(
             alignment: Alignment.center,
@@ -298,7 +309,10 @@ class _ScenePreviewState extends State<ScenePreview> {
       return HiveBuilder<dynamic>(
         hiveKey: HiveKeys.Settings,
         rebuildKeys: const [SettingsKeys.ExposeStudioControls],
-        builder: (context, settingsBox, child) => _preview(null),
+        builder: (context, settingsBox, child) => LayoutBuilder(
+          builder: (context, constraints) =>
+              _preview(null, area: constraints.biggest),
+        ),
       );
     }
 

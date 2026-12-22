@@ -116,36 +116,43 @@ class _StudioPreviewPairState extends State<StudioPreviewPair> {
               );
         _store.setStudioPictureWidth(this, (layout.width * pixelRatio).ceil());
         final Widget? overlay = this.widget.overlay;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            ColoredBox(
-              color: Colors.black,
-              child: Flex(
-                direction: layout.axis,
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                spacing: _kGap,
-                children: [
-                  for (final pane in StudioPane.values)
-                    if (only == null || only == pane)
-                      SizedBox(
-                        /// Or one picture takes over the other one's state when
-                        /// it's shown alone, and replays the last transition
-                        key: ValueKey(pane),
-                        width: layout.width,
-                        child: _Pane(
-                          pane: pane,
-                          captionHeight: captionHeight,
-                          showsName: layout.width >= 100.0,
-                          onTap: this.widget.onTap,
+
+        /// As big as the pictures also where there's more room (streaming
+        /// mode) - [overlay] is placed on them, not on the room
+        return Center(
+          widthFactor: 1.0,
+          heightFactor: 1.0,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              ColoredBox(
+                color: Colors.black,
+                child: Flex(
+                  direction: layout.axis,
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: _kGap,
+                  children: [
+                    for (final pane in StudioPane.values)
+                      if (only == null || only == pane)
+                        SizedBox(
+                          /// Or one picture takes over the other one's state when
+                          /// it's shown alone, and replays the last transition
+                          key: ValueKey(pane),
+                          width: layout.width,
+                          child: _Pane(
+                            pane: pane,
+                            captionHeight: captionHeight,
+                            showsName: layout.width >= 100.0,
+                            onTap: this.widget.onTap,
+                          ),
                         ),
-                      ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            if (overlay != null) Positioned.fill(child: overlay),
-          ],
+              if (overlay != null) Positioned.fill(child: overlay),
+            ],
+          ),
         );
       },
     );

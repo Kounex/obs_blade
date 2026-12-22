@@ -181,39 +181,69 @@ void main() {
     });
 
     for (final studioMode in [false, true]) {
-      testWidgets('streaming mode, dragged low (studio mode $studioMode): next '
-          'to the insights button, not under it', (tester) async {
-        for (final double height in [53, 75, 111, 160]) {
-          await show(
-            tester,
-            size: const Size(375, 667),
-            studioMode: studioMode,
-          );
-          await tester.pumpWidget(
-            MaterialApp(
-              key: ValueKey(height),
-              theme: App.buildTheme(settings()),
-              home: Scaffold(
-                body: ResizeableScenePreview(initialHeight: height),
+      for (final (size, heights) in const [
+        (Size(375, 667), [53.0, 75.0, 111.0, 160.0, 200.0, 280.0]),
+        (Size(320, 568), [75.0, 94.0, 180.0]),
+        (Size(490, 1000), [300.0, 700.0, 900.0]),
+      ]) {
+        testWidgets('streaming mode (studio mode $studioMode, ${size.width} '
+            'wide): in the corner of the picture, aside only where the '
+            'insights button is', (tester) async {
+          for (final double height in heights) {
+            await show(tester, size: size, studioMode: studioMode);
+            await tester.pumpWidget(
+              MaterialApp(
+                key: ValueKey(height),
+                theme: App.buildTheme(settings()),
+                home: Scaffold(
+                  body: ResizeableScenePreview(
+                    initialHeight: height,
+                    maxHeight: height,
+                  ),
+                ),
               ),
-            ),
-          );
-          await settle(tester);
-          await tester.tap(find.byType(ScenePreviewImage).last);
-          await settle(tester);
-          final Rect button = buttonRect(tester);
-          expect(button.width, closeTo(44, 0.01), reason: '$height');
-          expect(button.height, closeTo(44, 0.01), reason: '$height');
+            );
+            await settle(tester);
+            await tester.tap(find.byType(ScenePreviewImage).last);
+            await settle(tester);
 
-          /// `_OverlayToggleButton`: 44 pt, 8 pt from the top right corner
-          expect(
-            button.overlaps(const Rect.fromLTWH(375 - 52, 8, 44, 44)),
-            isFalse,
-            reason: '$height',
-          );
-          await tester.pump(const Duration(seconds: 4));
-        }
-      });
+            final Rect button = buttonRect(tester);
+            final Rect picture = tester.getRect(
+              find
+                  .ancestor(
+                    of: find.byType(ScenePreviewImage).last,
+                    matching: find.byType(AspectRatio),
+                  )
+                  .first,
+            );
+            final Rect corner =
+                (picture.bottomRight - const Offset(48, 48)) &
+                const Size(44, 44);
+
+            /// `_OverlayToggleButton`: 44 pt, 8 pt from the top right
+            final Rect insights = Rect.fromLTWH(size.width - 52, 8, 44, 44);
+            final String reason = '$height: $button on $picture';
+            expect(button.width, closeTo(44, 0.01), reason: reason);
+            expect(button.height, closeTo(44, 0.01), reason: reason);
+            expect(
+              button.deflate(0.01).overlaps(insights),
+              isFalse,
+              reason: reason,
+            );
+            expect(
+              button.center.dx,
+              inInclusiveRange(picture.left, picture.right),
+              reason: reason,
+            );
+            if (picture.height >= 48 &&
+                !corner.overlaps(Rect.fromLTRB(insights.left, 0, 9999, 52))) {
+              expect(button.left, closeTo(corner.left, 0.01), reason: reason);
+              expect(button.top, closeTo(corner.top, 0.01), reason: reason);
+            }
+            await tester.pump(const Duration(seconds: 4));
+          }
+        });
+      }
     }
 
     testWidgets('both, labeled like the scene buttons - only in studio '

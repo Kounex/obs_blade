@@ -256,6 +256,7 @@ void main() {
       ('small', Size(320, 568)),
       ('low', Size(640, 320)),
       ('tablet', Size(1180, 820)),
+      ('tablet_portrait', Size(820, 1180)),
     ]) {
       await harness.shot(
         tester,
@@ -266,7 +267,13 @@ void main() {
         ),
         size: size,
         devicePixelRatio: 1.0,
+        beforeCapture: (tester) async {
+          await tester.tap(find.byType(ScenePreviewImage).last);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        },
       );
+      await tester.pump(const Duration(seconds: 4));
     }
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() async {
