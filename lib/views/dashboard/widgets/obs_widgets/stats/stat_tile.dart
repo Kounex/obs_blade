@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../../shared/design/design.dart';
@@ -46,13 +48,26 @@ class StatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            this.label.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.labelSmall?.copyWith(
-              color: textTheme.bodySmall!.color,
-            ),
+          /// A bit smaller rather than cut off: "SKIPPED RENDER FRA..." and
+          /// "SKIPPED OUTPUT FRA..." are the same tile at a glance
+          Row(
+            children: [
+              /// Keeps the full line height, so a smaller label doesn't make
+              /// its tile shorter than the ones next to it
+              Text('\u200B', style: textTheme.labelSmall),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    this.label.toUpperCase(),
+                    maxLines: 1,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: textTheme.bodySmall!.color,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Row(
@@ -84,27 +99,26 @@ class StatTile extends StatelessWidget {
 class StatTileGrid extends StatelessWidget {
   final List<StatTile> tiles;
 
+  /// Two next to each other on a phone (from 375 pt) - the longest label
+  /// still fits
+  static const double _minWidth = 150.0;
+
   const StatTileGrid({super.key, required this.tiles});
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        int amountInRow =
-            constraints.maxWidth ~/
-            (this.tiles
-                    .reduce(
-                      (value, current) =>
-                          value.width >= current.width ? value : current,
-                    )
-                    .width +
-                AppSpacing.xl);
-        double generalWidth =
-            (constraints.maxWidth - (amountInRow - 1) * AppSpacing.xl) /
-            amountInRow;
+        const double gap = AppSpacing.md;
+        final int amountInRow = math.max(
+          1,
+          (constraints.maxWidth + gap) ~/ (_minWidth + gap),
+        );
+        final double generalWidth =
+            (constraints.maxWidth - (amountInRow - 1) * gap) / amountInRow;
         return Wrap(
-          spacing: AppSpacing.xl,
-          runSpacing: AppSpacing.xl,
+          spacing: gap,
+          runSpacing: gap,
           children: [
             for (int i = 0; i < this.tiles.length; i++)
               StaggeredEntrance(

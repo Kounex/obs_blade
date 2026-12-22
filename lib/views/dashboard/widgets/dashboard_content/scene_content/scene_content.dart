@@ -22,14 +22,11 @@ class SceneContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    /// 12px outer side margins + a 12px gutter (6px per card side) - the
-    /// tablet rendering of the dashboard's content-card grid
     final Widget itemsCard = StaggeredEntrance(
       index: this.audioFirst ? 1 : 0,
       scaleFrom: 0.985,
       child: const DashboardElementCard(
         title: 'Scene Items',
-        margin: EdgeInsets.only(left: AppSpacing.md, right: AppSpacing.md / 2),
         child: SizedBox(height: 400.0, child: SceneItems()),
       ),
     );
@@ -39,22 +36,23 @@ class SceneContent extends StatelessWidget {
       scaleFrom: 0.985,
       child: const DashboardElementCard(
         title: 'Audio',
-        margin: EdgeInsets.only(left: AppSpacing.md / 2, right: AppSpacing.md),
         child: SizedBox(height: 400.0, child: AudioInputs()),
       ),
     );
 
     final Widget pair = Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Flexible(child: this.audioFirst ? audioCard : itemsCard),
-        Flexible(child: this.audioFirst ? itemsCard : audioCard),
+        Expanded(child: this.audioFirst ? audioCard : itemsCard),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: this.audioFirst ? itemsCard : audioCard),
       ],
     );
 
     if (!this.mediaHub) return pair;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         pair,
         const SizedBox(height: AppSpacing.md),

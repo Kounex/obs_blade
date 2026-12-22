@@ -177,10 +177,11 @@ class CanvasOutputControls extends StatelessWidget {
           }
 
           return BaseCard(
+            constrained: false,
             topPadding: AppSpacing.md,
-            rightPadding: AppSpacing.md,
+            rightPadding: 0.0,
             bottomPadding: 0.0,
-            leftPadding: AppSpacing.md,
+            leftPadding: 0.0,
             child: StaleGuard(
               child: AnimatedOpacity(
                 duration: AppMotion.medium,

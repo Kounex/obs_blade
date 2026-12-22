@@ -51,10 +51,11 @@ class CanvasPicker extends StatelessWidget {
               .firstOrNull;
 
           return BaseCard(
+            constrained: false,
             topPadding: 0.0,
-            rightPadding: AppSpacing.md,
+            rightPadding: 0.0,
             bottomPadding: 0.0,
-            leftPadding: AppSpacing.md,
+            leftPadding: 0.0,
             child: StaleGuard(
               child: BaseDropdown<String>(
                 value: canvasStore.viewedCanvasUuid ?? mainUuid,

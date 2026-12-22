@@ -5,6 +5,59 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-22 - Main stream destination, dashboard on large screens, dialogs
+
+Owner request after the Aitum key: the same for OBS' main stream, "clear
+what we do and where to access"; judge the dashboard on big screens; then a
+dialog sweep ("the warning icon has to go"). Consulted Codex and
+Antigravity (Threadwell 1c5855ce).
+
+**Stream Destination** (`StreamDestinationSheet`, free)
+- Three ways in: the dashboard menu under Start / Stop Streaming, a
+  "Destination" row in the exposed Stream box, and the start dialog names
+  where the stream goes. All main stream only.
+- Shows what OBS has first (never the key, only that there is one). Twitch,
+  YouTube, the current other preset, or a custom RTMP server. A new key is
+  one tap; another service or server needs its own key and a confirmation.
+- Locked with the reason: account connected in OBS, WHIP / SRT / plugin
+  services, live, or OBS didn't answer. Enhanced Broadcasting blocks a
+  switch, not a new key.
+- `StreamServiceStore`: reads service, account, Enhanced Broadcasting and
+  profile together, again right before writing, one connection for all of
+  it, then reads back. The key is never stored or logged.
+- **The live probe found what the source reading missed:** OBS refuses `{}`
+  as settings, so the first version's "through the other type" step failed
+  and Twitch's address and a server's login stayed behind. Facts:
+  `obs-protocol-gotchas.md` § Stream targets.
+
+**Dashboard layout** (rules: `design-system.md` § Responsive layouts)
+- Before: four different card widths on one tablet page, ~330 pt empty on
+  each side of a 13" iPad, Scene Items / Audio below the fold with the
+  preview open. Now one set of edges, paired rows from 1000 pt.
+- Phones too: Exposed Controls remember being open
+  (`SettingsKeys.ExposedControlsExpanded`, additive), the whole header takes
+  the tap, stat tiles two per row, page dots under the card, less space
+  above the scene buttons.
+- Fixed on the way: an empty card when Scene Preview is off; the menu not
+  updating for exposed replay controls; the preview's open state and its
+  polling could drift apart, and polling went on after leaving streaming
+  mode or switching the preview off.
+
+**Dialogs**
+- Material dialogs grew to the screen width (1100 pt on a tablet) and
+  overflowed with the keyboard up or large text: capped, scrollable, one
+  alignment per platform look.
+- Preview warning: no icon, shorter copy, "Show" / "Cancel". Hide-scenes
+  dialog reworded. Cancel in input dialogs isn't red anymore. The text of
+  "Don't show this again" toggles it.
+
+Fresh-context review: 5 findings, all fixed (the exposed row kept a service
+changed on the PC; an address Dart can't parse made Save do nothing and
+reached the app log; the sheet called its own save "changed in OBS" and hung
+when the profile switched under the question; preview polling after leaving
+streaming mode with Scene Preview off; "No stream key yet" on WHIP / SRT).
+Not verified live: going live after a switch.
+
 ## 2026-12-22 - Aitum Vertical: stream key + server from the app
 
 Customer request (IRL streamer, Twitch + TikTok): TikTok wants a new key for

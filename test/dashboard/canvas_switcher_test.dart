@@ -10,7 +10,6 @@ import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/stores/shared/network.dart';
 import 'package:obs_blade/stores/views/canvas_view.dart';
 import 'package:obs_blade/stores/views/dashboard.dart';
-import 'package:obs_blade/models/enums/dashboard_element.dart';
 import 'package:obs_blade/types/classes/api/aitum_vertical.dart';
 import 'package:obs_blade/types/classes/api/obs_canvas.dart';
 import 'package:obs_blade/types/classes/api/scene.dart';
@@ -19,7 +18,6 @@ import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/canvas/canvas_output_controls.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/canvas/canvas_picker.dart';
-import 'package:obs_blade/views/dashboard/widgets/dashboard_content/dashboard_element_layout.dart';
 import 'package:obs_blade/views/dashboard/widgets/status_app_bar/on_air_status_cluster.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_buttons/scene_buttons.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/scene_items/scene_items.dart';
@@ -249,29 +247,6 @@ void main() {
     canvasStore.viewCanvas(null);
     await drainOverlay(tester);
   });
-
-  test(
-    'the studio-mode transition hides while another canvas is shown',
-    () async {
-      final settingsBox = Hive.box(HiveKeys.Settings.name);
-      await settingsBox.put(SettingsKeys.ExposeStudioControls.name, true);
-
-      int blocks({required bool viewingOtherCanvas}) =>
-          (buildOrderedDashboardSlivers(
-                    const [DashboardElement.StudioModeTransition],
-                    settingsBox: settingsBox,
-                    studioModeActive: true,
-                    viewingOtherCanvas: viewingOtherCanvas,
-                  ).single
-                  as Column)
-              .children
-              .length;
-
-      /// Leading gap + the transition row vs. the leading gap only
-      expect(blocks(viewingOtherCanvas: false), 2);
-      expect(blocks(viewingOtherCanvas: true), 1);
-    },
-  );
 
   testWidgets('output controls: hidden on main, live with Aitum Vertical', (
     tester,

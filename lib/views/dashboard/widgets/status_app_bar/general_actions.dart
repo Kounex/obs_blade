@@ -107,6 +107,7 @@ class GeneralActions extends StatelessWidget {
           rebuildKeys: const [
             SettingsKeys.ExposeStreamingControls,
             SettingsKeys.ExposeRecordingControls,
+            SettingsKeys.ExposeReplayBufferControls,
             SettingsKeys.DontShowHidingScenesWarning,
             SettingsKeys.DontShowRecordStartMessage,
             SettingsKeys.DontShowRecordStopMessage,

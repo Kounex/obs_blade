@@ -13,6 +13,11 @@ class CustomExpansionTile extends StatefulWidget {
   final VoidCallback? onExpand;
   final void Function(VoidCallback, bool)? manualExpand;
 
+  /// State owned by the caller: the tile follows it and a tap only asks for
+  /// the other one through [onToggle]. Null: the tile keeps its own
+  final bool? expanded;
+  final void Function(bool expand)? onToggle;
+
   const CustomExpansionTile({
     super.key,
     this.leadingIcon,
@@ -24,6 +29,8 @@ class CustomExpansionTile extends StatefulWidget {
     required this.expandedBody,
     this.onExpand,
     this.manualExpand,
+    this.expanded,
+    this.onToggle,
   }) : assert(headerText != null || customHeader != null),
        super();
 
@@ -33,7 +40,9 @@ class CustomExpansionTile extends StatefulWidget {
 
 class _CustomExpansionTileState extends State<CustomExpansionTile>
     with SingleTickerProviderStateMixin {
-  final ExpandableController _expandController = ExpandableController();
+  late final ExpandableController _expandController = ExpandableController(
+    initialExpanded: this.widget.expanded ?? false,
+  );
 
   late AnimationController _animController;
 
@@ -47,6 +56,7 @@ class _CustomExpansionTileState extends State<CustomExpansionTile>
     _animController = AnimationController(
       vsync: this,
       duration: AppMotion.medium,
+      value: (this.widget.expanded ?? false) ? 1.0 : 0.0,
     );
 
     _startExpandAnimation = () {
@@ -58,6 +68,21 @@ class _CustomExpansionTileState extends State<CustomExpansionTile>
       }
     };
     super.initState();
+  }
+
+  @override
+  void didUpdateWidget(CustomExpansionTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final bool? expanded = this.widget.expanded;
+    if (expanded == null || expanded == _expandController.expanded) return;
+
+    /// The controller notifies its panel, which isn't allowed while the
+    /// tree builds
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!this.mounted || this.widget.expanded != expanded) return;
+      _expandController.expanded = expanded;
+      expanded ? _animController.forward() : _animController.reverse();
+    });
   }
 
   @override
@@ -99,7 +124,9 @@ class _CustomExpansionTileState extends State<CustomExpansionTile>
         ),
         header: PressFlash(
           onTap: () {
-            if (!_animController.isAnimating) {
+            if (this.widget.expanded != null) {
+              this.widget.onToggle?.call(!this.widget.expanded!);
+            } else if (!_animController.isAnimating) {
               if (this.widget.manualExpand != null) {
                 this.widget.manualExpand!(
                   _startExpandAnimation,

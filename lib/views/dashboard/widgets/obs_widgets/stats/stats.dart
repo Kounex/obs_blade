@@ -48,30 +48,49 @@ class _StatsState extends State<Stats> {
 
   @override
   Widget build(BuildContext context) {
+    final Widget pageIndicator = Padding(
+      padding:
+          this.widget.pageIndicatorPadding ??
+          const EdgeInsets.only(top: AppSpacing.md),
+      child: SmoothPageIndicator(
+        controller: _pageController,
+        count: 3,
+        effect: ScrollingDotsEffect(
+          activeDotColor: Theme.of(context).colorScheme.secondary,
+          dotColor: Theme.of(context).dividerColor,
+          dotHeight: 10.0,
+          dotWidth: 10.0,
+        ),
+      ),
+    );
+
     return Column(
       children: [
-        Padding(
-          padding:
-              this.widget.pageIndicatorPadding ??
-              const EdgeInsets.only(top: AppSpacing.md),
-          child: SmoothPageIndicator(
-            controller: _pageController,
-            count: 3,
-            effect: ScrollingDotsEffect(
-              activeDotColor: Theme.of(context).colorScheme.secondary,
-              dotColor: Theme.of(context).dividerColor,
-              dotHeight: 10.0,
-              dotWidth: 10.0,
-            ),
-          ),
-        ),
+        if (!this.widget.autoHeight) pageIndicator,
         if (this.widget.autoHeight)
           SizedBox(
             height: _autoHeight,
-            child: Observer(builder: (context) => _buildPageView()),
+
+            /// The pages are wider than the column by their cards' side
+            /// margins: at rest a card sits on the column's edges, while
+            /// swiping there's a gap between two of them
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final double width = constraints.maxWidth + 2 * AppSpacing.md;
+                return OverflowBox(
+                  minWidth: width,
+                  maxWidth: width,
+                  child: Observer(builder: (context) => _buildPageView()),
+                );
+              },
+            ),
           )
         else
           Expanded(child: Observer(builder: (context) => _buildPageView())),
+
+        /// On the dashboard under the card: it starts level with the one
+        /// next to it (Media, on large screens)
+        if (this.widget.autoHeight) pageIndicator,
       ],
     );
   }
@@ -92,6 +111,7 @@ class _StatsState extends State<Stats> {
         _reportingPage(
           0,
           StatsContainer(
+            maxWidth: double.infinity,
             title: 'OBS Stats',
             trailing: const QuestionMarkTooltip(
               message:
@@ -135,7 +155,7 @@ class _StatsState extends State<Stats> {
                   width: 120.0,
                 ),
                 StatTile(
-                  label: 'Average Frame Render Time',
+                  label: 'Avg. Frame Render Time',
                   unit: ' ms',
                   text: dashboardStore.latestOBSStats?.averageFrameRenderTime
                       .toStringAsFixed(2),
@@ -160,6 +180,7 @@ class _StatsState extends State<Stats> {
         _reportingPage(
           1,
           StatsContainer(
+            maxWidth: double.infinity,
             title: 'Stream',
             titleLeading: dashboardStore.isLive
                 ? StatusDot(size: 8.0, color: statusColors.live)
@@ -209,6 +230,7 @@ class _StatsState extends State<Stats> {
         _reportingPage(
           2,
           StatsContainer(
+            maxWidth: double.infinity,
             title: 'Recording',
             titleLeading: dashboardStore.isRecording
                 ? StatusDot(size: 8.0, color: statusColors.recording)

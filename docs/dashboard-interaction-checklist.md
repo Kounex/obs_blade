@@ -51,6 +51,16 @@ Example from the stream key work (Aitum Vertical's stream output, write-only):
 - server and key pasted the wrong way round
 - Twitch Dual Format on the same canvas (the key is the separate stream's)
 
+Example from the main stream destination (`StreamDestinationSheet`):
+
+- a new key for the same service - the common case, no extra question
+- another service or server - needs its own key, a confirmation that names
+  the OBS profile and old -> new; the old key can't be brought back
+- an account connected in OBS, WHIP / SRT, live - says why, no fields
+- the profile switched or the PC reconnected while the sheet is open:
+  nothing typed for the old setup may reach the new one
+- viewing another canvas: the sheet says it's the main stream
+
 Row toggles: `onSurface` when on, `disabledColor` when off. The eye
 stays the Material `visibility` / `visibility_off` glyph (user preference,
 2026-10-11 - an iOS eye was tried and reverted); lock and audio mute are
@@ -73,7 +83,8 @@ mid-pane) and on the tall audio rows.
 | Studio mode | transition / preview controls act on the main canvas only |
 | App bar actions | screenshot source, stream / record / replay / virtual cam entries |
 | Status pills (LIVE / REC / extra canvas) | only what's really on air; neutral while reconnecting |
-| Exposed controls | main output only - nothing new may read as theirs |
+| Exposed controls | main output only - nothing new may read as theirs; open / closed is remembered |
+| Stream destination (menu, exposed Stream box, start dialog) | main stream only; no event, so re-read when shown, every 10 s while its row is visible, after a profile switch and a reconnect; the key never leaves the parser |
 | Streaming mode | fixed layout, main canvas; app bar still shows status |
 | Media hub | "in program" markers |
 | Dashboard customisation | toggles hide the feature cleanly; no way to get stuck |
@@ -97,6 +108,8 @@ mid-pane) and on the tall audio rows.
 |---|---|
 | Phone 390 pt and narrow 320 pt | no overflow (shot it) |
 | Tablet / Force Tablet Mode | layout still makes sense side by side |
+| Whole page | `tool/widget_shots/dashboard_layout_shots_test.dart` renders the page per device and set of optional widgets, with the fold marked - cards share the column's edges (no own side margins or width caps), paired rows from 1000 pt (2026-12-22) |
+| Dialogs | through `ConfirmationDialog` / `InfoDialog` / `InputDialog` / `BaseAdaptiveDialog`: text only (no icon), body widgets `stretch` and don't align their text, Cancel is never red; shots in both looks: `dialogs_shots_test.dart` (2026-12-22: 1100 pt wide on Android tablets, overflow with the keyboard up) |
 | Copy | names the thing the user knows (canvas name, platform), no internal jargon; never contradicts itself (status vs button) |
 | Color grammar | live green = on air only, red = recording / program, amber = paused |
 | Accessibility | one semantics node per control with a state + hint |

@@ -46,7 +46,7 @@ class DashboardCustomisationOrderView extends StatelessWidget {
                 AppSpacing.md,
               ),
               child: Text(
-                'On phones, adjacent Scene Items & Audio (and Chat & Stats) stay in one tabbed block. On larger screens they stay side by side. Separate them in this list to stack them independently.',
+                'Scene Items & Audio next to each other in this list share one block with tabs on phones and sit side by side on larger screens. Separate them to stack them.\n\nOn large tablets the default order is shown in two columns. Your own order is always shown from top to bottom.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),

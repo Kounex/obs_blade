@@ -77,15 +77,13 @@ void main() {
       'resize again once the (non-16:9) screenshot decodes', (tester) async {
     final bytes = await tester.runAsync(() => makeSquarePng(800));
 
-    // Pre-set so the header tap's toggle flips shouldRequestPreviewImage
-    // false -> the real network re-request path (_requestPreviewImage)
-    // is skipped; only fires when the flag flips to true.
-    dashboardStore.shouldRequestPreviewImage = true;
-
     await tester.pumpWidget(wrap());
     await tester.pump(const Duration(milliseconds: 50));
 
-    await tester.tap(find.text('Current OBS scene preview'));
+    // The tile is open while the flag is set. Set directly: the tap's action
+    // would ask OBS for the first image (_requestPreviewImage)
+    dashboardStore.shouldRequestPreviewImage = true;
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     // Long enough for the expand crossfade (300ms default) to fully settle
     // while still showing the "fetching" placeholder (no image bytes yet).

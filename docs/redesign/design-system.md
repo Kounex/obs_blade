@@ -75,9 +75,12 @@ OBS Blade is a **first-party phone and tablet** app. Prefer great UI on both; ne
 | Wide column | `kWideContentMaxWidth` **1040** (`BaseCard(maxWidth:)`, `StatsContainer(maxWidth:)`) | Data-dense tablet screens (charts, stat grids) — statistic detail lays charts 2 per row via `StatsChartGrid` |
 | Sheets | `kBaseSheetMaxWidth` **640** (`ModalHandler.showBaseBottomSheet`, iOS action menus) | Every sheet is a centered card on tablets, never full width |
 
-**Composition patterns (dashboard):**
-- **Phone:** adjacent Scene Items + Audio (and Chat + Stats) compose into one **tabbed** block to save scroll. Separating them in Elements Order stacks them independently.
-- **Tablet / large:** the same adjacent pairs compose into **side-by-side** cards (not stacked full-width tabs). Separated pairs still stack in list order.
+**Composition patterns (dashboard, `dashboard_element_layout.dart`):**
+- **One column owns the edges:** side margins, gaps and the maximum width (1400) live in the composer. Cards on the dashboard have no side margins or width caps of their own, so everything ends at the same edges.
+- **Phone:** adjacent Scene Items + Audio compose into one **tabbed** block to save scroll. Separating them in Elements Order stacks them independently.
+- **Tablet (from 700):** the same pair sits **side by side**; everything else is one column.
+- **Large (from 1000 available width, `kDashboardWideMinWidth`):** the default order in paired rows - profile, canvas, scenes, transition | Exposed Controls, preview; Scene Items | Audio; Media | Stats. A side with nothing on it gives its room away. Not for an order the user arranged (that stays top to bottom), and Force Tablet Mode doesn't trigger it.
+- Exposed Controls use two columns from 500 pt inside the card; the preview is at most 480 pt tall on tablets.
 
 When editing dashboard layout or the order feature, route through `ResponsiveWidgetWrapper` — do not collapse tablet to the mobile tab UI. Intro may portrait-lock phones only; tablets keep landscape.
 
@@ -114,6 +117,9 @@ When editing dashboard layout or the order feature, route through `ResponsiveWid
 - Bars: translucent blur on Apple (0.75/σ10 contract), opaque elsewhere.
 - Section headers: caption style, uppercase, letterspaced, theme-aware grey.
 - Status: pill clusters (LIVE/REC) with `TagBox` lineage; semantic colors via extension.
+- Dialogs: text only, no decorative or warning icons (owner, 2026-12-22) - the
+  title says what happens, the body what it costs, the button names the action.
+  Material ones are at most 440 pt wide (`kDialogMaxWidth`), long content scrolls.
 - Dialogs/sheets: unified radius (12 sheets / 16 dialogs), entrance fade+scale 250ms;
   keep `BaseAdaptiveDialog` API + adaptive semantics + `onOk(bool)` signature.
 - Sheets (since 2026-11-08, one kind app-wide - chat, dashboard, settings,

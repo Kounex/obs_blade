@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:mobx/mobx.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/shared/general/hive_builder.dart';
@@ -59,9 +61,32 @@ class _DashboardViewState extends State<DashboardView>
     with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
+  final ValueListenable<Box<dynamic>> _previewSettings =
+      Hive.box(HiveKeys.Settings.name).listenable(
+        keys: [
+          SettingsKeys.ExposeScenePreview.name,
+          SettingsKeys.StreamingMode.name,
+        ],
+      );
+
+  /// Preview switched off in the settings while it was open (or streaming
+  /// mode, which showed it regardless, left afterwards): its card is
+  /// gone, so nothing else would stop OBS from rendering screenshots for
+  /// it
+  void _stopHiddenPreview() {
+    final Box<dynamic> settings = _previewSettings.value;
+    bool flag(SettingsKeys key, bool defaultValue) =>
+        settings.get(key.name, defaultValue: defaultValue) as bool;
+    if (!flag(SettingsKeys.ExposeScenePreview, true) &&
+        !flag(SettingsKeys.StreamingMode, false)) {
+      GetIt.instance<DashboardStore>().setShouldRequestPreviewImage(false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _previewSettings.addListener(_stopHiddenPreview);
 
     /// Resume / network-back fast path for the connection check - without
     /// it a socket that died in the background only gets noticed on the
@@ -172,6 +197,7 @@ class _DashboardViewState extends State<DashboardView>
     WidgetsBinding.instance.removeObserver(this);
     _connectivitySubscription?.cancel();
     GetIt.instance<DashboardStore>().disposeListeners();
+    _previewSettings.removeListener(_stopHiddenPreview);
     GetIt.instance<CanvasViewStore>().dispose();
     GetIt.instance<StreamServiceStore>().dispose();
     super.dispose();

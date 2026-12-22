@@ -28,6 +28,7 @@ class DashboardContent extends StatelessWidget {
         SettingsKeys.ExposeHotkeys,
         SettingsKeys.ExposeStudioControls,
         SettingsKeys.ExposeMediaHub,
+        SettingsKeys.ExposeScenePreview,
       ],
       builder: (context, settingsBox, child) {
         final List<DashboardElement> order =

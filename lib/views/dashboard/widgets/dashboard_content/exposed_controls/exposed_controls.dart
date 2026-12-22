@@ -15,6 +15,10 @@ import 'streaming_controls.dart';
 
 const double kExposedControlsSpace = 12.0;
 
+/// From this width two boxes fit next to each other, each still as wide as
+/// on a narrow phone
+const double _kTwoColumnsMinWidth = 500.0;
+
 class ExposedControls extends StatelessWidget {
   const ExposedControls({super.key});
 
@@ -27,6 +31,7 @@ class ExposedControls extends StatelessWidget {
         SettingsKeys.ExposeStreamingControls,
         SettingsKeys.ExposeReplayBufferControls,
         SettingsKeys.ExposeHotkeys,
+        SettingsKeys.ExposedControlsExpanded,
       ],
       builder: (context, settingsBox, child) {
         List<Widget> exposedControls = [];
@@ -83,43 +88,45 @@ class ExposedControls extends StatelessWidget {
           );
         }
 
-        exposedControls = List.from(
-          exposedControls.expand(
-            (control) => [
-              StaleGuard(child: control),
-              const SizedBox(height: AppSpacing.lg),
-            ],
-          ),
-        );
-
-        if (exposedControls.isNotEmpty) {
-          exposedControls.removeLast();
-        }
-
         return exposedControls.isNotEmpty
             ? BaseCard(
+                constrained: false,
                 topPadding: 0.0,
-                rightPadding: AppSpacing.md,
+                rightPadding: 0.0,
                 bottomPadding: 0.0,
-                leftPadding: AppSpacing.md,
-                paddingChild: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.lg,
-                ),
+                leftPadding: 0.0,
+                paddingChild: EdgeInsets.zero,
                 child: CustomExpansionTile(
                   headerText: 'Exposed Controls',
+                  expanded:
+                      settingsBox.get(
+                            SettingsKeys.ExposedControlsExpanded.name,
+                            defaultValue: false,
+                          )
+                          as bool,
+                  onToggle: (expand) => settingsBox.put(
+                    SettingsKeys.ExposedControlsExpanded.name,
+                    expand,
+                  ),
+
+                  /// All of the header's room belongs to the tile: padding
+                  /// around it was neither tappable nor tinted. Same inset as
+                  /// the titles of the other cards
                   headerPadding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.xl,
+                    vertical: AppSpacing.md,
                   ),
                   expandedBody: Column(
                     children: [
-                      const SizedBox(height: AppSpacing.lg),
                       const BaseDivider(),
                       const SizedBox(height: AppSpacing.xl),
                       Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.xl,
+                        padding: const EdgeInsets.only(
+                          left: AppSpacing.xl,
+                          right: AppSpacing.xl,
+                          bottom: AppSpacing.lg,
                         ),
-                        child: Column(children: exposedControls),
+                        child: _ControlsGrid(controls: exposedControls),
                       ),
                     ],
                   ),
@@ -129,4 +136,41 @@ class ExposedControls extends StatelessWidget {
       },
     );
   }
+}
+
+/// The boxes under each other, or in two columns where there's room
+class _ControlsGrid extends StatelessWidget {
+  final List<Widget> controls;
+
+  const _ControlsGrid({required this.controls});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      Widget column(Iterable<Widget> controls) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, control) in controls.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.lg),
+            StaleGuard(child: control),
+          ],
+        ],
+      );
+      if (this.controls.length < 2 ||
+          constraints.maxWidth < _kTwoColumnsMinWidth) {
+        return column(this.controls);
+      }
+      Iterable<Widget> every(int remainder) => this.controls.indexed
+          .where((entry) => entry.$1 % 2 == remainder)
+          .map((entry) => entry.$2);
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: column(every(0))),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(child: column(every(1))),
+        ],
+      );
+    },
+  );
 }

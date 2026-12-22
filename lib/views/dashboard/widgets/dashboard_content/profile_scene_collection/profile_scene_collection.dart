@@ -29,10 +29,11 @@ class ProfileSceneCollection extends StatelessWidget {
                 defaultValue: false,
               )
           ? BaseCard(
+              constrained: false,
               topPadding: 0.0,
-              rightPadding: AppSpacing.md,
+              rightPadding: 0.0,
               bottomPadding: 0.0,
-              leftPadding: AppSpacing.md,
+              leftPadding: 0.0,
               child: Row(
                 children: [
                   if (settingsBox.get(

@@ -347,6 +347,10 @@ enum SettingsKeys {
   /// names + manual order), see `MediaHubLayout`
   MediaHubLayouts,
 
+  /// [bool]: Whether the dashboard's Exposed Controls card is open -
+  /// remembered, closed until opened once
+  ExposedControlsExpanded,
+
   /// [Map]: Last used output + servers of Aitum Vertical's stream per
   /// connection (connection key → `AitumStreamTargets`) - never the key
   AitumStreamTargets,
@@ -675,6 +679,7 @@ enum SettingsKeys {
     SettingsKeys.MediaHubViewMode: 'media-hub-view-mode',
     SettingsKeys.MediaHubLayouts: 'media-hub-layouts',
     SettingsKeys.AitumStreamTargets: 'aitum-stream-targets',
+    SettingsKeys.ExposedControlsExpanded: 'exposed-controls-expanded',
     SettingsKeys.UnlimitedReconnects: 'unlimited-reconnects',
     SettingsKeys.AutodiscoverOnStart: 'autodiscover-on-start',
     SettingsKeys.CommandFailureToasts: 'command-failure-toasts',

@@ -43,10 +43,13 @@ offered, that's the next transport (`kick-chat-audit.md` § Native read).
 compiled-secret dev builds only - remove it if no such build is used.
 
 **Next release (free tier, so it also gets a `foss-*` tag):** Aitum
-Vertical stream key + server (changelog 2026-12-22) - on `master`, needs the
-owner's device check against a real Aitum Vertical and a
-`/code-review high`. The customer who asked was promised a mail once it's in
-the stores.
+Vertical stream key + server, the main stream's destination, the dashboard
+on large screens and the dialog sweep (both changelog entries of
+2026-12-22) - on `master`, needs the owner's device check (a real Aitum
+Vertical; a main stream started after a destination switch; an iPad) and a
+`/code-review high`. The customer who asked for the Aitum part was promised
+a mail once it's in the stores. Store screenshots of the dashboard on
+tablets show the old layout.
 
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,
 `5821f65f`), the native chat batch (`14f23e6a..a64b60d8`; each batch had

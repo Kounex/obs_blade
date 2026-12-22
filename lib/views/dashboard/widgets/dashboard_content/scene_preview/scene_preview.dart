@@ -18,6 +18,7 @@ import '../../../../../types/enums/hive_keys.dart';
 import '../../../../../types/enums/settings_keys.dart';
 import '../../../../../utils/modal_handler.dart';
 import '../../../../../utils/preview_transition/preview_transition_tracker.dart';
+import '../../../../../utils/styling_helper.dart';
 import 'preview_warning_dialog.dart';
 import 'scene_preview_image.dart';
 
@@ -59,6 +60,9 @@ double _previewAspectRatio() {
   return aspect.clamp(0.75, 16.0 / 9.0);
 }
 
+/// 16:9 at ~850 pt - as wide as the page on a tablet in portrait
+const double _kMaxPreviewHeight = 480.0;
+
 class ScenePreview extends StatefulWidget {
   final bool expandable;
 
@@ -69,10 +73,12 @@ class ScenePreview extends StatefulWidget {
 }
 
 class _ScenePreviewState extends State<ScenePreview> {
-  bool _imageAvailable = false;
+  late bool _imageAvailable;
   bool _uiVisible = false;
 
   Timer? _timer;
+  Timer? _startTimer;
+  DashboardStore? _startedBy;
 
   final List<ReactionDisposer> _d = [];
 
@@ -80,6 +86,9 @@ class _ScenePreviewState extends State<ScenePreview> {
   void initState() {
     super.initState();
 
+    /// Not "false until the next change": built anew with an image already
+    /// there (rotation), it would say "fetching" for good
+    _imageAvailable = _previewBytes() != null;
     _d.add(
       reaction<bool>(
         (_) => _previewBytes() != null,
@@ -88,10 +97,22 @@ class _ScenePreviewState extends State<ScenePreview> {
     );
 
     if (!this.widget.expandable) {
-      Future.delayed(const Duration(milliseconds: 500), () {
-        GetIt.instance<DashboardStore>().setShouldRequestPreviewImage(true);
+      _startTimer = Timer(const Duration(milliseconds: 500), () {
+        final DashboardStore store = GetIt.instance<DashboardStore>();
+        if (store.shouldRequestPreviewImage) return;
+        store.setShouldRequestPreviewImage(true);
+        _startedBy = store;
       });
     }
+  }
+
+  /// Streaming mode shows the preview without a tile to close it - what it
+  /// turned on goes off with it, or OBS would keep rendering screenshots
+  /// for the closed tile of the regular dashboard
+  void _stopWhatThisStarted() {
+    final DashboardStore? store = _startedBy;
+    if (store == null) return;
+    scheduleMicrotask(() => store.setShouldRequestPreviewImage(false));
   }
 
   void _handleImageTap([int msToHide = 3000]) {
@@ -110,6 +131,8 @@ class _ScenePreviewState extends State<ScenePreview> {
   @override
   void dispose() {
     _timer?.cancel();
+    _startTimer?.cancel();
+    _stopWhatThisStarted();
     for (final d in _d) {
       d();
     }
@@ -266,19 +289,22 @@ class _ScenePreviewState extends State<ScenePreview> {
           ? Observer(
               builder: (context) => CustomExpansionTile(
                 headerText: _headerText(),
-                manualExpand: (expandFunction, expanded) {
-                  // ignore: prefer_function_declarations_over_variables
-                  VoidCallback onExpand = () {
-                    expandFunction();
-                    dashboardStore.setShouldRequestPreviewImage(
-                      !dashboardStore.shouldRequestPreviewImage,
-                    );
-                  };
+                headerPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xl,
+                  vertical: AppSpacing.md,
+                ),
+
+                /// Open exactly while screenshots are requested - also after
+                /// the layout was rebuilt (rotation, split view)
+                expanded: dashboardStore.shouldRequestPreviewImage,
+                onToggle: (expand) {
+                  void onExpand() =>
+                      dashboardStore.setShouldRequestPreviewImage(expand);
                   !settingsBox.get(
                             SettingsKeys.DontShowPreviewWarning.name,
                             defaultValue: false,
                           ) &&
-                          !expanded
+                          expand
                       ? ModalHandler.showBaseDialog(
                           context: context,
                           dialogWidget: PreviewWarningDialog(
@@ -295,7 +321,26 @@ class _ScenePreviewState extends State<ScenePreview> {
                 },
                 expandedBody: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  child: preview,
+
+                  /// On large screens the card can be much wider than a
+                  /// useful preview (and a vertical canvas much taller) -
+                  /// the image stays in the middle then
+                  child: ColoredBox(
+                    color: Colors.black,
+                    child: Center(
+                      heightFactor: 1.0,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight:
+                              MediaQuery.sizeOf(context).width >
+                                  StylingHelper.max_width_mobile
+                              ? _kMaxPreviewHeight
+                              : double.infinity,
+                        ),
+                        child: preview,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             )
