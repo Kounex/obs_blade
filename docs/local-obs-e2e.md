@@ -100,6 +100,10 @@ app (`ConnectionAttemptResult`), not a generic failure.
   (scene switch away + back, or input mute toggle; OBS state restored), and a
   mixed-outcome RequestBatch. Imports the handshake machinery from
   `ws_smoke.dart`; same run flags.
+- `tool/obs_local/stream_service_probe.dart` — stream destination probe with
+  the app's own request builder: works in a temporary OBS profile with
+  made-up keys, removes it afterwards and compares the original profile's
+  stream settings. Refuses to start while any output is active.
 
 Handshake semantics intentionally mirror
 [`lib/utils/authentication_helper.dart`](../lib/utils/authentication_helper.dart)

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:hive_ce/hive.dart';
@@ -17,6 +16,7 @@ import '../../../../../types/enums/hive_keys.dart';
 import '../../../../../types/enums/settings_keys.dart';
 import '../scene_content/media_hub/media_hub_arrange_sheet.dart'
     show currentMediaHubConnectionKey;
+import '../stream_destination/stream_key_parts.dart';
 
 /// Server + stream key of the viewed canvas' own stream (Aitum Vertical) -
 /// TikTok hands out a new key for every stream. Write-only: Aitum can't
@@ -198,18 +198,7 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
               if (note != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        CupertinoIcons.info_circle,
-                        size: 16.0,
-                        color: textTheme.bodySmall?.color,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: Text(note, style: textTheme.bodySmall)),
-                    ],
-                  ),
+                  child: SheetNote(note),
                 ),
               label('Output'),
               CupertinoDropdown<int?>(
@@ -259,7 +248,7 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
                 placeholder: 'New stream key',
                 obscureText: _obscureKey,
                 enabled: !_sending,
-                suffixIcon: _RevealToggle(
+                suffixIcon: KeyRevealToggle(
                   obscured: _obscureKey,
                   onTap: () => setState(() => _obscureKey = !_obscureKey),
                 ),
@@ -329,31 +318,4 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
       },
     );
   }
-}
-
-/// Show / hide the key - 44 pt wide, as tall as the field
-class _RevealToggle extends StatelessWidget {
-  final bool obscured;
-  final VoidCallback onTap;
-
-  const _RevealToggle({required this.obscured, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: this.obscured ? 'Show stream key' : 'Hide stream key',
-    excludeSemantics: true,
-    child: Pressable(
-      onTap: this.onTap,
-      child: SizedBox(
-        width: 44.0,
-        height: 32.0,
-        child: Icon(
-          this.obscured ? Icons.visibility_off : Icons.visibility,
-          size: 20.0,
-          color: Theme.of(context).textTheme.bodySmall?.color,
-        ),
-      ),
-    ),
-  );
 }

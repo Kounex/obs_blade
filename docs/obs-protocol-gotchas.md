@@ -53,7 +53,7 @@ location in a comment where the fake models a non-obvious behavior.
 - Settings changes send **no event** - re-read on profile switch and
   stream start.
 
-## Stream targets (verified from source 2026-11-12: OBS 33.0.1, obs-websocket master, Aitum Multistream 1.0.9, obs-multi-rtmp 0.7.4.5; not yet probed live)
+## Stream targets (verified from source 2026-11-12: OBS 33.0.1, obs-websocket master, Aitum Multistream 1.0.9, obs-multi-rtmp 0.7.4.5; the stream service part probed live 2026-12-22 on OBS 33.0.3 / obs-websocket 5.7.6)
 
 - **OBS has one stream service per profile** (`service.json` next to
   `basic.ini`, `frontend/widgets/OBSBasic_Service.cpp`). There is no list
@@ -74,6 +74,29 @@ location in a comment where the fake models a non-obvious behavior.
   merges into the current service when the type is the same (else creates
   a new one) and **saves it into the profile** - it replaces what the user
   set up in OBS. It does not touch the linked account (`auth`).
+- **A linked account wins over any key:** at every start
+  `auth->OnStreamConfig()` (`SimpleOutput.cpp` / `AdvancedOutput.cpp`
+  `SetupStreaming`) writes the account's own key into whatever service is
+  set. A key sent from the app is lost, and the account's key would go to
+  a server set from the app. Check `Auth` / `Type` first; obs-websocket
+  can't disconnect the account.
+- **Merging leaves things behind:** Twitch -> YouTube within `rtmp_common`
+  keeps Twitch's `multitrack_video_configuration_url`; a new server within
+  `rtmp_custom` keeps the old login. An empty string doesn't clear a field
+  (`obs_data_has_user_value` still sees one). For a clean start go through
+  the other service type first, both requests in one batch with
+  `haltOnFailure` - that creates a new service
+  (`obsStreamServiceUpdate`).
+- `streamServiceSettings: {}` is refused (403 `RequestFieldEmpty`) - put
+  a field in it.
+- **Enhanced Broadcasting and a service switch:** OBS' own dialog turns
+  `EnableMultitrackVideo` off when the new service can't do it, the request
+  doesn't - the next start then stops at an error box on the PC.
+- No event when the service changes. `CreateProfile` / `SetCurrentProfile`
+  are answered **before** OBS is in the other profile - poll
+  `GetProfileList`.
+- Probe: `tool/obs_local/stream_service_probe.dart` (temporary profile,
+  made-up keys). Not probed: going live after a switch.
 - **YouTube-linked OBS:** `StartStream` is acked with success (the start
   is only queued, `obs_frontend_streaming_start`), but without a prepared
   broadcast OBS opens a modal "No Broadcast Configured" box on the desktop

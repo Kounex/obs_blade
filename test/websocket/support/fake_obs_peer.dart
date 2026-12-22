@@ -221,37 +221,35 @@ class FakeObsPeer {
     if (ackDelay != null) await Future<void>.delayed(ackDelay!);
     if (socket.closeCode != null) return;
 
+    final results = <Map<String, dynamic>>[];
+    for (final entry in batchRequests) {
+      final rejectionCode =
+          batchRejectionFor?.call(entry) ??
+          rejections[entry['requestType'] as String];
+      results.add({
+        'requestType': entry['requestType'],
+        'requestId': entry['requestId'],
+        'requestStatus': rejectionCode != null
+            ? {
+                'result': false,
+                'code': rejectionCode,
+                'comment': rejectionComment,
+              }
+            : {'result': true, 'code': 100},
+        if (rejectionCode == null)
+          'responseData':
+              batchResponseDataFor?.call(entry) ??
+              responseData[entry['requestType'] as String] ??
+              <String, dynamic>{},
+      });
+      if (rejectionCode != null && data['haltOnFailure'] == true) break;
+    }
+
     _safeAdd(
       socket,
       jsonEncode({
         'op': 9,
-        'd': {
-          'requestId': data['requestId'],
-          'results': [
-            for (final entry in batchRequests)
-              () {
-                final rejectionCode =
-                    batchRejectionFor?.call(entry) ??
-                    rejections[entry['requestType'] as String];
-                return {
-                  'requestType': entry['requestType'],
-                  'requestId': entry['requestId'],
-                  'requestStatus': rejectionCode != null
-                      ? {
-                          'result': false,
-                          'code': rejectionCode,
-                          'comment': rejectionComment,
-                        }
-                      : {'result': true, 'code': 100},
-                  if (rejectionCode == null)
-                    'responseData':
-                        batchResponseDataFor?.call(entry) ??
-                        responseData[entry['requestType'] as String] ??
-                        <String, dynamic>{},
-                };
-              }(),
-          ],
-        },
+        'd': {'requestId': data['requestId'], 'results': results},
       }),
     );
   }

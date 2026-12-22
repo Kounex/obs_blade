@@ -17,6 +17,7 @@ import '../../shared/dialogs/confirmation.dart';
 import '../../stores/shared/network.dart';
 import '../../stores/views/canvas_view.dart';
 import '../../stores/views/dashboard.dart';
+import '../../stores/views/stream_service.dart';
 import '../../types/enums/hive_keys.dart';
 import '../../types/enums/settings_keys.dart';
 import '../../utils/modal_handler.dart';
@@ -89,6 +90,8 @@ class _DashboardViewState extends State<DashboardView>
     /// DashboardStore it was just paired with)
     GetIt.instance.resetLazySingleton<CanvasViewStore>();
     GetIt.instance<CanvasViewStore>().init();
+    GetIt.instance.resetLazySingleton<StreamServiceStore>();
+    GetIt.instance<StreamServiceStore>().init();
 
     when(
       (_) =>
@@ -170,6 +173,7 @@ class _DashboardViewState extends State<DashboardView>
     _connectivitySubscription?.cancel();
     GetIt.instance<DashboardStore>().disposeListeners();
     GetIt.instance<CanvasViewStore>().dispose();
+    GetIt.instance<StreamServiceStore>().dispose();
     super.dispose();
   }
 

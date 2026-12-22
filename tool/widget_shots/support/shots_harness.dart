@@ -37,6 +37,10 @@ class ShotsHarness {
     final material = '$flutterRoot/bin/cache/artifacts/material_fonts';
     for (final weight in ['Regular', 'Medium', 'Bold']) {
       await _font('Roboto', '$material/Roboto-$weight.ttf');
+
+      /// What Cupertino dialogs and controls ask for (SF on a device)
+      await _font('CupertinoSystemText', '$material/Roboto-$weight.ttf');
+      await _font('CupertinoSystemDisplay', '$material/Roboto-$weight.ttf');
     }
     await _font('MaterialIcons', '$material/MaterialIcons-Regular.otf');
 
@@ -125,6 +129,9 @@ class ShotsHarness {
     Widget child, {
     Size size = kShotPhone,
     double devicePixelRatio = 2.0,
+
+    /// Taps etc. once the first frames settled, before the picture
+    Future<void> Function(WidgetTester tester)? beforeCapture,
   }) async {
     tester.view.physicalSize = size * devicePixelRatio;
     tester.view.devicePixelRatio = devicePixelRatio;
@@ -155,6 +162,7 @@ class ShotsHarness {
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
+    await beforeCapture?.call(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('../../build/widget_shots/$name.png'),

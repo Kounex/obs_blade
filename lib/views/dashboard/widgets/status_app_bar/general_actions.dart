@@ -25,6 +25,7 @@ import '../../../../utils/modal_handler.dart';
 import '../../../../utils/routing_helper.dart';
 import '../../../../utils/network_helper.dart';
 import '../../services/record_stream.dart';
+import '../dashboard_content/stream_destination/stream_destination_sheet.dart';
 import '../dialogs/save_edit_connection.dart';
 import '../remote_access/remote_access_sheet.dart';
 
@@ -138,6 +139,11 @@ class GeneralActions extends StatelessWidget {
                             ),
                           ),
                     ),
+                  AppBarActionEntry(
+                    title: 'Stream Destination',
+                    leadingIcon: CupertinoIcons.antenna_radiowaves_left_right,
+                    onAction: () => StreamDestinationSheet.open(context),
+                  ),
                   if (!settingsBox.get(
                     SettingsKeys.ExposeRecordingControls.name,
                     defaultValue: false,

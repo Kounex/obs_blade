@@ -131,6 +131,7 @@ class NetworkHelper {
           remote.uri,
           headers: remote.headers,
           protocols: const ['obswebsocket.json'],
+
           /// No dart:io ping: its pong-or-close rule cut busy mobile
           /// sessions; the channel's data watchdog decides instead
           pingInterval: null,
@@ -529,11 +530,15 @@ class NetworkHelper {
   /// Same ack semantics as [makeRequest]: the returned [Future] carries the
   /// per-request statuses of the batch (v5 batches answer with one status
   /// per entry) once OBS responds.
+  ///
+  /// [haltOnFailure]: OBS skips the rest once one request is refused - for
+  /// requests that build on each other (the skipped ones have no result).
   static Future<ObsBatchAck> makeBatchRequest(
     WebSocketChannel channel,
     RequestBatchType batchRequest,
-    List<RequestBatchObject> batch,
-  ) {
+    List<RequestBatchObject> batch, {
+    bool haltOnFailure = false,
+  }) {
     /// Nothing to ask: never put an empty batch on the wire - OBS answers
     /// with an empty results list, which the response path cannot type
     /// (BaseBatchResponse.batchRequestType throws "No element" on it).
@@ -547,7 +552,13 @@ class NetworkHelper {
     final pending = _trackBatchAck(channel, requestUUID);
 
     try {
-      _addBatch(channel, requestUUID, batchRequest, batch);
+      _addBatch(
+        channel,
+        requestUUID,
+        batchRequest,
+        batch,
+        haltOnFailure: haltOnFailure,
+      );
     } catch (e) {
       _completeAckOnSendFailure(
         requestUUID,
@@ -563,8 +574,9 @@ class NetworkHelper {
     WebSocketChannel channel,
     String requestUUID,
     RequestBatchType batchRequest,
-    List<RequestBatchObject> batch,
-  ) {
+    List<RequestBatchObject> batch, {
+    bool haltOnFailure = false,
+  }) {
     if (batchRequest != RequestBatchType.Stats) {
       GeneralHelper.advLog('Outgoing Batch: $batchRequest');
     }
@@ -573,7 +585,9 @@ class NetworkHelper {
       NetworkHelper._requestBatchByUUID[requestUUID] = batch;
     }
 
-    channel.sink.add(json.encode(_requestBatchObject(requestUUID, batch)));
+    channel.sink.add(
+      json.encode(_requestBatchObject(requestUUID, batch, haltOnFailure)),
+    );
   }
 
   /// A timeout only means "OBS didn't answer" while the socket is still

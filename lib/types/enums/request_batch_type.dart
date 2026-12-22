@@ -46,7 +46,12 @@ enum RequestBatchType {
   /// list reads
   ///
   /// RequestType.GetSceneItemPrivateSettings
-  SceneItemPrivateSettings;
+  SceneItemPrivateSettings,
+
+  /// Pointing the main stream somewhere else: one or two
+  /// [RequestType.SetStreamServiceSettings] that belong together (see
+  /// `obsStreamServiceUpdate`). Only its sender uses the outcome
+  StreamService;
 
   List<RequestType> get requestTypes => {
     RequestBatchType.Input: [
@@ -70,6 +75,7 @@ enum RequestBatchType {
     RequestBatchType.SceneItemPrivateSettings: [
       RequestType.GetSceneItemPrivateSettings,
     ],
+    RequestBatchType.StreamService: [RequestType.SetStreamServiceSettings],
   }[this]!;
 
   /// Indicates whether we need to persist this request to get the
@@ -84,5 +90,6 @@ enum RequestBatchType {
     RequestBatchType.FilterList: true,
     RequestBatchType.FilterDefaultSettings: true,
     RequestBatchType.SceneItemPrivateSettings: true,
+    RequestBatchType.StreamService: false,
   }[this]!;
 }

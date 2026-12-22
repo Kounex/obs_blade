@@ -54,6 +54,7 @@ OBS Blade connects to OBS Studio over your network, so you can switch scenes, mi
 - **Audio:** mix with live volume meters, or mute in one tap
 - **Preview:** watch a live preview of the current scene
 - **Canvases** (OBS 32.1+): browse vertical and extra canvases, and run Aitum Vertical's own stream (change its server and stream key, too), recording and replay buffer
+- **Stream destination:** see where OBS streams to, and change the service, server or stream key
 - **Control:** switch profiles and scene collections, trigger hotkeys
 - **Stream health:** FPS, CPU, bitrate and dropped frames, live
 - **Statistics:** look back on every past stream and recording

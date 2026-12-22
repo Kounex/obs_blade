@@ -47,6 +47,7 @@ import 'stores/views/kick_chat.dart';
 import 'stores/views/kick_emotes.dart';
 import 'stores/views/logs.dart';
 import 'stores/views/statistics.dart';
+import 'stores/views/stream_service.dart';
 import 'stores/views/twitch_chat.dart';
 import 'stores/views/youtube_chat.dart';
 import 'types/enums/hive_keys.dart';
@@ -174,6 +175,10 @@ void _initializeStores() {
   );
   GetIt.instance.registerLazySingleton<CanvasViewStore>(
     () => CanvasViewStore(),
+    dispose: (store) => store.dispose(),
+  );
+  GetIt.instance.registerLazySingleton<StreamServiceStore>(
+    () => StreamServiceStore(),
     dispose: (store) => store.dispose(),
   );
   GetIt.instance.registerLazySingleton<StatisticsStore>(

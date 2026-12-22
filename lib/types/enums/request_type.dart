@@ -376,6 +376,14 @@ enum RequestType {
   /// {'profileName': String } - Name of the profile to switch to
   SetCurrentProfile,
 
+  /// Sets the current stream service settings (stream destination). Refused
+  /// while streaming. The settings are merged while the type stays the same
+  /// and saved into the current profile.
+  ///
+  /// {'streamServiceType': String } - Type of stream service to apply
+  /// {'streamServiceSettings': Object } - Settings to apply to the service
+  SetStreamServiceSettings,
+
   /// Toggles the state of the replay buffer output.
   ///
   /// No specified parameters

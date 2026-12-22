@@ -3847,6 +3847,10 @@ abstract class _DashboardStore with Store {
         );
 
         break;
+      case RequestBatchType.StreamService:
+
+        /// Belongs to StreamServiceStore, which waits for the ack
+        break;
       case RequestBatchType.SceneItemPrivateSettings:
         SceneItemPrivateSettingsBatchResponse privateSettingsBatchResponse =
             SceneItemPrivateSettingsBatchResponse(batchResponse.jsonRAW);
