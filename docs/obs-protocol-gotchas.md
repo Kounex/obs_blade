@@ -178,6 +178,10 @@ location in a comment where the fake models a non-obvious behavior.
   later.
 - `start_streaming` starts **every enabled** output. One of them alone:
   Multistream's `start_output` by name.
+- **It can follow the main stream:** "Start and stop streaming when main OBS
+  starts and stops streaming" (`streaming_match_main`, off by default) starts
+  every enabled output once the main stream is up and stops them with it. No
+  request reports the setting - the start / stop dialog can only say "may".
 - **An output's `index` isn't stable:** `LoadStreamOutputs` matches by name,
   so renaming or removing one in Multistream re-orders the rest. Remember
   outputs by name.
@@ -213,6 +217,12 @@ Details + probe output: `superpowers/specs/2026-10-06-preview-transitions-design
 - `GetCurrentSceneTransition.transitionSettings` leaves defaults out
   (`ObsDataToJson` without `includeDefault`); only the *current*
   transition's settings are readable. Settings changes send no event.
+- **Studio mode shows a copy as program:** with "Duplicate Scene" on (the
+  default, `SceneDuplicationMode`) the program is a private duplicate of the
+  scene, and no request hands it out. A screenshot of the program scene is the
+  *original*: moved / hidden items show there before they're live, when the
+  same scene sits in preview. The sources themselves are shared (from source,
+  2026-12-22).
 - **Studio mode T-bar**: a drag starts the transition (`SceneTransitionStarted`,
   and the program read already names the target), but a drag released
   near 0 cancels it - `OBSBasic::TBarReleased` only resets

@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:mobx/mobx.dart' show ObservableList, runInAction;
 import 'package:obs_blade/models/connection.dart';
 import 'package:obs_blade/shared/dialogs/confirmation.dart';
 import 'package:obs_blade/shared/dialogs/info.dart';
 import 'package:obs_blade/shared/dialogs/input.dart';
+import 'package:obs_blade/stores/views/canvas_view.dart';
 import 'package:obs_blade/stores/views/stream_service.dart';
+import 'package:obs_blade/types/classes/api/aitum_vertical.dart';
+import 'package:obs_blade/types/classes/api/obs_canvas.dart';
 import 'package:obs_blade/types/classes/api/obs_stream_service.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/utils/modal_handler.dart';
@@ -47,12 +51,40 @@ void main() {
   });
 
   void nothing() {}
+
+  void aitum({required bool streaming}) {
+    if (GetIt.instance.isRegistered<CanvasViewStore>()) return;
+    final store = CanvasViewStore();
+    runInAction(() {
+      store.canvases = ObservableList.of(const [
+        ObsCanvas(uuid: 'aitum', name: kAitumCanvasName, isMain: false),
+      ]);
+      store.aitumSupport = AitumSupport.available;
+      store.aitumStatus = AitumOutputStatus(
+        streaming: streaming,
+        recording: false,
+      );
+    });
+    GetIt.instance.registerSingleton<CanvasViewStore>(store);
+  }
+
   final Map<String, Widget Function()> dialogs = {
     'preview': () => PreviewWarningDialog(onOk: (_) {}),
     'start_stream': () =>
         StartStopStreamingDialog(isLive: false, onStreamStartStop: nothing),
     'stop_stream': () =>
         StartStopStreamingDialog(isLive: true, onStreamStartStop: nothing),
+    'start_stream_aitum': () {
+      aitum(streaming: false);
+      return StartStopStreamingDialog(
+        isLive: false,
+        onStreamStartStop: nothing,
+      );
+    },
+    'stop_stream_aitum': () {
+      aitum(streaming: true);
+      return StartStopStreamingDialog(isLive: true, onStreamStartStop: nothing);
+    },
     'record_canvas': () => StartStopRecordingDialog(
       isRecording: false,
       canvasName: 'Aitum Vertical',
@@ -80,8 +112,7 @@ void main() {
       onSave: (_) {},
     ),
     'edit_connection': () => EditConnectionDialog(
-      connection: Connection('192.0.2.20', 4455, 'secret')
-        ..name = 'Gaming PC',
+      connection: Connection('192.0.2.20', 4455, 'secret')..name = 'Gaming PC',
     ),
     'youtube_chat': () => AddEditYouTubeUsernameDialog(
       settingsBox: Hive.box(HiveKeys.Settings.name),

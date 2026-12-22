@@ -8,6 +8,7 @@ import 'package:obs_blade/app.dart';
 import 'package:obs_blade/shared/general/base/adaptive_text_field.dart';
 import 'package:obs_blade/shared/general/base/button.dart';
 import 'package:obs_blade/stores/views/stream_service.dart';
+import 'package:obs_blade/types/classes/api/aitum_vertical.dart';
 import 'package:obs_blade/types/classes/api/obs_stream_service.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/dialogs/start_stop_streaming_dialog.dart';
@@ -407,5 +408,43 @@ void main() {
       ),
     );
     expect(find.textContaining('Streams to'), findsNothing);
+  });
+
+  testWidgets('the start / stop dialog says that Aitum Vertical\'s stream may '
+      'go along', (tester) async {
+    Future<void> dialog({required bool isLive, String? canvasName}) => show(
+      tester,
+      StartStopStreamingDialog(
+        key: UniqueKey(),
+        isLive: isLive,
+        canvasName: canvasName,
+        onStreamStartStop: () {},
+      ),
+    );
+    void aitum({required bool streaming}) => runInAction(
+      () => page.canvasStore.aitumStatus = AitumOutputStatus(
+        streaming: streaming,
+        recording: false,
+      ),
+    );
+    final note = find.textContaining('depending on its settings');
+
+    await dialog(isLive: false);
+    expect(note, findsNothing, reason: 'no Aitum Vertical');
+
+    page.vertical();
+    await dialog(isLive: false);
+    expect(find.textContaining('may start too'), findsOneWidget);
+    await dialog(isLive: true);
+    expect(note, findsNothing, reason: 'its stream is off');
+
+    aitum(streaming: true);
+    await tester.pump();
+    expect(find.textContaining('may stop as well'), findsOneWidget);
+    await dialog(isLive: false);
+    expect(note, findsNothing, reason: 'its stream already runs');
+
+    await dialog(isLive: true, canvasName: 'Aitum Vertical');
+    expect(note, findsNothing, reason: 'its own dialog');
   });
 }

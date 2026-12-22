@@ -51,6 +51,10 @@ Antigravity (Threadwell 1c5855ce).
   dialog reworded. Cancel in input dialogs isn't red anymore. The text of
   "Don't show this again" toggles it.
 
+Follow-up the same day: the main stream's start / stop dialog says that Aitum
+Vertical's own stream may go along (its "match main stream" setting can't be
+read).
+
 Fresh-context review: 5 findings, all fixed (the exposed row kept a service
 changed on the PC; an address Dart can't parse made Save do nothing and
 reached the app log; the sheet called its own save "changed in OBS" and hung
