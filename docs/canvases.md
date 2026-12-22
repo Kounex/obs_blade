@@ -21,8 +21,10 @@ backtrack / virtual camera (+ record pause, chapter) in
 (`CanvasStreamTargetSheet`, "Key" in the Stream row, free): server + key of
 one of its outputs, write-only (`updateAitumStreamTarget`). Output and
 server are remembered per connection (`AitumStreamTargets` setting), **the
-key never** - not stored, not logged. Output names only with Aitum
-Multistream, a number otherwise; without a safe guess the user has to pick
+key never** - not stored, not logged. The server is only mentioned under its
+field, never filled in: it would undo a change made in OBS. Output names only
+with Aitum Multistream, a number otherwise; without a safe guess (also when
+Multistream is there but gave no usable answer) the user has to pick
 (`AitumStreamTargets.initialOutput` - a wrong one overwrites another
 platform's key). A stream that ends with an error says why
 (`aitumStreamFailure`), one that never starts is reported after 20 s. **Twitch Dual

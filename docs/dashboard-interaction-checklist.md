@@ -42,9 +42,11 @@ Sources dock):
 
 Example from the stream key work (Aitum Vertical's stream output, write-only):
 
-- one TikTok output, a new key (sometimes a new server) before each stream
+- one TikTok output, a new key (sometimes a new server) before each stream -
+  a server changed on the PC in between must survive a key-only update
 - several outputs, with Aitum Multistream (names) and without (numbers) -
-  the wrong one overwrites another platform's key for good
+  the wrong one overwrites another platform's key for good. No answer about
+  the names isn't "no Multistream"
 - away from the PC over remote access: a refused key must show in the app,
   nobody sees OBS
 - already streaming, or one of several outputs failing while another runs
@@ -55,7 +57,8 @@ Example from the main stream destination (`StreamDestinationSheet`):
 
 - a new key for the same service - the common case, no extra question
 - another service or server - needs its own key, a confirmation that names
-  the OBS profile and old -> new; the old key can't be brought back
+  the OBS profile and old -> new; the old key can't be brought back. Same
+  for a custom server without a key: its address and login are lost, too
 - an account connected in OBS, WHIP / SRT, live - says why, no fields
 - the profile switched or the PC reconnected while the sheet is open:
   nothing typed for the old setup may reach the new one

@@ -418,7 +418,7 @@ void main() {
       'order - nothing without it', () async {
     withoutMultistream();
     await viewAitumCanvas();
-    expect(await canvasStore.loadAitumOutputNames(), isNull);
+    expect(await canvasStore.loadAitumOutputs(), (names: null, unclear: false));
 
     peer.rejectionFor = null;
     vendorResponses['get_outputs'] = {
@@ -429,7 +429,9 @@ void main() {
       ],
       'success': true,
     };
-    expect(await canvasStore.loadAitumOutputNames(), ['YouTube', 'TikTok']);
+    final outputs = await canvasStore.loadAitumOutputs();
+    expect(outputs.names, ['YouTube', 'TikTok']);
+    expect(outputs.unclear, isFalse);
 
     /// Multistream reads them once Aitum Vertical is up - none yet isn't
     /// "Aitum Vertical has no outputs"
@@ -439,7 +441,13 @@ void main() {
       ],
       'success': true,
     };
-    expect(await canvasStore.loadAitumOutputNames(), isNull);
+    expect(await canvasStore.loadAitumOutputs(), (names: null, unclear: true));
+
+    /// The connection drops before an answer
+    peer.droppedRequestTypes.add('CallVendorRequest');
+    final pending = canvasStore.loadAitumOutputs();
+    networkStore.closeSession();
+    expect(await pending, (names: null, unclear: true));
   });
 
   test('a stream that ends with an error says why, a normal stop is '

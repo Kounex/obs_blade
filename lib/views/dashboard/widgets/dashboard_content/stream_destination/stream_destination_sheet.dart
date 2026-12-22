@@ -167,10 +167,11 @@ class _StreamDestinationSheetState extends State<StreamDestinationSheet> {
         title: 'Stream to $target?',
         body:
             'The OBS profile "${service.profile}" streams to '
-            '${service.description} now. This replaces its service and '
-            'stream key in OBS'
+            '${service.description} now. This replaces its '
+            '${service.isCustom ? 'server' : 'service'}'
+            '${service.hasKey ? ' and stream key' : ''} in OBS'
             '${service.hasLogin ? ', and removes the server\'s user name and password' : ''}. '
-            'OBS Blade can\'t bring them back.',
+            'OBS Blade can\'t bring that back.',
         okText: 'Replace',
         noText: 'Cancel',
         isYesDestructive: true,
@@ -376,10 +377,10 @@ class _StreamDestinationSheetState extends State<StreamDestinationSheet> {
       ListenableBuilder(
         listenable: Listenable.merge([_server, _key]),
         builder: (context, _) {
-          /// Something is lost by saving: the current service / host and
-          /// its key. Nothing is in a profile that had none
+          /// Something is lost by saving: the current service / server and
+          /// its key or login. Nothing is in a profile that had none
           final bool replaces =
-              service.hasKey &&
+              service.hasSomethingToLose &&
               destination != null &&
               obsStreamDestinationChanges(
                 current: service,

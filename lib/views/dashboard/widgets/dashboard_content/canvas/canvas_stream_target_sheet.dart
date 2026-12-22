@@ -20,8 +20,9 @@ import '../stream_destination/stream_key_parts.dart';
 
 /// Server + stream key of the viewed canvas' own stream (Aitum Vertical) -
 /// TikTok hands out a new key for every stream. Write-only: Aitum can't
-/// tell what is set right now, so the sheet shows what the app sent last
-/// (server and output, never the key) and an empty field leaves OBS' value.
+/// tell what is set right now, so both fields start empty and an empty one
+/// leaves OBS' value. The server the app sent last is only mentioned: filled
+/// in, it would go out with every new key and undo a change made in OBS.
 ///
 /// Pops `true` when the values were only saved, `false` when the stream was
 /// started with them.
@@ -53,6 +54,9 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
   /// The outputs' names, null when nothing names them
   List<String>? _names;
 
+  /// [AitumOutputs.unclear]
+  bool _outputsUnclear = false;
+
   /// Until it's known whether something names them, a preselected output
   /// could be the wrong one
   bool _loadingOutputs = true;
@@ -81,24 +85,14 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
   }
 
   Future<void> _loadOutputs() async {
-    final names = await this.widget.canvasStore.loadAitumOutputNames();
+    final outputs = await this.widget.canvasStore.loadAitumOutputs();
     if (!this.mounted) return;
-    _names = names;
-    _loadingOutputs = false;
-    _pickOutput(_remembered.initialOutput(names));
-  }
-
-  /// What was sent to [output] last
-  String _rememberedServer(int? output) => output == null
-      ? ''
-      : _remembered.servers[aitumOutputKey(_names, output)] ?? '';
-
-  void _pickOutput(int? output) {
-    /// A server the user typed stays, the remembered one follows the output
-    if (_server.text == _rememberedServer(_output)) {
-      _server.text = _rememberedServer(output);
-    }
-    setState(() => _output = output);
+    setState(() {
+      _names = outputs.names;
+      _outputsUnclear = outputs.unclear;
+      _loadingOutputs = false;
+      _output = _remembered.initialOutput(outputs);
+    });
   }
 
   Future<void> _send({required bool goLive}) async {
@@ -171,6 +165,9 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
     final int? picked = _output;
     final int outputs =
         _names?.length ?? math.max(kAitumUnnamedOutputs, (picked ?? 0) + 1);
+    final String? lastServer = picked == null
+        ? null
+        : _remembered.servers[aitumOutputKey(_names, picked)];
 
     return Observer(
       builder: (context) {
@@ -223,14 +220,19 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
                 onChanged: _sending || _loadingOutputs
                     ? null
                     : (output) {
-                        if (output != null) _pickOutput(output);
+                        if (output != null) setState(() => _output = output);
                       },
               ),
               if (_names == null && !_loadingOutputs)
                 hint(
-                  'More than one output in Aitum Vertical\'s streaming '
-                  'settings? Count from the top - the key of the one picked '
-                  'here is replaced.',
+                  _outputsUnclear
+                      ? 'Couldn\'t get the names of the outputs. Open this '
+                            'again in a moment, or count from the top in Aitum '
+                            'Vertical\'s streaming settings - the key of the '
+                            'one picked here is replaced.'
+                      : 'More than one output in Aitum Vertical\'s streaming '
+                            'settings? Count from the top - the key of the one '
+                            'picked here is replaced.',
                 ),
               const SizedBox(height: AppSpacing.lg),
               label('Server'),
@@ -240,7 +242,10 @@ class _CanvasStreamTargetSheetState extends State<CanvasStreamTargetSheet> {
                 keyboardType: TextInputType.url,
                 enabled: !_sending,
               ),
-              hint('Leave empty to keep the one in OBS'),
+              hint(
+                'Leave empty to keep the one in OBS'
+                '${lastServer != null ? '. Last sent from here: $lastServer' : ''}',
+              ),
               const SizedBox(height: AppSpacing.lg),
               label('Stream key'),
               BaseAdaptiveTextField(

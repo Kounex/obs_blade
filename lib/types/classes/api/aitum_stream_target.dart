@@ -23,6 +23,11 @@ List<String>? aitumVerticalOutputNames(Map<String, dynamic>? response) {
   return names.isEmpty ? null : names;
 }
 
+/// What is known about Aitum Vertical's outputs. [unclear]: Aitum
+/// Multistream may well know their names, but gave no usable answer (none
+/// at all, or not read yet) - unlike without it, there are probably several
+typedef AitumOutputs = ({List<String>? names, bool unclear});
+
 /// What an output is called - Aitum's own fallback for an unnamed one
 String aitumOutputName(List<String>? names, int output) {
   final name = names != null && output < names.length ? names[output] : '';
@@ -127,9 +132,10 @@ class AitumStreamTargets {
 
   /// The output to start with - null when the user has to pick one, because
   /// a wrong guess overwrites another platform's key for good: the one used
-  /// last isn't there anymore (renamed, removed), or several named ones and
-  /// none used yet
-  int? initialOutput(List<String>? names) {
+  /// last isn't there anymore (renamed, removed), or none used yet and
+  /// there are several, or could be ([AitumOutputs.unclear])
+  int? initialOutput(AitumOutputs outputs) {
+    final names = outputs.names;
     final output = this.output;
     if (output != null) {
       if (names == null) {
@@ -142,7 +148,10 @@ class AitumStreamTargets {
         if (aitumOutputKey(names, i) == output) return i;
       }
     }
-    return names?.length == 1 || (names == null && output == null) ? 0 : null;
+    return names?.length == 1 ||
+            (names == null && output == null && !outputs.unclear)
+        ? 0
+        : null;
   }
 
   /// [output] was used, with [server] when one was sent. A server that

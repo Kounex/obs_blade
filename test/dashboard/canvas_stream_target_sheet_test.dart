@@ -27,9 +27,11 @@ class _RecordingCanvasStore extends CanvasViewStore {
   final List<String> calls = [];
   bool accepts = true;
   List<String>? names;
+  bool unclear = false;
 
   @override
-  Future<List<String>?> loadAitumOutputNames() async => this.names;
+  Future<AitumOutputs> loadAitumOutputs() async =>
+      (names: this.names, unclear: this.unclear);
 
   @override
   Future<bool> updateAitumStreamTarget({
@@ -116,13 +118,22 @@ void main() {
     });
 
     test('initial output: only a safe guess, else the user picks', () {
-      int? initial(String? output, List<String>? names) =>
-          AitumStreamTargets(output: output).initialOutput(names);
+      int? initial(
+        String? output,
+        List<String>? names, {
+        bool unclear = false,
+      }) => AitumStreamTargets(
+        output: output,
+      ).initialOutput((names: names, unclear: unclear));
 
       /// Nothing used yet
       expect(initial(null, null), 0);
       expect(initial(null, ['TikTok']), 0);
       expect(initial(null, ['YouTube', 'TikTok']), isNull);
+
+      /// Multistream is there but didn't say: probably several
+      expect(initial(null, null, unclear: true), isNull);
+      expect(initial('#1', null, unclear: true), 1);
 
       /// Found again - by name wherever it moved to
       expect(initial('name:TikTok', ['TikTok', 'YouTube']), 0);
@@ -265,10 +276,30 @@ void main() {
       expect(targets.servers, {'#0': 'rtmp://push.tiktok/live'});
       expect('${settings().toMap()}', isNot(contains('secret-key')));
 
-      /// Next stream: only the new key is left to paste
+      /// Next stream: only the new key is left to paste. The server may
+      /// have been changed in OBS since, so it's mentioned but not sent again
       await open(tester);
-      expect(find.text('rtmp://push.tiktok/live'), findsOneWidget);
+      expect(
+        find.textContaining('Last sent from here: rtmp://push.tiktok/live'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<CupertinoTextField>(server).controller!.text,
+        isEmpty,
+      );
       expect(tester.widget<CupertinoTextField>(key).controller!.text, isEmpty);
+      canvasStore.calls.clear();
+      await tester.enterText(key, 'secret-key-2');
+      await tester.pump();
+      await tapAndSettle(tester, 'Save & go live');
+      expect(canvasStore.calls, ['update 0 null secret-key-2', 'start true']);
+      expect(
+        AitumStreamTargets.read(
+          settings().get(SettingsKeys.AitumStreamTargets.name),
+          'name:PC',
+        ).servers,
+        {'#0': 'rtmp://push.tiktok/live'},
+      );
     });
 
     testWidgets('the key is hidden until revealed', (tester) async {
@@ -345,8 +376,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('outputs: named by Multistream, the server follows the '
-        'picked one, a typed one stays', (tester) async {
+    testWidgets('outputs: named by Multistream, the last server is the '
+        'picked one\'s, a typed one stays', (tester) async {
       await remember(
         tester,
         const AitumStreamTargets(
@@ -359,12 +390,12 @@ void main() {
 
       /// Aitum's own name for an unnamed output
       expect(find.text('Output 2'), findsOneWidget);
-      expect(find.text('rtmp://tiktok'), findsOneWidget);
+      expect(find.textContaining('here: rtmp://tiktok'), findsOneWidget);
       expect(find.textContaining('Count from the top'), findsNothing);
       expect(find.textContaining('starts every output'), findsOneWidget);
 
       await pick(tester, 'Output 2', 'YouTube');
-      expect(find.text('rtmp://youtube'), findsOneWidget);
+      expect(find.textContaining('here: rtmp://youtube'), findsOneWidget);
 
       await tester.enterText(server, 'rtmp://typed');
       await pick(tester, 'YouTube', 'Output 2');
@@ -383,7 +414,7 @@ void main() {
       canvasStore.names = ['YouTube', 'TikTok 2'];
       await open(tester);
       expect(find.text('Pick an output'), findsOneWidget);
-      expect(find.text('rtmp://tiktok'), findsNothing);
+      expect(find.textContaining('rtmp://tiktok'), findsNothing);
 
       await tester.enterText(key, 'k1');
       await tester.pump();
@@ -400,6 +431,22 @@ void main() {
         ).output,
         'name:TikTok 2',
       );
+    });
+
+    testWidgets('Multistream didn\'t say which outputs there are: nothing is '
+        'preselected, one can be picked by number', (tester) async {
+      canvasStore.unclear = true;
+      await open(tester);
+      expect(find.textContaining('Couldn\'t get the names'), findsOneWidget);
+      await tester.enterText(key, 'k1');
+      await tester.pump();
+      await tester.tap(find.text('Save & go live'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(canvasStore.calls, isEmpty);
+
+      await pick(tester, 'Pick an output', 'Output 2');
+      await tapAndSettle(tester, 'Save & go live');
+      expect(canvasStore.calls, ['update 1 null k1', 'start true']);
     });
 
     testWidgets('a single named output needs no picking and no warning', (

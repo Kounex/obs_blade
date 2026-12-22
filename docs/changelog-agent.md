@@ -130,11 +130,14 @@ Vertical - the old note there ("not usable from the app") was wrong.
 - **Remembered per connection:** output + its server
   (`SettingsKeys.AitumStreamTargets`, plain JSON, additive). The key is
   never stored or logged, nor is a server that carries one (query / user
-  info).
+  info). The server is shown under the field as "Last sent from here", not
+  filled in: it went out with every new key and could undo a server changed
+  in OBS since (`/code-review`).
 - **Which output:** names from Aitum Multistream's `get_outputs`, otherwise
   "Output 1-8" with a hint - Aitum Vertical can't list them. Remembered by
   name; when that name is gone, or several are named and none was used yet,
-  nothing is preselected. Mixed up server / key are caught before anything
+  nothing is preselected - nor when Multistream is there but gave no usable
+  answer (timeout, not read yet; `/code-review`). Mixed up server / key are caught before anything
   is sent.
 - **Failures:** `streaming_stopped` with an error code now toasts the reason
   ("... the server refused it. Check the stream key"), also for a stream

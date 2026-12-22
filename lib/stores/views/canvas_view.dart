@@ -887,14 +887,20 @@ abstract class _CanvasViewStore with Store {
   }
 
   /// Names of Aitum Vertical's stream outputs, null when nothing can name
-  /// them - see [aitumVerticalOutputNames]
-  Future<List<String>?> loadAitumOutputNames() async {
-    final (_, data) = await _vendorRequest(
+  /// them - see [aitumVerticalOutputNames]. Only OBS refusing the request
+  /// says that Aitum Multistream isn't there
+  Future<AitumOutputs> loadAitumOutputs() async {
+    final (ack, data) = await _vendorRequest(
       'get_outputs',
       null,
       kAitumMultistreamVendorName,
     );
-    return aitumVerticalOutputNames(data);
+    final names = aitumVerticalOutputNames(data);
+    return (
+      names: names,
+      unclear:
+          names == null && ack?.failureKind != ObsRequestFailureKind.rejected,
+    );
   }
 
   /// Overwrites the server and / or key of Aitum's stream output number

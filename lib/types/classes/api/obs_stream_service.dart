@@ -115,6 +115,11 @@ class ObsStreamService {
 
   bool get isCustom => this.type == kObsCustomServiceType;
 
+  /// Another destination wipes something OBS can't bring back - not only a
+  /// key: a custom server's address and login are gone, too
+  bool get hasSomethingToLose =>
+      this.hasKey || this.hasLogin || (this.isCustom && this.server.isNotEmpty);
+
   ObsStreamServiceLock? get lock => this.connectedAccount != null
       ? ObsStreamServiceLock.connectedAccount
       : (this.type != kObsPresetServiceType && !this.isCustom) ||

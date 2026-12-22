@@ -274,6 +274,44 @@ void main() {
     expect(page.streamService.updates, isEmpty);
   });
 
+  for (final (name, service, says) in const [
+    (
+      'a login',
+      ObsStreamService(
+        profile: 'Main',
+        type: kObsCustomServiceType,
+        server: 'rtmp://a.example/live',
+        hasLogin: true,
+      ),
+      'This replaces its server in OBS, and removes the server\'s user name '
+          'and password. OBS Blade can\'t bring that back.',
+    ),
+    (
+      'the secret in its address',
+      ObsStreamService(
+        profile: 'Main',
+        type: kObsCustomServiceType,
+        server: 'rtmp://a.example/live?token=abc',
+      ),
+      'This replaces its server in OBS. OBS Blade can\'t bring that back.',
+    ),
+  ]) {
+    testWidgets('a custom server without a key but with $name: asks before '
+        'it goes', (tester) async {
+      await openSheet(tester, service: service);
+      await pick(tester, 'Custom server', 'Twitch');
+      await type(tester, 'Key for the new destination', 'k');
+      await save(tester);
+      expect(find.text('Stream to Twitch?'), findsOneWidget);
+      expect(find.textContaining(says), findsOneWidget);
+      expect(find.textContaining('token=abc'), findsNothing);
+      expect(page.streamService.updates, isEmpty);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(page.streamService.updates, isEmpty);
+    });
+  }
+
   testWidgets('a profile without a service: pick one, nothing to lose', (
     tester,
   ) async {
