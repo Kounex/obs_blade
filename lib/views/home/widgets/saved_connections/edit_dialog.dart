@@ -101,7 +101,7 @@ class _EditConnectionDialogState extends State<EditConnectionDialog> {
       titleWidget: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text('Edit Connection'),
+          const Flexible(child: Text('Edit Connection')),
           CupertinoButton(
             padding: const EdgeInsets.only(right: AppSpacing.xs),
             minSize: 0,
@@ -133,6 +133,7 @@ class _EditConnectionDialogState extends State<EditConnectionDialog> {
         ],
       ),
       bodyWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (StylingHelper.isApple(context))
             const SizedBox(height: AppSpacing.md),
@@ -152,7 +153,7 @@ class _EditConnectionDialogState extends State<EditConnectionDialog> {
               ),
               const SizedBox(width: AppSpacing.sm),
               SizedBox(
-                width: 64.0,
+                width: MediaQuery.textScalerOf(context).scale(64.0),
                 child: KeyboardNumberHeader(
                   focusNode: _portFocusNode,
                   child: BaseAdaptiveTextField(

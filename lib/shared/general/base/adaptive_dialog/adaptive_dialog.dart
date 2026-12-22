@@ -25,16 +25,21 @@ class DialogActionConfig {
   });
 }
 
+/// Material dialogs grow with their text, up to the whole screen - on a
+/// tablet that turned two sentences into a 1100 pt wide bar. Cupertino ones
+/// have their own fixed width
+const double kDialogMaxWidth = 440.0;
+
+/// The one dialog the app shows. Text is centered in the Cupertino look and
+/// starts at the edge in the Material one - body widgets get the full width
+/// and shouldn't align their text themselves. Long content scrolls, also
+/// when the keyboard takes half the screen.
 class BaseAdaptiveDialog extends StatefulWidget {
   final String? title;
   final Widget? titleWidget;
 
   final String? body;
   final Widget? bodyWidget;
-
-  /// Long bodies (warnings etc.) read better left-aligned - the default
-  /// stays centered
-  final bool leftAlignBody;
 
   final bool enableDontShowAgainOption;
 
@@ -46,7 +51,6 @@ class BaseAdaptiveDialog extends StatefulWidget {
     this.titleWidget,
     this.body,
     this.bodyWidget,
-    this.leftAlignBody = false,
     this.enableDontShowAgainOption = false,
     this.actions,
   }) : assert(body != null || bodyWidget != null);
@@ -95,34 +99,23 @@ class _BaseAdaptiveDialogState extends State<BaseAdaptiveDialog> {
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppRadius.lg)),
         ),
+        constraints: const BoxConstraints(
+          minWidth: 280.0,
+          maxWidth: kDialogMaxWidth,
+        ),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (this.widget.leftAlignBody)
-              Align(
-                alignment: Alignment.centerLeft,
-                child:
-                    this.widget.bodyWidget ??
-                    Text(this.widget.body!, textAlign: TextAlign.left),
-              )
-            else
-              this.widget.bodyWidget ?? Text(this.widget.body!),
+            this.widget.bodyWidget ?? Text(this.widget.body!),
             if (this.widget.enableDontShowAgainOption)
               Padding(
-                padding: const EdgeInsets.only(top: 24.0),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: BaseCheckbox(
-                      value: _isDontShowChecked,
-                      text: 'Don\'t show this again',
-                      smallText: true,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      onChanged: (checked) =>
-                          setState(() => _isDontShowChecked = checked!),
-                    ),
-                  ),
+                padding: const EdgeInsets.only(top: AppSpacing.lg),
+                child: _DontShowAgain(
+                  checked: _isDontShowChecked,
+                  onChanged: (checked) =>
+                      setState(() => _isDontShowChecked = checked),
                 ),
               ),
           ],
@@ -147,6 +140,43 @@ class _BaseAdaptiveDialogState extends State<BaseAdaptiveDialog> {
               ),
             )
             .toList(),
+      ),
+    );
+  }
+}
+
+/// Lines up with the body above it: centered (Cupertino) or with the box
+/// itself on the text's edge (Material). The text toggles as well
+class _DontShowAgain extends StatelessWidget {
+  final bool checked;
+  final ValueChanged<bool> onChanged;
+
+  const _DontShowAgain({required this.checked, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final bool apple = StylingHelper.isApple(context);
+    return Align(
+      alignment: apple ? Alignment.center : Alignment.centerLeft,
+      child: Transform.translate(
+        /// The space a [Checkbox] keeps around its 18 pt box
+        offset: Offset(apple ? 0.0 : -11.0, 0.0),
+        child: MergeSemantics(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => this.onChanged(!this.checked),
+            child: Material(
+              type: MaterialType.transparency,
+              child: BaseCheckbox(
+                value: this.checked,
+                text: 'Don\'t show this again',
+                smallText: true,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: (checked) => this.onChanged(checked ?? false),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

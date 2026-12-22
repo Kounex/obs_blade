@@ -60,7 +60,7 @@ class HotkeysControl extends StatelessWidget {
                             body:
                                 'The hotkey capabilities of the WebSocket API are currently very limited and therefore this feature is currently in technical preview. Since it might still be useful for some, even in this condition, I added the basic functionality. It is expected to not work properly. I will update this feature once it is more mature!',
                             noText: 'Cancel',
-                            okText: 'Ok',
+                            okText: 'OK',
                             onOk: (checked) {
                               Hive.box<dynamic>(HiveKeys.Settings.name).put(
                                 SettingsKeys

@@ -78,6 +78,7 @@ class _AddEditTwitchUsernameDialogState
       title:
           '${(this.widget.username == null ? 'Add' : 'Edit')} Twitch Username',
       bodyWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'Add the name of a Twitch user to be able to view this user\'s chat. Make sure the name is spelled correctly because the name will be used to map it to the actual stream.',

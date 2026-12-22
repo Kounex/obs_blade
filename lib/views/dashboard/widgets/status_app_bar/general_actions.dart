@@ -330,15 +330,16 @@ class GeneralActions extends StatelessWidget {
                             ModalHandler.showBaseDialog(
                               context: context,
                               dialogWidget: ConfirmationDialog(
-                                // title: 'Warning on hiding scenes',
-                                // body:
-                                //     'Unfortunately OBS WebSocket only transmits the scene name, nothing else. Therefore I can\'t distinguish between a scene from one specific OBS instance.\n\nUsing a saved connection is advised because then I can bound the scene name to the saved connection - otherwise trying with the ip address which might cause trouble but is still better than nothing!',
-                                title: 'Warning on hiding scene elements',
+                                title: 'Hide Scenes and Elements',
                                 body:
-                                    'Unfortunately OBS WebSocket only gives limit information about scenes and their elements for me to reliably match them with different connections etc.\n\nTo ensure maximum compatibility, please save your connections so I can bound hidden elements to a saved connection.',
+                                    'OBS Blade remembers what you hide for '
+                                    'each saved connection. Without one it '
+                                    'only has the address to go by, and that '
+                                    'can change.\n\nSave this connection '
+                                    'first to be sure.',
                                 enableDontShowAgainOption: true,
                                 noText: 'Cancel',
-                                okText: 'Ok',
+                                okText: 'Continue',
                                 onOk: (checked) {
                                   settingsBox.put(
                                     SettingsKeys

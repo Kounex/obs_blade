@@ -100,6 +100,7 @@ class _AddEditOwncastUsernameDialogState
       title:
           '${(this.widget.username == null ? 'Add' : 'Edit')} Owncast Username',
       bodyWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'Add the name of a Owncast user to be able to view this user\'s chat',

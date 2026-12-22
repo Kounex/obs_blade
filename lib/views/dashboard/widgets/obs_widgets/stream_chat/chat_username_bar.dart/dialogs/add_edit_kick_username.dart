@@ -78,6 +78,7 @@ class _AddEditKickUsernameDialogState extends State<AddEditKickUsernameDialog> {
     return ConfirmationDialog(
       title: '${(this.widget.username == null ? 'Add' : 'Edit')} Kick Channel',
       bodyWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'Add a Kick channel to view its chat. Paste the channel name or a kick.com link (channel page or pop-out chat) - the slug gets extracted either way.',

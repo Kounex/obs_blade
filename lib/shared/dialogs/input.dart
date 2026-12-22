@@ -57,6 +57,7 @@ class _InputDialogState extends State<InputDialog> {
     return BaseAdaptiveDialog(
       title: this.widget.title,
       bodyWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(this.widget.body),
           Padding(
@@ -72,10 +73,7 @@ class _InputDialogState extends State<InputDialog> {
         ],
       ),
       actions: [
-        DialogActionConfig(
-          isDestructiveAction: true,
-          child: const Text('Cancel'),
-        ),
+        DialogActionConfig(isDefaultAction: true, child: const Text('Cancel')),
         DialogActionConfig(
           child: const Text('Save'),
           popOnAction: false,

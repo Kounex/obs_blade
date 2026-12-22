@@ -122,6 +122,7 @@ class _AddEditYouTubeUsernameDialogState
     return ConfirmationDialog(
       title: '${(this.widget.username == null ? 'Add' : 'Edit')} YouTube Chat',
       bodyWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
             'Enter the channel (@handle or channel link) to always follow its '

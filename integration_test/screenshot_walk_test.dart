@@ -756,12 +756,12 @@ void main() {
             warnOnMissing: 'scene preview expansion tile',
           );
       if (previewTileTapped) {
-        if (find.text('Warning on scene preview').evaluate().isNotEmpty) {
+        if (find.text('Show Scene Preview?').evaluate().isNotEmpty) {
           await _shot(tester, '58_dashboard_preview_warning', settleMs: 700);
           await _tryTap(
             tester,
-            find.text('Ok'),
-            warnOnMissing: 'preview warning Ok',
+            find.text('Show'),
+            warnOnMissing: 'preview warning Show',
           );
           await _pump(tester, 800);
         }
