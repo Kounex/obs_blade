@@ -156,7 +156,7 @@ class SettingsView extends StatelessWidget {
                         leadingSize: 26.0,
                         title: 'Studio Mode',
                         help:
-                            'Enables the awareness and usage of the Studio Mode in OBS Blade. Will expose additional settings / buttons in the dashboard.',
+                            'Enables the awareness and usage of the Studio Mode in OBS Blade. Will expose additional settings / buttons in the dashboard and show preview and program next to each other in the scene preview.',
                         trailing: BaseAdaptiveSwitch(
                           value: settingsBox.get(
                             SettingsKeys.ExposeStudioControls.name,

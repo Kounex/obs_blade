@@ -44,11 +44,12 @@ compiled-secret dev builds only - remove it if no such build is used.
 
 **Next release (free tier, so it also gets a `foss-*` tag):** Aitum
 Vertical stream key + server, the main stream's destination, the dashboard
-on large screens and the dialog sweep (both changelog entries of
-2026-12-22) - on `master`, needs the owner's device check (a real Aitum
-Vertical; a main stream started after a destination switch; an iPad) and a
-`/code-review high`. The customer who asked for the Aitum part was promised
-a mail once it's in the stores. Store screenshots of the dashboard on
+on large screens, the dialog sweep and Studio Mode's preview + program
+pictures (changelog entries of 2026-12-22) - on `master`, needs the owner's
+device check (a real Aitum Vertical; a main stream started after a
+destination switch; an iPad; Studio Mode on a phone) and a
+`/code-review high`. The customers who asked for the Aitum part and for the
+two pictures were each promised a mail once it's in the stores. Store screenshots of the dashboard on
 tablets show the old layout.
 
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,

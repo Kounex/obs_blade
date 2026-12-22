@@ -5,6 +5,54 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-22 - Studio Mode: preview and program at the same time
+
+A user asked for both pictures with the transition playing in the program.
+Owner: free, side by side, an option to stack them. Consulted Codex and
+Antigravity (Threadwell 6b697435).
+
+- With Studio Mode on and its controls exposed, the scene preview shows
+  PVW and PGM next to each other (`StudioPreviewPair`), before it showed
+  only OBS' preview. Header button: on top of each other
+  (`SettingsKeys.StudioPreviewStacked`, additive), only offered where the
+  pictures get bigger that way. Fullscreen shows both, a tap shows one.
+  Another canvas has no studio mode: one picture as before.
+- **One loop, one screenshot in flight, the pictures take turns.** Same
+  scene in both = one request. A newly picked preview goes first, the
+  program does while a transition into it waits for its first frame. The
+  studio preview's frames never touch `PreviewTransitionTracker`: even
+  unanimated they would replace the base of the next transition.
+- **At most 40 requests a second for both** (`kStudioPairInterval`). The
+  first live run did ~215 and OBS missed frames; now its load is below the
+  single picture's.
+- Pictures are as wide as they're drawn (`setStudioPictureWidth`).
+- Names come from the frame shown, not from the current scene names, which
+  change earlier or later than the picture.
+- **Cancelled T-bar drags:** nothing of the incoming scene may show
+  afterwards - not a late program read, a screenshot under way or a look
+  still being read. The order of events can't tell a cancel, so the app
+  reads the program scene once the transition is over (facts:
+  `obs-protocol-gotchas.md`). A transition or drag over 5 s keeps its scene.
+- "Program may show edits before they're live" when the same scene is in
+  both: facts in `obs-protocol-gotchas.md`.
+- Limits: OBS' transition is recreated in the app, plugin transitions
+  (Move) show as a fade. Each picture ~19 frames/s on the LAN, 2 over the
+  relay.
+- Streaming mode: the activity chip moves above the PVW tag as far as the
+  health pill leaves room; a preview dragged very low keeps only the tags.
+- Studio Mode started in OBS while the app's setting is off: the preview
+  scene is read anyway, OBS doesn't announce it.
+- Live check: `tool/obs_local/studio_pair_live_test.dart`.
+
+**Older bugs found on the way, own commits**
+- Switching the scene collection with the preview open froze the preview
+  until a reconnect: the answer it waited for was dropped with all others
+  during the switch. It asks again now; an answer is matched to its request,
+  so a late one can't start a second loop.
+- Removing several sources at once in OBS threw while the volumes were read
+  (an answer without values) and dropped that read for all inputs. Those
+  inputs are skipped now.
+
 ## 2026-12-22 - Main stream destination, dashboard on large screens, dialogs
 
 Owner request after the Aitum key: the same for OBS' main stream, "clear

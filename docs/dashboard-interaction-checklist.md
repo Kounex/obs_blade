@@ -78,7 +78,8 @@ mid-pane) and on the tall audio rows.
 | Edit Scene Visibility | taps hide instead of acting; hidden state keyed correctly (scene names repeat across canvases) |
 | Scene items + groups | toggles reach the right scene (group children live in the group's scene); hidden items; events patch the right row - a group child's events name the group, and its id can repeat a top-level id (visibility **and** lock confirm through the event) |
 | Audio mixer | inputs are global - must not follow a canvas / scene by accident |
-| Scene preview + fullscreen | follows what the scene buttons show; aspect ratio; scene changes play the OBS transition only with a transition context (no animation on reconnect / collection switch / canvas switch / studio preview pick; never while exposed studio controls show the studio preview) |
+| Scene preview + fullscreen | follows what the scene buttons show; aspect ratio; scene changes play the OBS transition only with a transition context (no animation on reconnect / collection switch / canvas switch); goes on after a collection switch |
+| Scene preview in Studio Mode (controls exposed, main canvas) | preview and program next to each other: transitions play in the program picture only, the preview cuts; each name belongs to the picture shown; one screenshot in flight for both; a cancelled T-bar brings the program picture back; same scene in both says that edits may not be live |
 | Optimistic app switches | an app tap counts as a newer event than every read already in flight - a quick second tap must not snap back to the first scene |
 | Studio mode | transition / preview controls act on the main canvas only |
 | App bar actions | screenshot source, stream / record / replay / virtual cam entries |

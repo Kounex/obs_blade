@@ -223,12 +223,24 @@ Details + probe output: `superpowers/specs/2026-10-06-preview-transitions-design
   *original*: moved / hidden items show there before they're live, when the
   same scene sits in preview. The sources themselves are shared (from source,
   2026-12-22).
+- **Screenshots have a cost per request, not only per pixel:** each stops the
+  renderer for a moment. Live on OBS 33 (1080p canvas, MacBook, 2026-12-22):
+  ~45 full-width JPEGs a second = 2.6 ms per frame, ~215 half-width ones =
+  4.6 ms and missed frames, 40 half-width ones = no difference to none. Hence
+  `kStudioPairInterval`.
 - **Studio mode T-bar**: a drag starts the transition (`SceneTransitionStarted`,
   and the program read already names the target), but a drag released
   near 0 cancels it - `OBSBasic::TBarReleased` only resets
   `programScene`, **no `CurrentProgramSceneChanged`**
   (`SceneTransitionEnded` does fire - live check). Never move program
   state early in studio mode.
+- **The order of `SceneTransitionEnded` and `CurrentProgramSceneChanged`
+  isn't fixed** in studio mode (live, OBS 33, 2026-12-22): a 300 ms fade has
+  the program event 11 ms before, a cut 2 ms after. "Ended without a program
+  event" is no sign of a cancel; a `GetCurrentProgramScene` at that moment
+  was right each time.
+- Turning studio mode on sends no `CurrentPreviewSceneChanged` - read
+  `GetSceneList`.
 - `GetSceneSceneTransitionOverride` answers `null` duration when the
   scene's override has none - OBS then uses **300 ms**
   (`GetOverrideTransitionDuration`).

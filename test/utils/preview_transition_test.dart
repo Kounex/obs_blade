@@ -412,4 +412,49 @@ void main() {
       );
     });
   });
+
+  group('studio mode: drags that overlap', () {
+    final DateTime start = DateTime(2026, 12, 22);
+    DateTime at(int ms) => start.add(Duration(milliseconds: ms));
+    Uint8List frame(int id) => Uint8List.fromList([id]);
+
+    test('a late target of an earlier transition is not the new one\'s', () {
+      final tracker = PreviewTransitionTracker();
+      final first = tracker.transitionStarted('Fade', at(0));
+      final second = tracker.transitionStarted('Fade', at(50));
+      tracker.targetResolved('C', at(60), of: second);
+      tracker.targetResolved('B', at(70), of: first);
+      expect(tracker.pendingTarget(at(80)), 'C');
+    });
+
+    test('over on the scene shown: cancelled, on another one: not', () {
+      for (final (program, left) in [('A', null), ('B', 'B')]) {
+        final tracker = PreviewTransitionTracker()
+          ..frameArrived('A', frame(1), at(0));
+        final run = tracker.transitionStarted('Fade', at(10));
+        tracker.targetResolved('B', at(20), of: run);
+        tracker.transitionOver(program);
+        expect(tracker.pendingTarget(at(30)), left, reason: program);
+      }
+    });
+
+    test('the next app switch survives the end of the one before', () {
+      final tracker = PreviewTransitionTracker()
+        ..frameArrived('B', frame(1), at(0))
+        ..appSwitchRequested('C', at(10))
+        ..transitionOver('B');
+      expect(tracker.pendingTarget(at(20)), 'C');
+    });
+
+    test('a frame that waits for its look counts as there', () {
+      final tracker = PreviewTransitionTracker()
+        ..frameArrived('A', frame(1), at(0))
+        ..appSwitchRequested('B', at(10));
+      expect(tracker.awaitsFrameOf('B', at(20)), isTrue);
+      expect(tracker.awaitsFrameOf('A', at(20)), isFalse);
+      tracker.frameArrived('B', frame(2), at(30));
+      expect(tracker.isHolding, isTrue);
+      expect(tracker.awaitsFrameOf('B', at(40)), isFalse);
+    });
+  });
 }

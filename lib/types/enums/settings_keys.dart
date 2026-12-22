@@ -298,6 +298,10 @@ enum SettingsKeys {
   /// it to program (the first tap puts it in preview; on by default)
   StudioDoubleTapTransition,
 
+  /// [bool]: Studio Mode - preview and program on top of each other in the
+  /// scene preview instead of side by side (button in its header)
+  StudioPreviewStacked,
+
   /// [bool]: If the streaming controls (start / stop) should be shown in the dashboard
   /// instead of in the menu action list of the app bar
   ExposeStreamingControls,
@@ -665,6 +669,7 @@ enum SettingsKeys {
     SettingsKeys.ExposeRecordingControls: 'expose-recording-controls',
     SettingsKeys.ExposeStudioControls: 'expose-studio-controls',
     SettingsKeys.StudioDoubleTapTransition: 'studio-double-tap-transition',
+    SettingsKeys.StudioPreviewStacked: 'studio-preview-stacked',
     SettingsKeys.SurfaceStyle: 'surface-style',
     SettingsKeys.ExposeStreamingControls: 'expose-streaming-controls',
     SettingsKeys.ExposeScenePreview: 'expose-scene-preview',

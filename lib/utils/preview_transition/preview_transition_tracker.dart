@@ -106,6 +106,14 @@ class PreviewTransitionTracker {
   /// The scene a pending transition goes to, if known
   String? pendingTarget(DateTime now) => _liveContext(now)?.target;
 
+  /// A transition into [scene] is on its way and its first frame isn't
+  /// there yet
+  bool awaitsFrameOf(String? scene, DateTime now) =>
+      scene != null &&
+      scene != _shownScene &&
+      scene != _heldScene &&
+      pendingTarget(now) == scene;
+
   /// Last measured Started → VideoEnded time of a transition
   Duration? measuredDuration(String name) => _measured[name];
 
@@ -115,8 +123,9 @@ class PreviewTransitionTracker {
     _context = _TransitionContext(createdAt: now, target: target);
   }
 
-  /// `SceneTransitionStarted` for transition [name]
-  void transitionStarted(String name, DateTime now) {
+  /// `SceneTransitionStarted` for transition [name]. Returns what
+  /// [targetResolved] needs to tell it from a later one
+  Object transitionStarted(String name, DateTime now) {
     _startedAt[name] = now;
     final _TransitionContext? context = _liveContext(now);
     if (context != null && context.name == null) {
@@ -127,14 +136,27 @@ class PreviewTransitionTracker {
       _context = _TransitionContext(createdAt: now, name: name)
         ..startedAt = now;
     }
+    return _context!;
+  }
+
+  /// OBS' transition is over and [program] is on air. Still the scene shown
+  /// here: it was cancelled (T-bar) - nothing may play into its target
+  void transitionOver(String program) {
+    if (_context?.name == null || program != _shownScene) return;
+    _context = null;
+    _clearHeld();
   }
 
   /// The scene a started transition goes to (`GetCurrentProgramScene` read
-  /// at the start). Returns what to do with a held frame that was waiting
-  /// for it
-  PreviewFrameOutcome? targetResolved(String target, DateTime now) {
+  /// at the start). Ignored when transition [of] isn't the pending one
+  /// anymore. Returns what to do with a held frame that was waiting for it
+  PreviewFrameOutcome? targetResolved(
+    String target,
+    DateTime now, {
+    Object? of,
+  }) {
     final _TransitionContext? context = _liveContext(now);
-    if (context == null) return null;
+    if (context == null || (of != null && !identical(context, of))) return null;
     context.target = target;
     return _releaseIfReady(now);
   }

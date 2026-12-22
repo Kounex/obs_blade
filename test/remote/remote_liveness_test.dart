@@ -106,6 +106,17 @@ void main() {
       );
     });
 
+    test('two pictures: 25 ms apart on the LAN, the relay\'s pace there', () {
+      Duration pause(bool viaRemote) => previewPause(
+        viaRemote: viaRemote,
+        requestedAt: asked,
+        twoPictures: true,
+        now: asked.add(const Duration(milliseconds: 10)),
+      );
+      expect(pause(false), const Duration(milliseconds: 15));
+      expect(pause(true), const Duration(milliseconds: 240));
+    });
+
     test('relay: the rest of 250 ms since the request, none after', () {
       expect(
         previewPause(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io' show Socket;
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
@@ -315,6 +316,40 @@ abstract class _DashboardStore with Store {
 
   StartPreviewTransition? get previewTransition => _previewTransition.value;
 
+  /// OBS' studio preview, next to the program in [scenePreviewImageBytes]
+  /// while [showsStudioPair]
+  final Observable<Uint8List?> _studioPreviewImage = Observable(null);
+
+  Uint8List? get studioPreviewImageBytes => _studioPreviewImage.value;
+
+  /// The scenes the two pictures really show - the names in
+  /// [activeSceneName] and [studioModePreviewSceneName] change a moment
+  /// before (preview) or after (a transition into the program) them
+  final Observable<String?> _programPictureScene = Observable(null);
+  final Observable<String?> _studioPreviewPictureScene = Observable(null);
+
+  String? get programPictureScene =>
+      _programPictureScene.value ?? this.activeSceneName;
+  String? get studioPreviewPictureScene =>
+      _studioPreviewPictureScene.value ?? this.studioModePreviewSceneName;
+
+  /// Between OBS' `SceneTransitionStarted` and `SceneTransitionEnded`
+  final Observable<bool> _sceneTransitionRunning = Observable(false);
+
+  bool get sceneTransitionRunning => _sceneTransitionRunning.value;
+
+  @visibleForTesting
+  void debugSetStudioPreviewImage(Uint8List? bytes) =>
+      runInAction(() => _studioPreviewImage.value = bytes);
+
+  /// Studio Mode with its controls shown: the scene preview has two
+  /// pictures, preview and program
+  bool get showsStudioPair =>
+      Hive.box(
+        HiveKeys.Settings.name,
+      ).get(SettingsKeys.ExposeStudioControls.name, defaultValue: false) &&
+      this.studioMode;
+
   /// Scene of the frame the preview shows (tests / live checks)
   String? get debugPreviewSceneShown => _previewTransitions.shownScene;
 
@@ -420,6 +455,27 @@ abstract class _DashboardStore with Store {
   /// collection switch) must not start a second loop
   String? _previewRequestId;
 
+  /// Which picture(s) the screenshot in flight is for - both when the same
+  /// scene sits in preview and program
+  ({bool program, bool studioPreview}) _previewInFlightFor = (
+    program: true,
+    studioPreview: false,
+  );
+
+  /// Studio preview scene that was requested last, and whether that was the
+  /// latest request - the two pictures take turns ([_studioPreviewIsNext])
+  String? _studioPreviewRequested;
+  bool _studioPreviewHadTurn = false;
+
+  /// How wide (physical pixels) each place showing the two pictures draws
+  /// them - the dashboard card stays mounted under the fullscreen view
+  final Map<Object, int> _studioPictureWidths = {};
+
+  /// [width] null: [owner] is gone
+  void setStudioPictureWidth(Object owner, int? width) => width == null
+      ? _studioPictureWidths.remove(owner)
+      : _studioPictureWidths[owner] = width;
+
   /// Fires when a held preview frame has to go out at the latest
   Timer? _previewHoldTimer;
 
@@ -429,6 +485,10 @@ abstract class _DashboardStore with Store {
   /// the program event, or by [_previewSceneOverrideTimer]
   String? _previewSceneOverride;
   Timer? _previewSceneOverrideTimer;
+
+  /// Counts [_clearPreviewSceneOverride] - a program read from before one
+  /// must not set the override again
+  int _previewSceneOverrideClears = 0;
 
   /// Settings of each transition last seen as the current one - OBS only
   /// reads the current transition's settings (`GetCurrentSceneTransition`),
@@ -1136,6 +1196,7 @@ abstract class _DashboardStore with Store {
         viaRemote:
             GetIt.instance<NetworkStore>().activeSession?.viaRemote ?? false,
         requestedAt: _previewRequestedAt,
+        twoPictures: this.showsStudioPair,
       );
       if (pause == Duration.zero) {
         _requestPreviewImage();
@@ -1147,19 +1208,44 @@ abstract class _DashboardStore with Store {
     }
   }
 
-  /// Exposed studio controls show OBS' studio preview in the scene preview
-  /// - program transitions never play there, and neither does a preview
-  /// pick (OBS cuts its preview too)
-  bool get _previewShowsStudioPreview =>
-      Hive.box(
-        HiveKeys.Settings.name,
-      ).get(SettingsKeys.ExposeStudioControls.name, defaultValue: false) &&
-      this.studioMode;
+  /// Two pictures, still one screenshot in flight: they take turns. A
+  /// newly picked preview scene goes first, and so does the program while a
+  /// transition waits for its new scene. Goes by what was requested, not by
+  /// what arrived - a scene that fails can't starve the other picture
+  bool _studioPreviewIsNext(String studioPreview, String? program) {
+    if (_animatePreviewTransitions &&
+        _previewTransitions.awaitsFrameOf(program, DateTime.now())) {
+      return false;
+    }
+    return studioPreview != _studioPreviewRequested || !_studioPreviewHadTurn;
+  }
 
   void _sendPreviewImageRequest(WebSocketChannel socket) {
-    final String? sceneName = _previewShowsStudioPreview
+    final String? program = _previewSceneOverride ?? this.activeSceneName;
+    final String? studioPreview = this.showsStudioPair
         ? this.studioModePreviewSceneName
-        : _previewSceneOverride ?? this.activeSceneName;
+        : null;
+    if (studioPreview == null && this.studioPreviewImageBytes != null) {
+      runInAction(() {
+        _studioPreviewImage.value = null;
+        _studioPreviewPictureScene.value = null;
+      });
+    }
+
+    final bool same = studioPreview != null && studioPreview == program;
+    final bool studioPreviewTurn =
+        studioPreview != null &&
+        (same ||
+            program == null ||
+            _studioPreviewIsNext(studioPreview, program));
+    if (studioPreviewTurn) _studioPreviewRequested = studioPreview;
+    _studioPreviewHadTurn = studioPreviewTurn;
+    _previewInFlightFor = (
+      program: same || !studioPreviewTurn,
+      studioPreview: studioPreviewTurn,
+    );
+
+    final String? sceneName = studioPreviewTurn ? studioPreview : program;
     _previewInFlightScene = sceneName;
     _previewRequestId =
         NetworkHelper.sendRequest(socket, RequestType.GetSourceScreenshot, {
@@ -1176,9 +1262,26 @@ abstract class _DashboardStore with Store {
 
   /// A preview frame of [sceneName] arrived - shown, held for a starting
   /// transition, or the start of one ([PreviewTransitionTracker])
+  ///
+  /// The studio preview's frames go past the tracker: OBS cuts its preview,
+  /// also when the transition button swaps the two
   void _applyPreviewFrame(String? sceneName, Uint8List bytes) {
+    if (_previewInFlightFor.studioPreview) {
+      runInAction(() {
+        _studioPreviewImage.value = bytes;
+        _studioPreviewPictureScene.value = sceneName;
+      });
+    }
+    if (!_previewInFlightFor.program) return;
+
+    /// Requested for a transition that was cancelled meanwhile
+    if (this.studioMode &&
+        sceneName != (_previewSceneOverride ?? this.activeSceneName)) {
+      return;
+    }
     if (sceneName == null) {
       this.scenePreviewImageBytes = bytes;
+      _programPictureScene.value = null;
       return;
     }
     _applyPreviewOutcome(
@@ -1186,7 +1289,7 @@ abstract class _DashboardStore with Store {
         sceneName,
         bytes,
         DateTime.now(),
-        animate: _animatePreviewTransitions && !_previewShowsStudioPreview,
+        animate: _animatePreviewTransitions,
       ),
     );
   }
@@ -1201,8 +1304,9 @@ abstract class _DashboardStore with Store {
           this.scenePreviewImageBytes = outcome.toBytes;
         case HoldPreviewFrame():
         case null:
-          break;
+          return;
       }
+      _programPictureScene.value = _previewTransitions.shownScene;
     });
 
     final DateTime? deadline = _previewTransitions.holdDeadline;
@@ -1224,13 +1328,32 @@ abstract class _DashboardStore with Store {
     _clearPreviewSceneOverride();
     _previewHoldTimer?.cancel();
     _previewHoldTimer = null;
-    runInAction(() => _previewTransition.value = null);
+    runInAction(() {
+      _previewTransition.value = null;
+      _sceneTransitionRunning.value = false;
+    });
+  }
+
+  @visibleForTesting
+  Duration previewSceneOverrideLimit = const Duration(seconds: 5);
+
+  /// In case its end is never heard of - a slow transition (or a T-bar held
+  /// in the middle) goes on for as long as it takes
+  void _limitPreviewSceneOverride() {
+    _previewSceneOverrideTimer?.cancel();
+    _previewSceneOverrideTimer = Timer(
+      previewSceneOverrideLimit,
+      () => this.sceneTransitionRunning
+          ? _limitPreviewSceneOverride()
+          : _clearPreviewSceneOverride(),
+    );
   }
 
   void _clearPreviewSceneOverride() {
     _previewSceneOverrideTimer?.cancel();
     _previewSceneOverrideTimer = null;
     _previewSceneOverride = null;
+    _previewSceneOverrideClears++;
   }
 
   /// OBS transition kind of the transition called [name]
@@ -1255,15 +1378,14 @@ abstract class _DashboardStore with Store {
     final session = GetIt.instance<NetworkStore>().activeSession;
     if (name == null || session == null) return;
     final DateTime now = DateTime.now();
-    _previewTransitions.transitionStarted(name, now);
+    final Object transition = _previewTransitions.transitionStarted(name, now);
 
-    /// Nothing to play it on (no preview, turned off, another canvas shown,
-    /// or the preview shows the studio preview) - spare OBS the reads
+    /// Nothing to play it on (no preview, turned off, another canvas
+    /// shown) - spare OBS the reads
     final bool resolve =
         this.shouldRequestPreviewImage &&
         _animatePreviewTransitions &&
-        !_previewSuspended &&
-        !_previewShowsStudioPreview;
+        !_previewSuspended;
     Future<ObsRequestAck>? currentRead;
     String? resolvingFor;
     if (resolve) {
@@ -1292,6 +1414,7 @@ abstract class _DashboardStore with Store {
     }
 
     final tag = _sceneOrdering.capture();
+    final int clears = _previewSceneOverrideClears;
     NetworkHelper.makeScopedRequest(
       session.socket,
       RequestType.GetCurrentProgramScene,
@@ -1299,13 +1422,10 @@ abstract class _DashboardStore with Store {
       final Object? sceneName = ack.responseData?['sceneName'];
       if (!ack.success || sceneName is! String) return;
       if (this.studioMode) {
-        if (sceneName != this.activeSceneName) {
+        if (sceneName != this.activeSceneName &&
+            clears == _previewSceneOverrideClears) {
           _previewSceneOverride = sceneName;
-          _previewSceneOverrideTimer?.cancel();
-          _previewSceneOverrideTimer = Timer(
-            const Duration(seconds: 5),
-            _clearPreviewSceneOverride,
-          );
+          _limitPreviewSceneOverride();
         }
       } else {
         runInAction(() {
@@ -1317,11 +1437,38 @@ abstract class _DashboardStore with Store {
         });
       }
       _applyPreviewOutcome(
-        _previewTransitions.targetResolved(sceneName, DateTime.now()),
+        _previewTransitions.targetResolved(
+          sceneName,
+          DateTime.now(),
+          of: transition,
+        ),
       );
       if (currentRead != null && sceneName != resolvingFor) {
         _resolvePreviewTransition(name, sceneName, currentRead);
       }
+    });
+  }
+
+  /// Studio mode: did the transition that just ended go through? A T-bar
+  /// drag can be cancelled, and no event says so. The order of events
+  /// doesn't tell either (a cut's `SceneTransitionEnded` comes before
+  /// `CurrentProgramSceneChanged`, a fade's after it - live check
+  /// 2026-12-22), the program scene does
+  void _checkStudioTransitionOver() {
+    final session = GetIt.instance<NetworkStore>().activeSession;
+    if (session == null ||
+        !this.shouldRequestPreviewImage ||
+        !_animatePreviewTransitions) {
+      return;
+    }
+    NetworkHelper.makeScopedRequest(
+      session.socket,
+      RequestType.GetCurrentProgramScene,
+    ).then((ack) {
+      final Object? sceneName = ack.responseData?['sceneName'];
+      if (!ack.success || sceneName is! String) return;
+      _previewTransitions.transitionOver(sceneName);
+      _applyPreviewOutcome(null);
     });
   }
 
@@ -1414,13 +1561,18 @@ abstract class _DashboardStore with Store {
   /// Preview screenshot width: the device's physical screen width (short
   /// side), capped at the OBS canvas width - OBS otherwise sends every frame
   /// at canvas resolution (e.g. 3440px), several times more than the phone
-  /// can show. Smaller frames also back up less during WLAN stalls
+  /// can show. Smaller frames also back up less during WLAN stalls.
+  /// Studio Mode's two pictures say how wide they are
   int get _previewImageWidth {
     final view = PlatformDispatcher.instance.implicitView;
     int width = view != null
         ? view.physicalSize.shortestSide.round().clamp(320, 1920)
         : 1280;
     if (_canvasWidth != null && _canvasWidth! < width) width = _canvasWidth!;
+    if (this.showsStudioPair && _studioPictureWidths.isNotEmpty) {
+      final int widest = _studioPictureWidths.values.reduce(math.max);
+      width = math.min(width, math.max(widest, 320));
+    }
     return width;
   }
 
@@ -2155,6 +2307,10 @@ abstract class _DashboardStore with Store {
     this.shouldRequestPreviewImage = shouldRequestPreviewImage;
     if (shouldRequestPreviewImage) {
       this.scenePreviewImageBytes = null;
+      _programPictureScene.value = null;
+      _studioPreviewImage.value = null;
+      _studioPreviewPictureScene.value = null;
+      _studioPreviewRequested = null;
       _resetPreviewTransitions();
       _requestPreviewImage();
     }
@@ -2415,13 +2571,9 @@ abstract class _DashboardStore with Store {
         _sceneOrdering.noteEvent(_SceneField.studioMode);
         this.studioMode = studioModeStateChangedEvent.studioModeEnabled;
 
-        if (Hive.box(HiveKeys.Settings.name).get(
-              SettingsKeys.ExposeStudioControls.name,
-              defaultValue: false,
-            ) &&
-            this.studioMode) {
-          _sendGetSceneList();
-        }
+        /// OBS doesn't announce the preview scene it starts with. Also with
+        /// the controls hidden - they can be turned on later
+        if (this.studioMode) _sendGetSceneList();
         break;
       case EventType.CurrentProgramSceneChanged:
         CurrentProgramSceneChangedEvent currentProgramSceneChangedEvent =
@@ -2435,6 +2587,7 @@ abstract class _DashboardStore with Store {
         _refreshMediaInProgram();
         break;
       case EventType.SceneTransitionStarted:
+        _sceneTransitionRunning.value = true;
         _onSceneTransitionStarted(SceneTransitionEvent(event.jsonRAW));
         break;
       case EventType.SceneTransitionVideoEnded:
@@ -2446,7 +2599,9 @@ abstract class _DashboardStore with Store {
         }
         break;
       case EventType.SceneTransitionEnded:
+        _sceneTransitionRunning.value = false;
         _clearPreviewSceneOverride();
+        if (this.studioMode) _checkStudioTransitionOver();
 
         /// Sources of the old scene only go inactive once the transition
         /// finished - re-read after it, not just on the program switch

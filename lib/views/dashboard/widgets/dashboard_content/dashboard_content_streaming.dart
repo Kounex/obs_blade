@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:get_it/get_it.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:obs_blade/models/enums/chat_type.dart';
 import 'package:obs_blade/shared/design/design.dart';
@@ -8,10 +10,12 @@ import 'package:obs_blade/shared/general/base/icon_button.dart';
 import 'package:obs_blade/shared/general/hive_builder.dart';
 import 'package:obs_blade/shared/general/responsive_widget_wrapper.dart';
 import 'package:obs_blade/stores/views/canvas_view.dart';
+import 'package:obs_blade/stores/views/dashboard.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/resizeable_scene_preview.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_buttons/scene_buttons.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/studio_preview_pair.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/stream_health_pill.dart';
 import '../../../chat/widgets/activity/activity_entry_points.dart';
 import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/chat_username_bar.dart/chat_username_bar.dart';
@@ -94,6 +98,9 @@ class _DashboardContentStreamingState extends State<DashboardContentStreaming> {
             .clamp(0.0, 1.0);
   }
 
+  /// Health pill and activity chip on top of each other, with their margins
+  static const double _overlayPillsHeight = 84.0;
+
   void _toggleStats() => setState(() {
     this._statsOverlay = !this._statsOverlay;
     Hive.box(
@@ -107,6 +114,18 @@ class _DashboardContentStreamingState extends State<DashboardContentStreaming> {
       HiveKeys.Settings.name,
     ).put(SettingsKeys.StreamingModeChatHeaderOpen.name, this._headerOpen);
   });
+
+  /// Keeps the activity chip off the PVW tag under Studio Mode's pictures,
+  /// as far as the pill above it leaves room ([height] with drag handle)
+  double _aboveCaption(BuildContext context, double height) => math.max(
+    0.0,
+    math.min(
+      ResizeableScenePreview.dragHandleHeight +
+          StudioPreviewPair.captionHeightOf(context) -
+          AppSpacing.xs,
+      height - _overlayPillsHeight,
+    ),
+  );
 
   Widget _previewWithOverlays({double? initialHeight, double? maxHeight}) =>
       Stack(
@@ -123,10 +142,27 @@ class _DashboardContentStreamingState extends State<DashboardContentStreaming> {
             ),
 
           /// Unseen activity (Pro) - opens the feed sheet
-          const Positioned(
-            bottom: AppSpacing.sm,
-            left: AppSpacing.sm,
-            child: ActivityNewChip(),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) => HiveBuilder<dynamic>(
+                hiveKey: HiveKeys.Settings,
+                rebuildKeys: const [SettingsKeys.ExposeStudioControls],
+                builder: (context, settingsBox, child) => Observer(
+                  builder: (context) => Container(
+                    alignment: Alignment.bottomLeft,
+                    padding: EdgeInsets.only(
+                      left: AppSpacing.sm,
+                      bottom:
+                          AppSpacing.sm +
+                          (GetIt.instance<DashboardStore>().showsStudioPair
+                              ? _aboveCaption(context, constraints.maxHeight)
+                              : 0.0),
+                    ),
+                    child: const ActivityNewChip(),
+                  ),
+                ),
+              ),
+            ),
           ),
           Positioned(
             top: AppSpacing.sm,

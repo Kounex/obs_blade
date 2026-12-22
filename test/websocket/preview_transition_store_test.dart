@@ -401,39 +401,192 @@ void main() {
     expect(spec.duration.inMilliseconds, inInclusiveRange(1, 800));
   });
 
-  test('exposed studio controls: the preview shows the studio preview, '
-      'so neither a transition nor a later preview pick animates', () async {
-    await Hive.box(
-      HiveKeys.Settings.name,
-    ).put(SettingsKeys.ExposeStudioControls.name, true);
-    currentTransitionIs('Fade', 'fade_transition', duration: 300);
-    runInAction(() {
-      dashboardStore.studioMode = true;
-      dashboardStore.activeSceneName = 'Program';
-      dashboardStore.studioModePreviewSceneName = 'P';
+  group('studio mode with its controls shown: preview and program', () {
+    List<String> requested() => peer.requests
+        .where((r) => r['requestType'] == 'GetSourceScreenshot')
+        .map((r) => r['requestData']['sourceName'] as String)
+        .toList();
+    int widthOfLast() =>
+        peer.requests.lastWhere(
+              (r) => r['requestType'] == 'GetSourceScreenshot',
+            )['requestData']['imageWidth']
+            as int;
+    bool programShows(String scene) =>
+        listEquals(dashboardStore.scenePreviewImageBytes, _bytesOf(scene));
+    bool previewShows(String scene) =>
+        listEquals(dashboardStore.studioPreviewImageBytes, _bytesOf(scene));
+
+    Future<void> start({
+      String program = 'Program',
+      String preview = 'P',
+    }) async {
+      await Hive.box(
+        HiveKeys.Settings.name,
+      ).put(SettingsKeys.ExposeStudioControls.name, true);
+      currentTransitionIs('Fade', 'fade_transition', duration: 300);
+      runInAction(() {
+        dashboardStore.studioMode = true;
+        dashboardStore.activeSceneName = program;
+        dashboardStore.studioModePreviewSceneName = preview;
+      });
+      dashboardStore.setShouldRequestPreviewImage(true);
+      await waitFor(
+        () => programShows(program) && previewShows(preview),
+        'both pictures',
+      );
+    }
+
+    test('they take turns, one screenshot at a time', () async {
+      peer.heldRequestTypes.add('GetSourceScreenshot');
+      await Hive.box(
+        HiveKeys.Settings.name,
+      ).put(SettingsKeys.ExposeStudioControls.name, true);
+      runInAction(() {
+        dashboardStore.studioMode = true;
+        dashboardStore.activeSceneName = 'Program';
+        dashboardStore.studioModePreviewSceneName = 'P';
+      });
+      dashboardStore.setShouldRequestPreviewImage(true);
+      for (var i = 1; i <= 6; i++) {
+        await waitFor(() => requested().length == i, 'request $i');
+        await flushPeer();
+        expect(requested(), hasLength(i), reason: 'one in flight');
+        peer.releaseOne('GetSourceScreenshot');
+      }
+      expect(requested().take(6), [
+        'P',
+        'Program',
+        'P',
+        'Program',
+        'P',
+        'Program',
+      ]);
+      peer.heldRequestTypes.clear();
     });
-    dashboardStore.setShouldRequestPreviewImage(true);
-    Future<void> previewShows(String scene) => waitFor(
-      () =>
-          dashboardStore.scenePreviewImageBytes != null &&
-          listEquals(dashboardStore.scenePreviewImageBytes, _bytesOf(scene)),
-      'preview shows $scene',
-    );
-    await previewShows('P');
 
-    /// Transition button: P goes to program, OBS swaps the old program in
-    /// as preview
-    dashboardStore.setActiveSceneName('P');
-    obsTransitionsTo('P');
-    peer.event('SceneTransitionStarted', {'transitionName': 'Fade'});
-    peer.event('CurrentPreviewSceneChanged', {'sceneName': 'Program'});
-    await previewShows('Program');
+    test('the transition plays in the program, the preview cuts', () async {
+      await start();
 
-    /// Picking P as preview again right after
-    dashboardStore.setStudioModePreviewSceneName('P');
-    await previewShows('P');
+      /// Transition button: P goes to program, OBS swaps the old program in
+      /// as preview
+      dashboardStore.setActiveSceneName('P');
+      obsTransitionsTo('P');
+      peer.event('SceneTransitionStarted', {'transitionName': 'Fade'});
+      peer.event('CurrentPreviewSceneChanged', {'sceneName': 'Program'});
+      await waitFor(
+        () => dashboardStore.previewTransition != null,
+        'transition',
+      );
+      expect(dashboardStore.previewTransition!.fromBytes, _bytesOf('Program'));
+      expect(dashboardStore.previewTransition!.toBytes, _bytesOf('P'));
+      await waitFor(
+        () => programShows('P') && previewShows('Program'),
+        'swapped',
+      );
 
-    expect(dashboardStore.previewTransition, isNull);
+      /// Picking another preview is no transition
+      final int id = dashboardStore.previewTransition!.id;
+      dashboardStore.setStudioModePreviewSceneName('C');
+      await waitFor(() => previewShows('C'), 'picked preview');
+      expect(dashboardStore.previewTransition!.id, id);
+      expect(programShows('P'), isTrue);
+    });
+
+    test('the names belong to the pictures shown', () async {
+      await start();
+      peer.heldRequestTypes.add('GetSourceScreenshot');
+      dashboardStore.setStudioModePreviewSceneName('C');
+      expect(dashboardStore.studioPreviewPictureScene, 'P');
+      expect(dashboardStore.programPictureScene, 'Program');
+      peer.heldRequestTypes.clear();
+      peer.releaseAll('GetSourceScreenshot');
+      await waitFor(() => previewShows('C'), 'picked preview');
+      expect(dashboardStore.studioPreviewPictureScene, 'C');
+
+      /// T-bar: the program picture shows the incoming scene before OBS
+      /// names it as program
+      obsTransitionsTo('C');
+      peer.event('SceneTransitionStarted', {'transitionName': 'Fade'});
+      await waitFor(() => programShows('C'), 'incoming scene');
+      expect(dashboardStore.programPictureScene, 'C');
+      expect(dashboardStore.activeSceneName, 'Program');
+      expect(dashboardStore.sceneTransitionRunning, isTrue);
+      peer.event('SceneTransitionEnded', {'transitionName': 'Fade'});
+      await waitFor(
+        () => !dashboardStore.sceneTransitionRunning,
+        'transition over',
+      );
+    });
+
+    test('the same scene in both: one screenshot for both', () async {
+      await start(program: 'Same', preview: 'Same');
+      expect(requested().toSet(), {'Same'});
+    });
+
+    test('a preview scene that fails doesn\'t stop the program', () async {
+      peer.rejectionFor = (request) =>
+          request['requestType'] == 'GetSourceScreenshot' &&
+              request['requestData']['sourceName'] == 'Gone'
+          ? 600
+          : null;
+      await Hive.box(
+        HiveKeys.Settings.name,
+      ).put(SettingsKeys.ExposeStudioControls.name, true);
+      runInAction(() {
+        dashboardStore.studioMode = true;
+        dashboardStore.activeSceneName = 'Program';
+        dashboardStore.studioModePreviewSceneName = 'Gone';
+      });
+      dashboardStore.setShouldRequestPreviewImage(true);
+      await waitFor(() => programShows('Program'), 'program');
+      expect(dashboardStore.studioPreviewImageBytes, isNull);
+    });
+
+    test('studio mode started while the controls are hidden: the preview '
+        'scene is known once they show', () async {
+      peer.responseData['GetSceneList'] = {
+        'scenes': [
+          {'sceneName': 'Program', 'sceneIndex': 0},
+        ],
+        'currentProgramSceneName': 'Program',
+        'currentPreviewSceneName': 'P',
+      };
+      runInAction(() => dashboardStore.activeSceneName = 'Program');
+      expect(dashboardStore.studioModePreviewSceneName, isNull);
+      peer.event('StudioModeStateChanged', {'studioModeEnabled': true});
+      await waitFor(
+        () => dashboardStore.studioModePreviewSceneName == 'P',
+        'preview scene read',
+      );
+    });
+
+    test('studio mode off: just the program', () async {
+      await start();
+      peer.event('StudioModeStateChanged', {'studioModeEnabled': false});
+      await waitFor(
+        () => dashboardStore.studioPreviewImageBytes == null,
+        'preview picture gone',
+      );
+      final int before = requested().length;
+      await waitFor(() => requested().length >= before + 4, 'goes on');
+      expect(requested().skip(before).toSet(), {'Program'});
+    });
+
+    test('as wide as the pictures are drawn, the widest one counts', () async {
+      final Object card = Object();
+      final Object fullscreen = Object();
+      dashboardStore.setStudioPictureWidth(card, 540);
+      await start();
+      expect(widthOfLast(), 540);
+
+      dashboardStore.setStudioPictureWidth(fullscreen, 1000);
+      await waitFor(() => widthOfLast() == 1000, 'fullscreen on top');
+      dashboardStore.setStudioPictureWidth(fullscreen, null);
+      await waitFor(() => widthOfLast() == 540, 'back in the card');
+
+      dashboardStore.setStudioPictureWidth(card, 90);
+      await waitFor(() => widthOfLast() == 320, 'never smaller than this');
+    });
   });
 
   group('studio mode (T-bar drags start transitions too)', () {
@@ -489,6 +642,120 @@ void main() {
         expect(dashboardStore.activeSceneName, 'A');
       },
     );
+
+    test('a transition longer than the limit keeps its scene', () async {
+      dashboardStore.previewSceneOverrideLimit = const Duration(
+        milliseconds: 60,
+      );
+      currentTransitionIs('Fade', 'fade_transition', duration: 9000);
+      runInAction(() => dashboardStore.studioMode = true);
+      await startPreviewOn('A');
+      obsTransitionsTo('B');
+      peer.event('SceneTransitionStarted', {'transitionName': 'Fade'});
+      await waitFor(
+        () => listEquals(dashboardStore.scenePreviewImageBytes, _bytesOf('B')),
+        'incoming scene',
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(dashboardStore.scenePreviewImageBytes, _bytesOf('B'));
+    });
+
+    /// Runs a drag into B that OBS is done with while [held] is still
+    /// unanswered, lets it answer and returns the scenes shown since
+    Future<List<String>> endsWhileHeld(
+      String held, {
+      required bool cancelled,
+    }) async {
+      currentTransitionIs('Fade', 'fade_transition', duration: 300);
+      runInAction(() => dashboardStore.studioMode = true);
+      await startPreviewOn('A');
+      final List<String> shown = [];
+      final dispose = reaction<Uint8List?>(
+        (_) => dashboardStore.scenePreviewImageBytes,
+        (bytes) => shown.add(utf8.decode(bytes!)),
+      );
+      addTearDown(dispose);
+
+      peer.holdRequestFor = (request) =>
+          request['requestType'] == held &&
+          (held != 'GetSourceScreenshot' ||
+              request['requestData']['sourceName'] == 'B');
+      obsTransitionsTo('B');
+      peer.event('SceneTransitionStarted', {'transitionName': 'Fade'});
+      bool asked(String type, [String? scene]) => peer.requests.any(
+        (r) =>
+            r['requestType'] == type &&
+            (scene == null || r['requestData']['sourceName'] == scene),
+      );
+      await waitFor(
+        () => asked(held) && asked('GetSourceScreenshot', 'B'),
+        'B on its way',
+      );
+      await flushPeer();
+
+      if (cancelled) {
+        obsTransitionsTo('A');
+      } else {
+        peer.event('CurrentProgramSceneChanged', {'sceneName': 'B'});
+      }
+      peer.event('SceneTransitionEnded', {'transitionName': 'Fade'});
+      await waitFor(() => !dashboardStore.sceneTransitionRunning, 'drag over');
+      await flushPeer();
+      peer.holdRequestFor = null;
+      peer.releaseAll(held);
+      final int before = peer.requests.length;
+      await waitFor(
+        () =>
+            peer.requests
+                .skip(before)
+                .where((r) => r['requestType'] == 'GetSourceScreenshot')
+                .length >=
+            4,
+        'goes on',
+      );
+      return shown;
+    }
+
+    for (final held in ['GetSourceScreenshot', 'GetCurrentSceneTransition']) {
+      test('cancelled before $held answered: B never shows', () async {
+        final shown = await endsWhileHeld(held, cancelled: true);
+        expect(shown, isNot(contains('B')));
+        expect(dashboardStore.previewTransition, isNull);
+      });
+
+      test('gone through before $held answered: still plays', () async {
+        await endsWhileHeld(held, cancelled: false);
+        expect(dashboardStore.previewTransition?.toBytes, _bytesOf('B'));
+      });
+    }
+
+    test('a program read answered after the cancel changes nothing', () async {
+      currentTransitionIs('Fade', 'fade_transition', duration: 300);
+      runInAction(() => dashboardStore.studioMode = true);
+      await startPreviewOn('A');
+
+      obsTransitionsTo('B');
+      peer.heldRequestTypes.add('GetCurrentProgramScene');
+      peer.event('SceneTransitionStarted', {'transitionName': 'Fade'});
+      await waitFor(
+        () => dashboardStore.sceneTransitionRunning,
+        'drag started',
+      );
+      peer.event('SceneTransitionEnded', {'transitionName': 'Fade'});
+      await waitFor(
+        () => !dashboardStore.sceneTransitionRunning,
+        'drag cancelled',
+      );
+      final int before = peer.requests.length;
+      peer.heldRequestTypes.clear();
+      peer.releaseAll('GetCurrentProgramScene');
+      Iterable<Object?> later() => peer.requests
+          .skip(before)
+          .where((r) => r['requestType'] == 'GetSourceScreenshot')
+          .map((r) => r['requestData']['sourceName']);
+      await waitFor(() => later().length >= 5, 'goes on');
+      expect(later().toSet(), {'A'});
+    });
   });
 
   test('a cut needs no override / settings reads', () async {
