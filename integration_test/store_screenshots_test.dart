@@ -34,12 +34,14 @@ import 'package:obs_blade/stores/views/dashboard.dart';
 import 'package:obs_blade/stores/views/home.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
+import 'package:obs_blade/types/enums/request_type.dart';
 import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/routing_helper.dart';
 import 'package:obs_blade/utils/remote/device_label.dart';
 import 'package:obs_blade/views/dashboard/dashboard.dart';
 import 'package:obs_blade/views/dashboard/widgets/status_app_bar/general_actions.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/audio_inputs/audio_inputs.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/studio_preview_pair.dart';
 import 'package:obs_blade/views/intro/intro.dart';
 import 'package:obs_blade/views/statistics/statistic_detail/statistic_detail.dart';
 
@@ -228,6 +230,7 @@ void main() {
     // ============================ CHAT ============================
     seedChatAccounts();
     seedChatMessages();
+    seedActivity();
     switchTab(Tabs.Chat);
     await pumpMs(tester, 3000);
     // Channel activation settles asynchronously - re-assert the seeded
@@ -393,6 +396,9 @@ void main() {
     await settingsBox.put(SettingsKeys.StreamingMode.name, false);
     await pumpMs(tester, 1200);
 
+    // ======================== STUDIO MODE =========================
+    await _studioMode(tester, dashScroll);
+
     // ======================= REMOTE ACCESS ========================
     if (kRemoteUser.isNotEmpty) {
       await _remoteAccess(tester, connection);
@@ -401,6 +407,56 @@ void main() {
     await _acks.close();
     storeLog('STORE-SHOTS: done');
   });
+}
+
+/// Preview (Talk) and program (Game) at the same time. Changes OBS through
+/// the app, so only on the demo profile, and puts it back
+Future<void> _studioMode(
+  WidgetTester tester,
+  ScrollController? dashScroll,
+) async {
+  if (!_wanted('studio_mode')) return;
+  final DashboardStore dashboard = GetIt.instance<DashboardStore>();
+
+  await requireDemoObs('Studio Mode');
+  await settingsBox.put(SettingsKeys.ExposeStudioControls.name, true);
+  await dashboard.sendMutation(
+    RequestType.SetStudioModeEnabled,
+    fields: {'studioModeEnabled': true},
+    label: 'Studio mode',
+  );
+  await waitUntil(tester, () => dashboard.studioMode, timeoutMs: 8000);
+  await dashboard.sendMutation(
+    RequestType.SetCurrentPreviewScene,
+    fields: {'sceneName': 'Talk'},
+    label: 'Preview scene',
+  );
+  final bool both = await waitUntil(
+    tester,
+    () =>
+        dashboard.studioPreviewPictureScene == 'Talk' &&
+        dashboard.programPictureScene == 'Game',
+    timeoutMs: 10000,
+  );
+  if (!both) storeLog('WARN: not both studio pictures');
+  if (dashScroll != null && dashScroll.hasClients) dashScroll.jumpTo(0);
+  await _shot(
+    tester,
+    'studio_mode',
+    settleMs: 3000,
+    crops: {
+      'pair': [find.byType(StudioPreviewPair)],
+    },
+  );
+
+  await requireDemoObs('Studio Mode');
+  await dashboard.sendMutation(
+    RequestType.SetStudioModeEnabled,
+    fields: {'studioModeEnabled': false},
+    label: 'Studio mode',
+  );
+  await settingsBox.put(SettingsKeys.ExposeStudioControls.name, false);
+  await pumpMs(tester, 1500);
 }
 
 /// Pairs through the relay for real, then reconnects with the LAN address

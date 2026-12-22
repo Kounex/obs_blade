@@ -78,18 +78,16 @@ wait_gone() {
   done
 }
 
-# iOS: simctl has no rotate command - use the Simulator app's menu on this
-# device's window. simctl screenshots stay in the panel's portrait buffer,
-# so landscape captures are rotated upright after each shot.
-sim_rotate() {
-  local name
-  name="$(xcrun simctl list devices | grep "$DEVICE" | sed -E 's/^ *//; s/ \(.*//')"
-  osascript -e 'tell application "Simulator" to activate' \
-    -e 'tell application "System Events" to tell process "Simulator"' \
-    -e "perform action \"AXRaise\" of (first window whose name contains \"$name\")" \
-    -e 'delay 0.5' \
-    -e "click menu item \"Rotate $1\" of menu \"Device\" of menu bar 1" \
-    -e 'end tell' >/dev/null
+# iOS: simctl has no rotate command - sim_orientation.m sends the event the
+# Simulator app's Rotate menu sends (no window needed, so also on a locked
+# Mac). simctl screenshots stay in the panel's portrait buffer, so landscape
+# captures are rotated upright after each shot.
+sim_rotate() { # landscape | portrait
+  local bin=build/store_screenshots/sim_orientation
+  mkdir -p "$(dirname "$bin")"
+  [ "$bin" -nt tool/store_screenshots/sim_orientation.m ] ||
+    clang -fobjc-arc -framework Foundation -o "$bin" tool/store_screenshots/sim_orientation.m || return 1
+  "$bin" "$DEVICE" "$1"
 }
 
 # Demo OBS state: own profile + scene collection (obs_demo.dart setup), the
@@ -131,7 +129,15 @@ sink_start() {
       sleep 0.3
     done' "$SINK_NAME" "$SINK_CMD" "$SINK_ARGS" >> "$OUT_DIR/rtmp-sink.log" 2>&1 &
   echo $! > "$SINK_PIDFILE"
-  sleep 1
+  # right after an earlier run the port can stay taken for a while, and OBS
+  # doesn't retry a first connection. (No test connect: that would be the
+  # one session ffmpeg serves.)
+  local i=0
+  until lsof -nP -iTCP:1935 -sTCP:LISTEN >/dev/null 2>&1; do
+    [ "$i" -ge 90 ] && echo "ERROR: the local RTMP sink doesn't listen" && return 1
+    sleep 0.5
+    i=$((i + 1))
+  done
 }
 
 sink_stop() {
@@ -166,7 +172,7 @@ obs_demo_down() {
 device_prepare() {
   DEVICE_PREPARED=1
   if [ "$PLATFORM" = "ios" ]; then
-    [ "$ORIENTATION" = "landscape" ] && sim_rotate Left && sleep 2
+    [ "$ORIENTATION" = "landscape" ] && { sim_rotate landscape || return 1; sleep 2; }
     xcrun simctl status_bar "$DEVICE" override --time "9:41" --dataNetwork wifi --wifiMode active \
       --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
   else
@@ -175,7 +181,7 @@ device_prepare() {
     demo enter
     demo clock -e hhmm 0941
     demo battery -e level 100 -e plugged false
-    demo network -e wifi show -e level 4
+    demo network -e wifi show -e level 4 -e fully true
     demo network -e mobile hide
     demo notifications -e visible false
     "$ADB" -s "$DEVICE" forward tcp:8977 tcp:8977 >/dev/null
@@ -186,7 +192,7 @@ device_restore() {
   [ -n "${DEVICE_PREPARED:-}" ] || return 0 # (a rotation to undo)
   if [ "$PLATFORM" = "ios" ]; then
     xcrun simctl status_bar "$DEVICE" clear 2>/dev/null
-    [ "$ORIENTATION" = "landscape" ] && sim_rotate Right
+    [ "$ORIENTATION" = "landscape" ] && sim_rotate portrait
   else
     "$ADB" -s "$DEVICE" shell am broadcast -a com.android.systemui.demo -e command exit >/dev/null 2>&1
     "$ADB" -s "$DEVICE" forward --remove tcp:8977 >/dev/null 2>&1

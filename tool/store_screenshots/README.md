@@ -20,6 +20,7 @@ and never point it at a device with real data.
 | `render_loop.py` | Drives one headless Chrome over DevTools: `render(n/fps)` + screenshot per frame, piped into ffmpeg - a seamless 8 s loop mp4, checked at the seam (PSNR of the wrap step vs a normal step). Encodes to `<name>.part.mp4` and renames only once the seam check passed. |
 | `obs_demo.dart` | `setup [--video]` / `live` / `offline` / `teardown` for OBS over WebSocket v5. Creates a separate **"OBS Blade Store Demo"** profile + scene collection (never edits yours), streams to a local RTMP sink, records into `build/store_screenshots/obs_recordings/`. `--video` makes Game Capture and Webcam looping media sources. `teardown` switches back to the profile/collection and Studio Mode you had. See "OBS safety". |
 | `common.sh` | Shared by both wrappers: environment, run-once cleanup trap, OBS demo state + respawning local `ffmpeg -listen` RTMP sink (pidfile), clean status bar (iOS `simctl status_bar`, Android demo mode), stopping the app, teardown. |
+| `sim_orientation.m` | Rotates a booted iOS simulator (`ORIENTATION=landscape`) without its window, so also on a locked Mac. Built on demand into `build/store_screenshots/`. |
 | `capture.sh` | Screenshots, one device end to end: OBS demo state (live + recording), runs the test, saves one PNG per `SHOT:` marker. |
 | `record.sh` + `record_watch.py` | Video, one device end to end: OBS demo state with moving sources, **offline**; runs the video test through the watcher, which records per clip and normalizes (see "Video mode"). |
 | `video_driver.dart` | Host side of `flutter drive --profile`, which record.sh uses on Android. |
@@ -42,6 +43,9 @@ KEEP_OBS=1 tool/store_screenshots/capture.sh android <phone-serial>    build/sto
 - iOS reaches OBS on `127.0.0.1`, Android emulators on `10.0.2.2`.
 - `STORE_SHOTS_ONLY=chat_combined,streaming_mode` re-takes just those shots
   (the flow still runs, other markers are skipped).
+- `studio_mode` switches Studio Mode on through the app (Talk in preview,
+  Game in program) - only while OBS is on the demo profile
+  (`requireDemoObs`) - and off again.
 - `flutter test` reinstalls the app, so every run starts fresh (intro →
   seeded state). The test expects that fresh boot: it swaps in the chat
   stores while the intro is still the root route, before the tab shell
@@ -73,9 +77,8 @@ Only with `STORE_SHOTS_REMOTE_USER` set (otherwise skipped):
    clear the phones before the Android pair. Emulators are named after
    their AVD profile (Pixel 7 / Pixel Tablet).
 
-The captures land in a separate out dir: copy the PNGs and the two
-`CROP: remote_access` lines into store-shots' `captures/<device>/` by hand
-- `pull_captures.sh` mirrors whole folders (`--delete`).
+`pull_captures.sh` in store-shots only replaces the shots of a run, so these
+and the normal ones can be taken separately.
 
 ## OBS safety
 
@@ -98,7 +101,7 @@ The demo runs on the machine's real OBS, next to the user's own profile
   dies), flutter, the watcher and any recorder, then the teardown, the
   sink and the status bar. Its output lands in `<out>/cleanup.log` first.
 - The tests fail at once on a missed ack (the wrapper is gone), and the
-  video test asks OBS itself (an own obs-websocket connection) for the
+  video test (and the `studio_mode` screenshot) asks OBS itself (an own obs-websocket connection) for the
   demo profile + collection and the local stream server at the start and
   before every step that changes OBS through the app - going live,
   recording, scene switches, mute, visibility, Studio Mode.

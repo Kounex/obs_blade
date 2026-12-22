@@ -9,9 +9,8 @@
 # Env: STORE_SHOTS_ONLY=a,b (re-take only these), STORE_SHOTS_REMOTE_USER=<id>
 # (remote access shots - README "Remote access"), KEEP_OBS=1 (skip the OBS
 # teardown, e.g. between two devices), ORIENTATION=landscape (iOS: rotates
-# the simulator through the Simulator app's Device menu - the shell needs
-# macOS Accessibility access - and turns the captures upright; Android
-# tablets capture in landscape on their own).
+# the simulator and turns the captures upright; Android tablets capture in
+# landscape on their own).
 #
 # Use dedicated devices only - the test writes settings, stats, a saved
 # connection and the Pro debug override. See README.md in this folder
@@ -41,7 +40,7 @@ store_trap cleanup
 obs_demo_up || exit 1
 dart run tool/store_screenshots/obs_demo.dart live || exit 1
 
-device_prepare
+device_prepare || exit 1
 
 # ---- watcher: echoes the test's output, one capture per marker, then ack ----
 : > "$LOG"

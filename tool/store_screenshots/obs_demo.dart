@@ -448,6 +448,12 @@ Future<void> live(Obs obs) async {
   if (stream['outputActive'] != true) await obs.call('StartStream');
   final record = (await obs.call('GetRecordStatus'))!;
   if (record['outputActive'] != true) await obs.call('StartRecord');
+  await waitFor('the stream to go live', () async {
+    final stream = (await obs.call('GetStreamStatus'))!;
+    return stream['outputActive'] == true &&
+        stream['outputReconnecting'] != true &&
+        (stream['outputBytes'] as num? ?? 0) > 0;
+  }, seconds: 15);
   print('live: streaming to $kRtmpServer + recording');
 }
 

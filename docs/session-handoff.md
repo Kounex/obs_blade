@@ -2,8 +2,8 @@
 
 **Reset this file at every handoff — see "Handoff hygiene" below before editing it.**
 
-Read this first after `AGENTS.md`. Last reset: **2026-12-04** (4.4.0
-released).
+Read this first after `AGENTS.md`. Last reset: **2026-12-22** (4.5.0 in
+beta).
 
 **Live:** 4.4.0 (build 2026120103, tag `4.4.0` on `a64b60d8`) on both
 stores since 2026-12-04 (App Store `READY_FOR_SALE`, Play production
@@ -42,15 +42,24 @@ offered, that's the next transport (`kick-chat-audit.md` § Native read).
 `https://localhost/kick-callback` on the OBS Blade Kick app is for
 compiled-secret dev builds only - remove it if no such build is used.
 
-**Next release (free tier, so it also gets a `foss-*` tag):** Aitum
-Vertical stream key + server, the main stream's destination, the dashboard
-on large screens, the dialog sweep and Studio Mode's preview + program
-pictures (changelog entries of 2026-12-22) - on `master`, needs the owner's
-device check (a real Aitum Vertical; a main stream started after a
-destination switch; an iPad; Studio Mode on a phone) and a
-`/code-review high`. The customers who asked for the Aitum part and for the
-two pictures were each promised a mail once it's in the stores. Store screenshots of the dashboard on
-tablets show the old layout.
+**In beta: 4.5.0** (build 2026122201, TestFlight + Play internal since
+2026-12-22, nothing submitted for review): Studio Mode's preview + program
+pictures, Stream Destination, Aitum Vertical stream key + server, the
+dashboard on large screens, dialogs (changelog entries of 2026-12-22;
+`/code-review high` done, 5 findings fixed). Free tier, so it also gets
+`foss-4.5.0` (changelog file is there; rename it if the build changes).
+- **Waiting for the owner:** device check
+  (`fastlane/testflight_notes.txt`; most important: really going live with a
+  new key, after a destination switch, and with Aitum Vertical), and their OK
+  on notes, listing texts and screenshots.
+- **Then** `release-promote`: screenshots and texts are in `fastlane/`,
+  the website is on obs-blade-site's branch `whats-new-4-5` (merge + deploy
+  only once 4.5.0 is live).
+- **After it's live:** the customers who asked for the Aitum key and for the
+  two pictures were each promised a mail.
+- Remote access screenshot: the dashboard dimmed behind the sheet is still
+  the old layout (retaking it needs the relay setup in
+  `tool/store_screenshots/README.md`).
 
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,
 `5821f65f`), the native chat batch (`14f23e6a..a64b60d8`; each batch had

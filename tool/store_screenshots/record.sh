@@ -74,7 +74,7 @@ store_trap cleanup
 obs_demo_up --video || exit 1
 dart run tool/store_screenshots/obs_demo.dart offline || exit 1
 
-device_prepare
+device_prepare || exit 1
 
 # iOS simulators run debug builds only (`flutter test` reinstalls the app).
 # Android records a profile build (AOT - the debug JIT drops the emulator

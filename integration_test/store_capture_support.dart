@@ -10,9 +10,11 @@
 // viewers - no network, no real accounts.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -26,12 +28,14 @@ import 'package:obs_blade/models/past_stream_data.dart';
 import 'package:obs_blade/models/twitch_auth.dart';
 import 'package:obs_blade/models/youtube_auth.dart';
 import 'package:obs_blade/stores/shared/tabs.dart';
+import 'package:obs_blade/stores/views/activity.dart';
 import 'package:obs_blade/stores/views/combined_chat.dart';
 import 'package:obs_blade/stores/views/kick_chat.dart';
 import 'package:obs_blade/stores/views/third_party_emotes.dart';
 import 'package:obs_blade/stores/views/twitch_badges.dart';
 import 'package:obs_blade/stores/views/twitch_chat.dart';
 import 'package:obs_blade/stores/views/youtube_chat.dart';
+import 'package:obs_blade/types/classes/activity/activity_event.dart';
 import 'package:obs_blade/types/classes/kick/kick_channel.dart';
 import 'package:obs_blade/types/classes/kick/kick_chat_message.dart';
 import 'package:obs_blade/types/classes/twitch/eventsub/channel_chat_message.dart';
@@ -67,6 +71,103 @@ const String kFeaturedStream = 'Neon Circuit - Grand Prix night';
 void storeLog(String message) {
   // ignore: avoid_print
   print(message);
+}
+
+/// The profile + scene collection tool/store_screenshots/obs_demo.dart sets
+/// up for the captures.
+const String kDemoName = 'OBS Blade Store Demo';
+
+/// Fails the test before [action] unless OBS itself - asked over an own
+/// obs-websocket connection, not the app's - is on the demo profile AND
+/// scene collection and streams to the local RTMP sink (127.0.0.1). Runs
+/// at the start and before every step that changes OBS through the app.
+Future<void> requireDemoObs(String action) async {
+  String? problem;
+  try {
+    problem = await _demoObsProblem().timeout(const Duration(seconds: 10));
+  } catch (e) {
+    problem = 'OBS check failed: $e';
+  }
+  if (problem != null) {
+    storeLog('ERROR: $problem - aborting before $action');
+    fail('$problem - aborting before $action');
+  }
+}
+
+/// What is wrong with the OBS at [kObsHost] for the demo, or null.
+Future<String?> _demoObsProblem() async {
+  final WebSocket socket = await WebSocket.connect('ws://$kObsHost:4455');
+  final StreamIterator<dynamic> messages = StreamIterator<dynamic>(socket);
+  Future<Map<String, dynamic>> next(int op) async {
+    while (await messages.moveNext()) {
+      final Map<String, dynamic> message =
+          jsonDecode(messages.current as String) as Map<String, dynamic>;
+      if (message['op'] == op) return message['d'] as Map<String, dynamic>;
+    }
+    throw 'OBS closed the connection (${socket.closeCode} '
+        '${socket.closeReason})';
+  }
+
+  Future<Map<String, dynamic>> call(String type) async {
+    socket.add(
+      jsonEncode({
+        'op': 6,
+        'd': {'requestType': type, 'requestId': type},
+      }),
+    );
+    final Map<String, dynamic> response = await next(7);
+    final Map<String, dynamic> status =
+        response['requestStatus'] as Map<String, dynamic>;
+    if (status['result'] != true) {
+      throw '$type failed: ${status['code']} ${status['comment'] ?? ''}';
+    }
+    return (response['responseData'] as Map<String, dynamic>?) ?? {};
+  }
+
+  String hash(String text) =>
+      base64.encode(sha256.convert(utf8.encode(text)).bytes);
+
+  try {
+    final Map<String, dynamic> hello = await next(0);
+    final Map<String, dynamic> identify = {
+      'rpcVersion': 1,
+      'eventSubscriptions': 0,
+    };
+    final Map<String, dynamic>? auth =
+        hello['authentication'] as Map<String, dynamic>?;
+    if (auth != null) {
+      identify['authentication'] = hash(
+        '${hash('$kObsWsPassword${auth['salt']}')}${auth['challenge']}',
+      );
+    }
+    socket.add(jsonEncode({'op': 1, 'd': identify}));
+    await next(2);
+    final Object? profile = (await call(
+      'GetProfileList',
+    ))['currentProfileName'];
+    final Object? collection = (await call(
+      'GetSceneCollectionList',
+    ))['currentSceneCollectionName'];
+    if (profile != kDemoName || collection != kDemoName) {
+      return 'OBS is on profile "$profile" / collection "$collection", '
+          'not "$kDemoName"';
+    }
+    final Map<String, dynamic> service = await call('GetStreamServiceSettings');
+    final Object? server =
+        (service['streamServiceSettings'] as Map<String, dynamic>?)?['server'];
+    if (service['streamServiceType'] != 'rtmp_custom' ||
+        server is! String ||
+        Uri.tryParse(server)?.host != '127.0.0.1') {
+      return 'OBS streams to "$server", not the local sink';
+    }
+    return null;
+  } finally {
+    await socket.close().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => null,
+    );
+    await messages.cancel();
+  }
 }
 
 /// Pumps [ms] in steps of at most 250 ms.
@@ -626,6 +727,122 @@ void addChatMessage(
 }
 
 int _sum(int a, int b) => a + b;
+
+/// The activity feed next to the chat on tablets: one stream's worth of
+/// supporters, all seen (no "new" badge on the other screens)
+void seedActivity() {
+  final DateTime now = DateTime.now();
+  final ActivityStore store = GetIt.instance<ActivityStore>();
+  for (final (platform, kind, actor, minutes, amount, tier, message)
+      in <
+        (
+          ActivityPlatform,
+          ActivityKind,
+          String,
+          int,
+          ActivityAmount?,
+          String?,
+          String?,
+        )
+      >[
+        (
+          ActivityPlatform.twitch,
+          ActivityKind.raid,
+          'PixelHarbor',
+          52,
+          const ActivityAmount(128, ActivityUnit.viewers),
+          null,
+          null,
+        ),
+        (
+          ActivityPlatform.twitch,
+          ActivityKind.follow,
+          'neon_nora',
+          44,
+          null,
+          null,
+          null,
+        ),
+        (
+          ActivityPlatform.kick,
+          ActivityKind.kicks,
+          'turbo_tilde',
+          37,
+          const ActivityAmount(500, ActivityUnit.kicks),
+          null,
+          'for the next set of tires',
+        ),
+        (
+          ActivityPlatform.twitch,
+          ActivityKind.giftSub,
+          'synthwave_sam',
+          29,
+          const ActivityAmount(5, ActivityUnit.subs),
+          '1000',
+          null,
+        ),
+        (
+          ActivityPlatform.youtube,
+          ActivityKind.superChat,
+          'Mara Lindqvist',
+          21,
+          const ActivityAmount(10, 'USD', display: r'$10.00'),
+          null,
+          'That last corner was perfect!',
+        ),
+        (
+          ActivityPlatform.kick,
+          ActivityKind.follow,
+          'driftwood',
+          16,
+          null,
+          null,
+          null,
+        ),
+        (
+          ActivityPlatform.twitch,
+          ActivityKind.cheer,
+          'pixel_pilot',
+          9,
+          const ActivityAmount(300, ActivityUnit.bits),
+          null,
+          'P1 P1 P1',
+        ),
+        (
+          ActivityPlatform.twitch,
+          ActivityKind.resub,
+          'LunaLoops',
+          3,
+          const ActivityAmount(14, ActivityUnit.months),
+          '1000',
+          'over a year of this, love it',
+        ),
+      ]) {
+    final String id = 'store-${platform.name}-$actor';
+    store.ingest(
+      ActivityEvent(
+        id: id,
+        platform: platform,
+        channelId: platform == ActivityPlatform.youtube
+            ? 'UCnovarush00000000000000'
+            : '4242',
+        kind: kind,
+        actor: ActivityActor(
+          id: actor,
+          login: actor.toLowerCase(),
+          name: actor,
+        ),
+        amount: amount,
+        tier: tier,
+        message: message,
+        timestamp: now.subtract(Duration(minutes: minutes)),
+        sources: {ActivitySource.native: id},
+        primarySource: ActivitySource.native,
+      ),
+    );
+  }
+  store.markAllSeen();
+}
 
 void seedChatMessages() {
   final DateTime now = DateTime.now();

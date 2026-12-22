@@ -5,6 +5,22 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-22 - 4.5.0 beta, store screenshots
+
+- 4.5.0 (2026122201) on TestFlight + Play internal. Store notes, listing
+  texts and promo text name the new free features.
+- **Screenshots retaken** on all four store devices (dashboard layout of
+  4.5), new Studio Mode slide. Google Play allows 8, so it replaces "Phone &
+  tablet" there; the App Store has 9.
+- Capture tooling: `studio_mode` shot (changes OBS, so guarded by
+  `requireDemoObs`, shared with the video test now); demo events in the
+  activity feed next to the tablet chat; iOS landscape through
+  `sim_orientation.m` instead of the Simulator's menu - that needs a window,
+  and a locked Mac has none (captures silently came out portrait); no "no
+  internet" mark on Android's Wi-Fi icon; going live waits for the local
+  RTMP sink and checks that the stream runs (one run was offline because the
+  port was still taken).
+
 ## 2026-12-22 - Studio Mode: preview and program at the same time
 
 A user asked for both pictures with the transition playing in the program.
