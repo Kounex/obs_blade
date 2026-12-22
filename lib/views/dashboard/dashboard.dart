@@ -23,8 +23,7 @@ import '../../utils/modal_handler.dart';
 import '../../utils/routing_helper.dart';
 import '../../utils/styling_helper.dart';
 import 'widgets/dialogs/save_edit_connection.dart';
-import 'widgets/command_failure_toast.dart';
-import 'widgets/reconnect_toast.dart';
+import 'widgets/dashboard_toasts.dart';
 import 'widgets/remote_access/remote_update.dart';
 import 'widgets/status_app_bar/status_app_bar.dart';
 
@@ -239,20 +238,9 @@ class _DashboardViewState extends State<DashboardView>
                 MediaQuery.paddingOf(context).top +
                 GlassBar.minContentHeight +
                 kStatusClusterHeight,
-            child: Align(
-              alignment: Alignment.center,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: const [
-                    ReconnectToast(),
-                    SizedBox(height: AppSpacing.sm),
-                    CommandFailureToast(),
-                  ],
-                ),
-              ),
-            ),
+            left: 0.0,
+            right: 0.0,
+            child: const DashboardToasts(),
           ),
         ],
       ),

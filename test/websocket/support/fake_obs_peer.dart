@@ -60,6 +60,11 @@ class FakeObsPeer {
   /// requestType → status code to reject with (comment: [rejectionComment])
   final Map<String, int> rejections = {};
 
+  /// Per-request rejection code (wins over [rejections] when it returns
+  /// non-null) - e.g. `CallVendorRequest` for a vendor that isn't installed
+  /// while another one answers
+  int? Function(Map<String, dynamic> request)? rejectionFor;
+
   /// requestTypes whose ack is never sent
   final Set<String> droppedRequestTypes = {};
 
@@ -152,7 +157,7 @@ class FakeObsPeer {
 
   void _sendRequestAck(WebSocket socket, Map<String, dynamic> data) {
     final type = data['requestType'] as String;
-    final rejectionCode = rejections[type];
+    final rejectionCode = rejectionFor?.call(data) ?? rejections[type];
     _safeAdd(
       socket,
       jsonEncode({

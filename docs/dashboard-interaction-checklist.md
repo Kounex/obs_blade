@@ -40,6 +40,17 @@ Sources dock):
   their eye / lock still act on the row's own source
   (`sceneItemsSceneName`, not the active scene)
 
+Example from the stream key work (Aitum Vertical's stream output, write-only):
+
+- one TikTok output, a new key (sometimes a new server) before each stream
+- several outputs, with Aitum Multistream (names) and without (numbers) -
+  the wrong one overwrites another platform's key for good
+- away from the PC over remote access: a refused key must show in the app,
+  nobody sees OBS
+- already streaming, or one of several outputs failing while another runs
+- server and key pasted the wrong way round
+- Twitch Dual Format on the same canvas (the key is the separate stream's)
+
 Row toggles: `onSurface` when on, `disabledColor` when off. The eye
 stays the Material `visibility` / `visibility_off` glyph (user preference,
 2026-10-11 - an iOS eye was tried and reverted); lock and audio mute are
@@ -75,6 +86,7 @@ mid-pane) and on the tall audio rows.
 | Profile switch | per-profile settings re-read (video, stream service, record dir) |
 | Scene collection switch | scenes / canvases / items re-read |
 | Something changed in OBS with no event | periodic re-read where it matters (canvas size, profile settings) |
+| A write OBS / a plugin can't confirm or read back | say "sent", not "saved"; surface the later event that shows it failed; never prefill a value as if it were OBS' (2026-12-22: Aitum stream key) |
 | Plugin installed / removed / not answering | feature degrades with an explanation, never dead buttons |
 | Newer / older OBS behind the same request | OBS can change what a request *does* without changing the protocol (OBS 33: audio monitoring is on / off only) - check the behavior per OBS major against libobs, gate on `DashboardStore.obsVersion`, keep the old behavior for older OBS |
 | Leaving / re-entering the dashboard | store lifetime, timers stopped |
@@ -94,4 +106,5 @@ mid-pane) and on the tall audio rows.
 | Sheets in their frame | shot a sheet inside the real sheet (`ShotsHarness.inSheet`: handle, 640 pt cap, glass by default), not its content alone - the chrome around it is part of the layout (2026-11-08: PRO flag) |
 | Sheets (every one) | opened with `ModalHandler.showBaseBottomSheet`, built on `BaseSheetScaffold` (handle + pinned title, only the body scrolls); no close / Done / Cancel button (tap outside or drag closes - a result-returning sheet treats `null` as cancel); no own bottom safe area / keyboard inset (the helper adds both); a centered card at most 640 pt on tablets; a picker wheel or reorder list inside still works (2026-11-08: one sheet app-wide); **nothing stateful is created in the sheet's builder** - it re-runs whenever a drag starts / ends, so a store made there is a fresh, empty one each time (2026-11-09: Remote access stuck on "Checking" after a drag); drag the sheet a little and let go - the state must survive |
 | Network type | connectivity_plus on iOS answers "none" right after the last listener left (the dashboard's) - read it through `settledConnectivity()`, never treat an unclear answer as "mobile data" (2026-11-08: relay at home) |
+| Toasts | place `DashboardToasts` with a bounded width and test a long message in that placement, on 320 pt - in a plain `Center` it looked fine while the dashboard cut it off on both sides (2026-12-22). A status overlay or an open sheet covers it: no success overlay over something that can still fail, errors of a sheet's own action inside the sheet |
 | Theme accent | `accentText` is red in some themes - a status color for "through the relay" etc. uses `highlightText` (2026-11-08) |

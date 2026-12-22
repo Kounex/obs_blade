@@ -5,6 +5,46 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-22 - Aitum Vertical: stream key + server from the app
+
+Customer request (IRL streamer, Twitch + TikTok): TikTok wants a new key for
+every stream, which meant remote desktop. Free, like the other canvas
+controls (owner decision). Facts + limits: `obs-protocol-gotchas.md` § Aitum
+Vertical - the old note there ("not usable from the app") was wrong.
+
+- **"Key" in the Stream row** of `CanvasOutputControls` opens
+  `CanvasStreamTargetSheet`: output, server, key, "Save" / "Save & go live"
+  (only Save while streaming). An empty field keeps OBS' value. Server, then
+  key, then start, each after the answer to the one before.
+- **Remembered per connection:** output + its server
+  (`SettingsKeys.AitumStreamTargets`, plain JSON, additive). The key is
+  never stored or logged, nor is a server that carries one (query / user
+  info).
+- **Which output:** names from Aitum Multistream's `get_outputs`, otherwise
+  "Output 1-8" with a hint - Aitum Vertical can't list them. Remembered by
+  name; when that name is gone, or several are named and none was used yet,
+  nothing is preselected. Mixed up server / key are caught before anything
+  is sent.
+- **Failures:** `streaming_stopped` with an error code now toasts the reason
+  ("... the server refused it. Check the stream key"), also for a stream
+  started on the PC; a start that leads to no event at all is reported after
+  20 s (also from the plain Start button). `reportCommandFailure` takes a
+  `message` for that.
+- **Failure toasts were cut off** on both sides when longer than the phone
+  is wide (`Positioned` with only `top`: unbounded width) - they wrap now
+  (`DashboardToasts`).
+- **Several outputs:** the event doesn't name the output, so one failing
+  used to show the whole canvas as off - `status` is re-read 1.5 s later.
+  "Save & go live" says that it starts every enabled output.
+- Fresh-context review: 6 findings, all fixed (silent start failure, cut off
+  toast under the "Sent" overlay, index re-order after a rename, every
+  output starts, secrets in the server, no error inside the sheet).
+- Left out: the main stream's key (`SetStreamServiceSettings`; needs its own
+  design, it overwrites the OBS profile), starting one of several outputs.
+- Not tried against a real Aitum Vertical yet - device check pending,
+  including a start with a used up TikTok key (gotchas: "Unverified").
+- Store descriptions unchanged; mention it with the next release.
+
 ## 2026-12-04 - 4.4.0 released (build 2026120103)
 
 - **iOS:** approved, `release publish ios` -> `READY_FOR_SALE` (manual

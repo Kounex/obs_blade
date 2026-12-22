@@ -4,16 +4,22 @@ import 'package:get_it/get_it.dart';
 import 'package:mobx/mobx.dart';
 import 'package:obs_blade/shared/design/design.dart';
 import 'package:obs_blade/shared/general/base/divider.dart';
+import 'package:obs_blade/shared/general/base/sheet.dart';
 import 'package:obs_blade/stores/shared/network.dart';
 import 'package:obs_blade/stores/views/canvas_view.dart';
 import 'package:obs_blade/stores/views/dashboard.dart';
+import 'package:obs_blade/types/classes/api/aitum_stream_target.dart';
 import 'package:obs_blade/types/classes/api/aitum_vertical.dart';
 import 'package:obs_blade/types/classes/api/obs_canvas.dart';
 import 'package:obs_blade/types/classes/api/scene.dart';
 import 'package:obs_blade/types/classes/api/scene_item.dart';
+import 'package:obs_blade/types/classes/command_failure_notice.dart';
+import 'package:obs_blade/types/classes/obs_request_ack.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/canvas/canvas_output_controls.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/canvas/canvas_picker.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/canvas/canvas_stream_target_sheet.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_buttons/scene_buttons.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_toasts.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/scene_items/scene_items.dart';
 import 'package:obs_blade/views/dashboard/widgets/status_app_bar/on_air_status_cluster.dart';
 
@@ -193,6 +199,107 @@ void main() {
     state(aitum, viewed: true);
     runInAction(() => dashboardStore.editSceneVisibility = true);
     await harness.shot(tester, 'canvas_edit_visibility', dashboardTop());
+  });
+
+  Widget streamTargetSheet() => ShotsHarness.inSheet(
+    () => CanvasStreamTargetSheet(canvasStore: canvasStore),
+    height: BaseSheetHeight.tall,
+  );
+
+  testWidgets('outputs on a narrow phone, Dual Format', (tester) async {
+    state(aitum, viewed: true, dualFormat: true);
+    await harness.shot(
+      tester,
+      'canvas_aitum_narrow',
+      dashboardTop(),
+      size: const Size(320, 700),
+    );
+  });
+
+  testWidgets('stream key sheet', (tester) async {
+    state(aitum, viewed: true, mainLive: false);
+    await harness.shot(tester, 'canvas_stream_key', streamTargetSheet());
+    await harness.shot(
+      tester,
+      'canvas_stream_key_narrow',
+      streamTargetSheet(),
+      size: const Size(320, 700),
+    );
+    await harness.shot(
+      tester,
+      'canvas_stream_key_tablet',
+      streamTargetSheet(),
+      size: kShotTablet,
+    );
+  });
+
+  testWidgets('a refused stream key', (tester) async {
+    state(aitum, viewed: true, mainLive: false);
+    await harness.shot(
+      tester,
+      'canvas_stream_key_refused',
+      Stack(
+        children: [
+          dashboardTop(),
+          Positioned(
+            top: 60,
+            left: 0,
+            right: 0,
+            child: Builder(
+              builder: (context) {
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => runInAction(
+                    () => dashboardStore.commandFailureNotice ??=
+                        CommandFailureNotice(
+                          message:
+                              'The vertical stream ${aitumStreamFailure(-3)}',
+                          ack: const ObsRequestAck.rejected(null, -3, null),
+                        ),
+                  ),
+                );
+                return const DashboardToasts();
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  /// The fields are Cupertino ones there
+  testWidgets('stream key sheet on iOS', (tester) async {
+    state(aitum, viewed: true, mainLive: false);
+    await harness.shot(
+      tester,
+      'canvas_stream_key_ios',
+      ShotsHarness.inSheet(
+        () => Builder(
+          builder: (context) => Theme(
+            data: Theme.of(context).copyWith(platform: TargetPlatform.iOS),
+            child: CanvasStreamTargetSheet(canvasStore: canvasStore),
+          ),
+        ),
+        height: BaseSheetHeight.tall,
+      ),
+    );
+  });
+
+  testWidgets('stream key sheet while streaming / with Dual Format', (
+    tester,
+  ) async {
+    state(
+      aitum,
+      viewed: true,
+      status: const AitumOutputStatus(streaming: true),
+    );
+    await harness.shot(tester, 'canvas_stream_key_live', streamTargetSheet());
+    state(aitum, viewed: true, dualFormat: true);
+    await harness.shot(
+      tester,
+      'canvas_stream_key_dual_format',
+      streamTargetSheet(),
+    );
   });
 
   testWidgets('canvas scene items, group expanded', (tester) async {

@@ -17,7 +17,15 @@ detected per connection (`version` vendor call → `aitumSupport`), drives
 only the canvas named `Aitum Vertical` (requests target it by
 width/height) - live scene switch (by name) + its stream / record /
 backtrack / virtual camera (+ record pause, chapter) in
-`CanvasOutputControls`, state from `VendorEvent`s. **Twitch Dual
+`CanvasOutputControls`, state from `VendorEvent`s. **Stream key**
+(`CanvasStreamTargetSheet`, "Key" in the Stream row, free): server + key of
+one of its outputs, write-only (`updateAitumStreamTarget`). Output and
+server are remembered per connection (`AitumStreamTargets` setting), **the
+key never** - not stored, not logged. Output names only with Aitum
+Multistream, a number otherwise; without a safe guess the user has to pick
+(`AitumStreamTargets.initialOutput` - a wrong one overwrites another
+platform's key). A stream that ends with an error says why
+(`aitumStreamFailure`), one that never starts is reported after 20 s. **Twitch Dual
 Format** sends a canvas through the *main* stream (profile
 `Stream1/EnableMultitrackVideo` + `MultitrackExtraCanvas`, read into
 `dualFormatCanvasUuid`). The app bar's `ExtraCanvasOnAirPill` shows

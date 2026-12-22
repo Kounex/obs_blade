@@ -5,6 +5,7 @@ import 'package:get_it/get_it.dart';
 import 'package:obs_blade/stores/shared/network.dart';
 import 'package:obs_blade/stores/views/canvas_view.dart';
 import 'package:obs_blade/stores/views/dashboard.dart';
+import 'package:obs_blade/types/classes/api/aitum_stream_target.dart';
 import 'package:obs_blade/types/classes/api/aitum_vertical.dart';
 import 'package:obs_blade/types/enums/request_type.dart';
 import 'package:obs_blade/types/enums/web_socket_codes/web_socket_close_code.dart';
@@ -322,6 +323,227 @@ void main() {
     expect(
       dashboardStore.commandFailureNotice?.message,
       contains('Stop vertical recording failed'),
+    );
+  });
+
+  /// Aitum Multistream is a separate plugin - obs-websocket rejects a call
+  /// to a vendor that isn't registered (`CallVendorRequest`, NoVendor -> 600)
+  void withoutMultistream() => peer.rejectionFor = (request) =>
+      (request['requestData'] as Map?)?['vendorName'] ==
+          kAitumMultistreamVendorName
+      ? 600
+      : null;
+
+  Future<void> viewAitumCanvas() async {
+    await connect();
+    await waitFor(
+      () => canvasStore.aitumSupport == AitumSupport.available,
+      'vendor detected',
+    );
+    canvasStore.viewCanvas(_verticalUuid);
+  }
+
+  test('stream target: server, then key, each only after the answer to the '
+      'one before (OBS works requests off in parallel)', () async {
+    await viewAitumCanvas();
+    peer.holdRequestFor = (request) => const {
+      'update_stream_server',
+      'update_stream_key',
+    }.contains((request['requestData'] as Map?)?['requestType']);
+
+    var done = false;
+    final pending = canvasStore
+        .updateAitumStreamTarget(output: 1, server: 'rtmp://a/live', key: 'k1')
+        .whenComplete(() => done = true);
+
+    await waitFor(
+      () => vendorCalls('update_stream_server').isNotEmpty,
+      'server sent',
+    );
+    await flushPeer();
+    expect(vendorCalls('update_stream_key'), isEmpty);
+    expect(vendorCalls('update_stream_server').single, {
+      'stream_server': 'rtmp://a/live',
+      'index': 1,
+      'width': 1080,
+      'height': 1920,
+    });
+
+    peer.releaseOne('CallVendorRequest');
+    await waitFor(
+      () => vendorCalls('update_stream_key').isNotEmpty,
+      'key sent',
+    );
+    await flushPeer();
+    expect(done, isFalse);
+    expect(vendorCalls('update_stream_key').single, {
+      'stream_key': 'k1',
+      'index': 1,
+      'width': 1080,
+      'height': 1920,
+    });
+
+    peer.releaseOne('CallVendorRequest');
+    expect(await pending, isTrue);
+    expect(dashboardStore.commandFailureNotice, isNull);
+  });
+
+  test('stream target: only what was given is sent, a refused server keeps '
+      'the key back', () async {
+    await viewAitumCanvas();
+    expect(
+      await canvasStore.updateAitumStreamTarget(output: 0, key: 'k1'),
+      isTrue,
+    );
+    expect(vendorCalls('update_stream_server'), isEmpty);
+    expect(vendorCalls('update_stream_key'), hasLength(1));
+
+    vendorResponses['update_stream_server'] = {'success': false};
+    expect(
+      await canvasStore.updateAitumStreamTarget(
+        output: 0,
+        server: 'rtmp://a/live',
+        key: 'k2',
+      ),
+      isFalse,
+    );
+    expect(vendorCalls('update_stream_key'), hasLength(1));
+    expect(
+      dashboardStore.commandFailureNotice?.message,
+      contains('Stream server update failed'),
+    );
+  });
+
+  test('output names come from Aitum Multistream, in Aitum Vertical\'s '
+      'order - nothing without it', () async {
+    withoutMultistream();
+    await viewAitumCanvas();
+    expect(await canvasStore.loadAitumOutputNames(), isNull);
+
+    peer.rejectionFor = null;
+    vendorResponses['get_outputs'] = {
+      'outputs': [
+        {'name': 'Kick', 'vertical': false},
+        {'name': 'YouTube', 'vertical': true},
+        {'name': 'TikTok', 'vertical': true},
+      ],
+      'success': true,
+    };
+    expect(await canvasStore.loadAitumOutputNames(), ['YouTube', 'TikTok']);
+
+    /// Multistream reads them once Aitum Vertical is up - none yet isn't
+    /// "Aitum Vertical has no outputs"
+    vendorResponses['get_outputs'] = {
+      'outputs': [
+        {'name': 'Kick', 'vertical': false},
+      ],
+      'success': true,
+    };
+    expect(await canvasStore.loadAitumOutputNames(), isNull);
+  });
+
+  test('a stream that ends with an error says why, a normal stop is '
+      'silent', () async {
+    await viewAitumCanvas();
+    await waitFor(() => canvasStore.aitumStatus.streaming, 'status read');
+    await flushPeer();
+
+    vendorResponses['status'] = {'streaming': false, 'success': true};
+    aitumEvent('streaming_stopped', {'code': 0, 'last_error': ''});
+    await waitFor(() => !canvasStore.aitumStatus.streaming, 'stop applied');
+    expect(dashboardStore.commandFailureNotice, isNull);
+
+    /// Every start with a used up TikTok key: OBS_OUTPUT_INVALID_STREAM
+    aitumEvent('streaming_stopped', {'code': -3, 'last_error': ''});
+    await waitFor(
+      () => dashboardStore.commandFailureNotice != null,
+      'failure surfaced',
+    );
+    expect(
+      dashboardStore.commandFailureNotice!.message,
+      'The vertical stream failed - the server refused it. Check the stream '
+      'key',
+    );
+  });
+
+  test('a start OBS refuses without a word (output off, no server) is '
+      'reported, one that went live or failed isn\'t twice', () async {
+    vendorResponses['status'] = {'streaming': false, 'success': true};
+    canvasStore.aitumStreamStartTimeout = const Duration(milliseconds: 150);
+    await viewAitumCanvas();
+    await flushPeer();
+
+    /// Live before the check
+    await canvasStore.setAitumStreaming(true);
+    vendorResponses['status'] = {'streaming': true, 'success': true};
+    aitumEvent('streaming_started');
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(dashboardStore.commandFailureNotice, isNull);
+
+    /// Refused key: its own reason, not followed by "hasn't started"
+    vendorResponses['status'] = {'streaming': false, 'success': true};
+    await canvasStore.setAitumStreaming(true);
+    aitumEvent('streaming_stopped', {'code': -3, 'last_error': ''});
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(
+      dashboardStore.commandFailureNotice?.message,
+      contains('Check the stream key'),
+    );
+
+    /// `StartStream` answers success and returns - no event
+    await canvasStore.setAitumStreaming(true);
+    await waitFor(
+      () =>
+          dashboardStore.commandFailureNotice?.message ==
+          'The vertical stream $kAitumStreamNotStarted',
+      'silent refusal surfaced',
+    );
+  });
+
+  test('a refused update re-reads the canvases: resized in Aitum\'s dock, '
+      'the next try carries the new size', () async {
+    await viewAitumCanvas();
+    vendorResponses['update_stream_key'] = {'success': false};
+    peer.responseData['GetCanvasList'] = {
+      'canvases': [
+        _canvas(_mainUuid, 'Main', main: true),
+        _canvas(
+          _verticalUuid,
+          kAitumCanvasName,
+          main: false,
+          width: 720,
+          height: 1280,
+        ),
+      ],
+    };
+    expect(
+      await canvasStore.updateAitumStreamTarget(output: 0, key: 'k'),
+      isFalse,
+    );
+    await waitFor(
+      () => canvasStore.viewedCanvas?.baseWidth == 720,
+      'new size read',
+    );
+    vendorResponses['update_stream_key'] = {'success': true};
+    expect(
+      await canvasStore.updateAitumStreamTarget(output: 0, key: 'k'),
+      isTrue,
+    );
+    expect(vendorCalls('update_stream_key').last['width'], 720);
+  });
+
+  test('one of several outputs ends: the state is re-read, the others keep '
+      'the canvas live', () async {
+    await viewAitumCanvas();
+    await waitFor(() => canvasStore.aitumStatus.streaming, 'status read');
+    await flushPeer();
+
+    /// The event names no output; `status` counts all of them
+    aitumEvent('streaming_stopped', {'code': -3, 'last_error': ''});
+    await waitFor(() => !canvasStore.aitumStatus.streaming, 'stop applied');
+    await waitFor(
+      () => canvasStore.aitumStatus.streaming,
+      'the other output found running',
     );
   });
 

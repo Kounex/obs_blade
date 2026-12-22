@@ -916,12 +916,16 @@ mixin _$DashboardStore on _DashboardStore, Store {
   }
 
   @override
-  void reportCommandFailure(ObsRequestAck ack, {String? label}) {
+  void reportCommandFailure(
+    ObsRequestAck ack, {
+    String? label,
+    String? message,
+  }) {
     final _$actionInfo = _$_DashboardStoreActionController.startAction(
       name: '_DashboardStore.reportCommandFailure',
     );
     try {
-      return super.reportCommandFailure(ack, label: label);
+      return super.reportCommandFailure(ack, label: label, message: message);
     } finally {
       _$_DashboardStoreActionController.endAction(_$actionInfo);
     }

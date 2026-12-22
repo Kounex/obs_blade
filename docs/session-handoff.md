@@ -42,6 +42,12 @@ offered, that's the next transport (`kick-chat-audit.md` § Native read).
 `https://localhost/kick-callback` on the OBS Blade Kick app is for
 compiled-secret dev builds only - remove it if no such build is used.
 
+**Next release (free tier, so it also gets a `foss-*` tag):** Aitum
+Vertical stream key + server (changelog 2026-12-22) - on `master`, needs the
+owner's device check against a real Aitum Vertical and a
+`/code-review high`. The customer who asked was promised a mail once it's in
+the stores.
+
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,
 `5821f65f`), the native chat batch (`14f23e6a..a64b60d8`; each batch had
 one fresh-context review), and the remote access items under "Open"

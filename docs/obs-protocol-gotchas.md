@@ -121,9 +121,47 @@ location in a comment where the fake models a non-obvious behavior.
 - `status` reports streaming / recording / backtrack / virtual camera -
   **not** a recording pause, and there are no pause events. A refused
   pause / resume while recording means it already is that way.
-- `update_stream_key` / `update_stream_server` only overwrite an in-memory
-  setting at an output index that can't be listed, and answer success even
-  for an invalid index - not usable from the app.
+- **`update_stream_key` / `update_stream_server`** (`{stream_key |
+  stream_server, index, width, height}`, since 1.3.0; checked in 1.6.9)
+  overwrite one stream output's value. Until 2026-12-22 this file called
+  them unusable - they work, with limits:
+  - Used from the **next** start on (`StartStream` / `StartStreamOutput`
+    build the service from them), a running stream keeps its own. Written
+    to the plugin's `config.json` with its other settings, on OBS exit or
+    when its settings dialog closes - not right away.
+  - `index` counts all of its outputs, disabled ones included, from 0.
+    **The vendor can't list them** and answers `success: true` for an index
+    that doesn't exist. No read of the current values either, so a wrong
+    index silently destroys another platform's key. An empty value is
+    refused. The service type (RTMP / WHIP) stays what it was created as.
+  - The handlers only queue the change to the UI thread
+    (`QMetaObject::invokeMethod`), like `start_streaming`: applied in the
+    order they were *handled*. obs-websocket handles requests on a thread
+    pool, so wait for each answer before sending the next.
+  - Aitum Multistream's `get_outputs` (`vertical: true` entries) names them
+    in `index` order. It only knows them once Aitum Vertical is up - an
+    empty list isn't "no outputs". It edits the same values
+    (`aitum_vertical_get_stream_settings` / `_set_stream_settings`), no
+    second copy that could win.
+- **`streaming_stopped` carries `code`** (libobs `OBS_OUTPUT_*`, 0 = normal)
+  + `last_error` - the only place a wrong or used up key shows: -3 refused,
+  -2 connection dropped (servers do either). It comes once per output and
+  doesn't say which; OBS clears the output's active flag only *after* the
+  signal, so a `status` read right on the event can still say streaming.
+- **A start can fail without any event.** `start_streaming` answers
+  `success: true` once queued; no enabled output (`StartStream` returns), an
+  output without a server (`rtmp_custom_can_try_to_connect`) or an encoder
+  that doesn't initialize only show a box on the PC. Check `status` a while
+  later.
+- `start_streaming` starts **every enabled** output. One of them alone:
+  Multistream's `start_output` by name.
+- **An output's `index` isn't stable:** `LoadStreamOutputs` matches by name,
+  so renaming or removing one in Multistream re-orders the rest. Remember
+  outputs by name.
+- **Unverified:** a server that accepts a used up key and then drops the
+  connection. OBS treats that as a disconnect and retries (no
+  `streaming_stopped`, `status` keeps saying streaming) - whether TikTok
+  does that needs a try with an old key.
 - Its canvas is always named `Aitum Vertical`, whatever the resolution
   (portrait, 4:5, landscape up to 4K) - never assume "vertical" from the
   name.

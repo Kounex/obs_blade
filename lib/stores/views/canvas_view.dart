@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:get_it/get_it.dart';
 import 'package:mobx/mobx.dart';
 
+import '../../types/classes/api/aitum_stream_target.dart';
 import '../../types/classes/api/aitum_vertical.dart';
 import '../../types/classes/api/obs_canvas.dart';
 import '../../types/classes/api/scene_item.dart';
@@ -25,6 +26,14 @@ part 'canvas_view.g.dart';
 /// How often the scenes / items of a viewed non-main canvas are re-read -
 /// OBS sends no scene / scene item created/removed events for them
 const Duration kCanvasRefreshInterval = Duration(seconds: 10);
+
+/// Aitum announces each of its stream outputs' end without saying which,
+/// and OBS clears the output's active flag only after that - the re-read
+/// that tells whether another one still runs waits this long
+const Duration kAitumStreamStopSettle = Duration(milliseconds: 1500);
+
+/// How long a stream start may take before the app says it didn't happen
+const Duration kAitumStreamStartTimeout = Duration(seconds: 20);
 
 /// View-only switch between OBS canvases (obs-websocket 5.7+ / OBS 32.1+).
 ///
@@ -198,6 +207,11 @@ abstract class _CanvasViewStore with Store {
   final List<ReactionDisposer> _disposers = [];
   Timer? _refreshTimer;
   Timer? _previewRetry;
+  Timer? _aitumStopSettle;
+  Timer? _aitumStartCheck;
+
+  /// Shorter in tests
+  Duration aitumStreamStartTimeout = kAitumStreamStartTimeout;
   bool _previewInFlight = false;
 
   /// Bumped whenever the viewed canvas / scene changes - answers to reads
@@ -264,6 +278,8 @@ abstract class _CanvasViewStore with Store {
     _streamSubscription = null;
     _refreshTimer?.cancel();
     _previewRetry?.cancel();
+    _aitumStopSettle?.cancel();
+    _aitumStartCheck?.cancel();
   }
 
   /// A new socket (reconnect) means a new stream - the old one ended with
@@ -668,9 +684,10 @@ abstract class _CanvasViewStore with Store {
   Future<(ObsRequestAck?, Map<String, dynamic>?)> _vendorRequest(
     String requestType, [
     Map<String, dynamic>? data,
+    String vendorName = kAitumVendorName,
   ]) async {
     final ack = await _request(RequestType.CallVendorRequest, {
-      'vendorName': kAitumVendorName,
+      'vendorName': vendorName,
       'requestType': requestType,
       'requestData': data ?? const <String, dynamic>{},
     });
@@ -786,9 +803,16 @@ abstract class _CanvasViewStore with Store {
       case 'switch_scene':
         _applyAitumState(scene: data['new_scene'] as String? ?? '');
       case 'streaming_started':
+        _aitumStartCheck?.cancel();
         this.aitumStatus = this.aitumStatus.copyWith(streaming: true);
       case 'streaming_stopped':
         this.aitumStatus = this.aitumStatus.copyWith(streaming: false);
+        _aitumStartCheck?.cancel();
+        final code = (data['code'] as num?)?.toInt();
+        final failure = aitumStreamFailure(code);
+        if (failure != null) _reportStreamFailure(code!, failure);
+        _aitumStopSettle?.cancel();
+        _aitumStopSettle = Timer(kAitumStreamStopSettle, _loadAitumState);
       case 'recording_started':
         this.aitumStatus = this.aitumStatus.copyWith(
           recording: true,
@@ -831,10 +855,85 @@ abstract class _CanvasViewStore with Store {
   /// "vertical" for a portrait canvas, its name otherwise
   String get _outputLabel => this.viewedCanvas?.outputLabel ?? 'canvas';
 
-  Future<void> setAitumStreaming(bool start) => _aitumOutput(
-    start ? 'start_streaming' : 'stop_streaming',
-    start ? 'Start $_outputLabel stream' : 'Stop $_outputLabel stream',
-  );
+  /// A start is checked on later ([_checkStreamStarted]) - the timer runs
+  /// from before the request, its event can arrive ahead of the answer
+  Future<void> setAitumStreaming(bool start) async {
+    _aitumStartCheck?.cancel();
+    if (start) {
+      _aitumStartCheck = Timer(aitumStreamStartTimeout, _checkStreamStarted);
+    }
+    final sent = await _aitumOutput(
+      start ? 'start_streaming' : 'stop_streaming',
+      start ? 'Start $_outputLabel stream' : 'Stop $_outputLabel stream',
+    );
+    if (!sent) _aitumStartCheck?.cancel();
+  }
+
+  /// Neither `streaming_started` nor `streaming_stopped` came: OBS refused
+  /// the start without a word, or (events lost in a reconnect) it runs.
+  /// Silent when `status` doesn't answer - then nothing is known
+  Future<void> _checkStreamStarted() async {
+    final canvas = this.aitumCanvas;
+    if (canvas == null) return;
+    final (_, status) = await _vendorRequest(
+      'status',
+      aitumCanvasTarget(canvas),
+    );
+    if (status == null) return;
+    _applyAitumState(status: status);
+    if (status['streaming'] != true) {
+      _reportStreamFailure(0, kAitumStreamNotStarted);
+    }
+  }
+
+  /// Names of Aitum Vertical's stream outputs, null when nothing can name
+  /// them - see [aitumVerticalOutputNames]
+  Future<List<String>?> loadAitumOutputNames() async {
+    final (_, data) = await _vendorRequest(
+      'get_outputs',
+      null,
+      kAitumMultistreamVendorName,
+    );
+    return aitumVerticalOutputNames(data);
+  }
+
+  /// Overwrites the server and / or key of Aitum's stream output number
+  /// [output]; null leaves that value as it is. Used from the next start on,
+  /// a running stream keeps what it started with.
+  ///
+  /// One after the other, and the caller starts the stream only after this:
+  /// OBS answers requests from a thread pool, but Aitum queues what it
+  /// acknowledged in order. True = Aitum took both - it says so for an
+  /// output that doesn't exist, too, and a wrong key only shows in
+  /// `streaming_stopped` ([aitumStreamFailure])
+  Future<bool> updateAitumStreamTarget({
+    required int output,
+    String? server,
+    String? key,
+  }) async {
+    for (final (requestType, field, value, label) in [
+      ('update_stream_server', 'stream_server', server, 'Stream server update'),
+      ('update_stream_key', 'stream_key', key, 'Stream key update'),
+    ]) {
+      if (value == null) continue;
+      if (!this.canControlViewedCanvas) return false;
+      final (ack, data) = await _vendorRequest(requestType, {
+        field: value,
+        'index': output,
+        ...aitumCanvasTarget(this.viewedCanvas),
+      });
+      if (data == null) {
+        _reportFailure(ack, label);
+
+        /// Refused by Aitum: most likely its canvas was resized (no event
+        /// for that) and the request missed it - with the new size, the
+        /// next try gets through
+        if (ack?.success ?? false) this.loadCanvases();
+        return false;
+      }
+    }
+    return true;
+  }
 
   Future<void> setAitumRecording(bool start) => _aitumOutput(
     start ? 'start_recording' : 'stop_recording',
@@ -923,6 +1022,17 @@ abstract class _CanvasViewStore with Store {
             )
           : ack,
       label: label,
+    );
+  }
+
+  /// Aitum's stream ended with an error (refused key, server gone, ...) or
+  /// never started - the user only sees it off otherwise
+  void _reportStreamFailure(int code, String failure) {
+    final what = '${this.aitumCanvas?.outputLabel ?? 'canvas'} stream';
+    _dashboardStore.reportCommandFailure(
+      ObsRequestAck.rejected(RequestType.CallVendorRequest, code, failure),
+      label: what,
+      message: 'The $what $failure',
     );
   }
 

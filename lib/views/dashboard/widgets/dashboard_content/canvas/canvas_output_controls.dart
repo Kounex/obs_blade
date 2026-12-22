@@ -19,6 +19,7 @@ import '../../../../../utils/modal_handler.dart';
 import '../../../../../utils/overlay_handler.dart';
 import '../dialogs/start_stop_recording_dialog.dart';
 import '../dialogs/start_stop_streaming_dialog.dart';
+import 'canvas_stream_target_sheet.dart';
 
 /// Tells the user why a live action on the viewed canvas did nothing (no
 /// Aitum Vertical, wrong canvas, OBS restart needed) - [prefix] says what
@@ -132,6 +133,25 @@ class CanvasOutputControls extends StatelessWidget {
                 ),
               );
             }
+          }
+
+          Future<void> streamKeyTap() async {
+            HapticFeedback.lightImpact();
+            final bool? saved = await ModalHandler.showBaseBottomSheet<bool>(
+              context: context,
+              height: BaseSheetHeight.tall,
+              builder: (_) => CanvasStreamTargetSheet(canvasStore: canvasStore),
+            );
+            if (saved != true || !context.mounted) return;
+
+            /// "Sent", not "saved": Aitum takes any value without checking.
+            /// Not after "go live" - the row shows when it is, and a green
+            /// check would sit on top of a refused key's toast
+            OverlayHandler.showStatusOverlay(
+              context: context,
+              replaceIfActive: true,
+              content: BaseResult(text: 'Sent to $canvasName'),
+            );
           }
 
           void recordTap() {
@@ -254,6 +274,13 @@ class CanvasOutputControls extends StatelessWidget {
                       active: live && status.streaming,
                       activeColor: statusColors.live,
                       actions: [
+                        _OutputButton(
+                          text: 'Key',
+                          semanticsLabel:
+                              'Change server and stream key of the '
+                              '$canvasName stream',
+                          onPressed: guarded(streamKeyTap),
+                        ),
                         _OutputButton(
                           text: status.streaming && live ? 'Stop' : 'Start',
                           semanticsLabel: status.streaming && live
@@ -430,7 +457,9 @@ class _OutputRow extends StatelessWidget {
           Expanded(
             child: Text(
               this.label,
-              maxLines: 1,
+
+              /// "Separate stream" next to two buttons on a 320 pt phone
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: textTheme.bodyMedium,
             ),

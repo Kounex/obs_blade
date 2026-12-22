@@ -347,6 +347,10 @@ enum SettingsKeys {
   /// names + manual order), see `MediaHubLayout`
   MediaHubLayouts,
 
+  /// [Map]: Last used output + servers of Aitum Vertical's stream per
+  /// connection (connection key → `AitumStreamTargets`) - never the key
+  AitumStreamTargets,
+
   /// [bool]: If true OBS Blade will try to reconnect to an OBS instance on connection
   /// lost indefinetily instead of an amount of retries before aborting
   UnlimitedReconnects,
@@ -670,6 +674,7 @@ enum SettingsKeys {
     SettingsKeys.ExposeMediaHub: 'expose-media-hub',
     SettingsKeys.MediaHubViewMode: 'media-hub-view-mode',
     SettingsKeys.MediaHubLayouts: 'media-hub-layouts',
+    SettingsKeys.AitumStreamTargets: 'aitum-stream-targets',
     SettingsKeys.UnlimitedReconnects: 'unlimited-reconnects',
     SettingsKeys.AutodiscoverOnStart: 'autodiscover-on-start',
     SettingsKeys.CommandFailureToasts: 'command-failure-toasts',

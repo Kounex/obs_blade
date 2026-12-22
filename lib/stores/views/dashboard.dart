@@ -963,15 +963,20 @@ abstract class _DashboardStore with Store {
 
   /// Surfaces a failed command sent outside [sendMutation] (e.g. the canvas
   /// view's scoped requests) through the same toast / log path - no resync,
-  /// the caller owns that state
+  /// the caller owns that state. [message] replaces the toast's generic
+  /// "[label] failed - ..." when the caller knows the reason
   @action
-  void reportCommandFailure(ObsRequestAck ack, {String? label}) =>
-      _surfaceCommandFailure(ack, label: label);
+  void reportCommandFailure(
+    ObsRequestAck ack, {
+    String? label,
+    String? message,
+  }) => _surfaceCommandFailure(ack, label: label, message: message);
 
   void _surfaceCommandFailure(
     ObsRequestAck ack, {
     Map<String, dynamic>? fields,
     String? label,
+    String? message,
   }) {
     final what = label ?? ack.requestType?.name ?? 'Command';
 
@@ -1003,7 +1008,8 @@ abstract class _DashboardStore with Store {
     /// distinct failures and each surfaces
     final target =
         fields?['inputName'] ?? fields?['sceneName'] ?? fields?['sceneItemId'];
-    final dedupKey = '${ack.failureKind}:${ack.requestType}:$target';
+    final dedupKey =
+        '${ack.failureKind}:${ack.requestType}:$target:${message ?? ''}';
     if (dedupKey == _lastCommandFailureToastKey &&
         now.difference(_lastCommandFailureToastAt) <
             _commandFailureToastDedupWindow) {
@@ -1013,19 +1019,21 @@ abstract class _DashboardStore with Store {
     _lastCommandFailureToastAt = now;
 
     this.commandFailureNotice = CommandFailureNotice(
-      message: switch (ack.failureKind) {
-        ObsRequestFailureKind.rejected =>
-          '$what failed - OBS rejected the command',
-        ObsRequestFailureKind.timeout =>
-          '$what failed - OBS did not answer in time',
+      message:
+          message ??
+          switch (ack.failureKind) {
+            ObsRequestFailureKind.rejected =>
+              '$what failed - OBS rejected the command',
+            ObsRequestFailureKind.timeout =>
+              '$what failed - OBS did not answer in time',
 
-        /// Unreachable: returned early above - kept for exhaustiveness
-        ObsRequestFailureKind.connectionLost =>
-          '$what failed - connection to OBS was lost',
-        ObsRequestFailureKind.notSent =>
-          '$what was not sent - no connection to OBS',
-        null => '$what failed',
-      },
+            /// Unreachable: returned early above - kept for exhaustiveness
+            ObsRequestFailureKind.connectionLost =>
+              '$what failed - connection to OBS was lost',
+            ObsRequestFailureKind.notSent =>
+              '$what was not sent - no connection to OBS',
+            null => '$what failed',
+          },
       ack: ack,
     );
   }
