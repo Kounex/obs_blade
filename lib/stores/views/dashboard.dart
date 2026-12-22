@@ -34,7 +34,6 @@ import 'package:obs_blade/types/classes/stream/responses/get_source_filter_list.
 import 'package:obs_blade/types/classes/stream/responses/get_special_inputs.dart';
 import 'package:obs_blade/types/classes/stream/responses/get_video_settings.dart';
 import 'package:obs_blade/types/enums/request_batch_type.dart';
-import 'package:obs_blade/types/enums/web_socket_codes/request_status.dart';
 import 'package:obs_blade/types/enums/web_socket_codes/web_socket_close_code.dart';
 import 'package:obs_blade/types/extensions/int.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -3530,10 +3529,18 @@ abstract class _DashboardStore with Store {
             ? null
             : _inputBatchTags.removeFirst();
 
+        /// No audio (InvalidResourceState), or removed in OBS while the
+        /// batch was under way (ResourceNotFound) - those answers are empty
+        final Set<String?> failed = {
+          for (final response in inputsBatchResponse.responses)
+            if (!response.status.result) response.uuid,
+        };
+        final Set<Object?> unreadable = {
+          for (final request in requestBatchObjects)
+            if (failed.contains(request.uuid)) request.body!['inputName'],
+        };
         final validGetInputMuteRespones = inputsBatchResponse.inputsMute.where(
-          (getInputMuteRespone) =>
-              getInputMuteRespone.status.code !=
-              RequestStatus.InvalidResourceState.identifier,
+          (getInputMuteRespone) => !failed.contains(getInputMuteRespone.uuid),
         );
 
         List<Map<String, dynamic>> muteObjects = [];
@@ -3542,7 +3549,8 @@ abstract class _DashboardStore with Store {
 
         for (final validGetInputMuteRespone in validGetInputMuteRespones) {
           for (final requestBatchObject in requestBatchObjects) {
-            if (validGetInputMuteRespone.uuid == requestBatchObject.uuid) {
+            if (validGetInputMuteRespone.uuid == requestBatchObject.uuid &&
+                !unreadable.contains(requestBatchObject.body!['inputName'])) {
               muteObjects.add({
                 'inputName': requestBatchObject.body!['inputName'],
                 'response': validGetInputMuteRespone,

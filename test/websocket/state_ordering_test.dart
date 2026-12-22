@@ -603,6 +603,31 @@ void main() {
       expect(mic().inputMuted, isFalse);
     }
 
+    /// Removing several sources at once in OBS: the list still names one
+    /// that's gone when the batch gets to it
+    for (final gone in ['GetInputVolume', 'GetInputMute']) {
+      test('an input removed during the batch ($gone fails) doesn\'t cost '
+          'the others their values', () async {
+        setupAudioPeer();
+        peer.responseData['GetInputList'] = {
+          'inputs': [
+            {'inputName': 'Gone'},
+            {'inputName': 'Mic'},
+          ],
+        };
+        peer.batchRejectionFor = (entry) =>
+            entry['requestData']?['inputName'] == 'Gone' &&
+                (entry['requestType'] == gone ||
+                    entry['requestType'] == 'GetInputAudioSyncOffset')
+            ? RequestStatus.ResourceNotFound.identifier
+            : null;
+        await applyInitialInputState();
+        expect(dashboardStore.allInputs.map((input) => input.inputName), [
+          'Mic',
+        ]);
+      });
+    }
+
     test(
       'volume event during in-flight GetInputVolume beats the stale re-read',
       () async {
