@@ -1,40 +1,25 @@
-4.4.0 test build 3 - native chat batch + stream info. Includes everything from 4.3.1 (remote access update prompts, Start OBS wait, pairing hint, relay restart). Full device list: docs/superpowers/specs/2026-11-30-native-chat-batch.md "Device check (collected)".
-
-NEW IN BUILD 3
-- Kick + YouTube @mentions: colour (Kick, if they chatted) and the card on tap in the Kick, YouTube and Combined views. Try someone who chatted (card at once), someone who didn't (lookup, then card; YouTube 1 unit per handle), a made-up name ("Couldn't find @name"), a kick.com/@x or youtube.com/@x link (stays a link), a dotted / non-Latin handle, "@name." at a sentence end.
-- Twitch history: unknown name says "Couldn't find @name"; double tap opens one card.
-- Search, mentions sheet, user card history: mention colours only, no tap.
-
-FROM BUILD 2
-- Activity options "To thank" switches; Follows on: heart, swipe, count; off: leave the queue, marks kept; survives a restart. Kick hosts = Raids. A row outside the queue has no swipe.
-- Twitch history @mentions: colour + card on tap.
-- Kick stream info without channel:read: note says it's switched on at Kick.
+4.5.0 test build 1 - Studio Mode's two pictures, Stream Destination, Aitum Vertical stream key, dashboard on large screens, dialogs. All free tier.
 
 FIRST
-- Upgrade over the store version: saved connections, chats, settings, Pro kept. Pre-update Twitch / Kick sessions: chat works unchanged; new features ask "Sign in again" and upgrade without reopening.
-- Kick app: channel:read + channel:write enabled if its settings list scopes; then "Allow stream tools" in Stream info.
+- Upgrade over the store version: saved connections, chats, settings, dashboard layout, Pro kept.
 
-STREAM INFO (Twitch / Kick / YouTube tabs, mod sheet "You" + native chat options)
-- Title + category save shows on the site, live and offline.
-- Tags: add / remove / remove all on each platform. Kick offline: tags shown or the "didn't send" note? Kick: does an empty list clear? Spaces / 30+ chars? Twitch: a tag with _ or - (accepted on twitch.tv = our rule too strict); AutoMod refusal wording.
-- Twitch content labels + branded content on / off match twitch.tv; a Mature category shows "Set by the category".
-- YouTube (live only): title, description (line breaks, emoji), tags, category in the phone's language - Studio keeps everything else (language, audio language). Not live: "Not live on YouTube". Settings > Logs: videos.update 50 per save, videoCategories.list 1 per sheet.
-- Clock button next to Title: recent + starred, survive a restart, shared across tabs.
-- Combined with own Twitch + Kick + YouTube: options "Stream info" opens on "All", one Save sets all three; unsaved category on the Twitch tab stays unsaved.
-- Marker (Twitch) + OBS chapter (Hybrid MP4 / MOV recording); Kick / YouTube show the chapter also when the platform side can't load.
+GOING LIVE (not tried for real yet - most important)
+- Stream Destination (dashboard menu under Start Streaming, or "Destination" in the exposed Stream box): paste a new key for the same service, then really go live.
+- Switch the service once (e.g. Twitch -> YouTube or a custom server) with its own key, go live, switch back. The question before it names the OBS profile and what is lost.
+- Account connected in OBS, or already live: says why, no fields.
+- Aitum Vertical (canvas > Stream row > Key): new TikTok key, "Save & go live" - does TikTok get the stream? Next time only the key: a server changed on the PC in between must stay.
+- Aitum with several outputs: named ones with Aitum Multistream; if the names can't be read, nothing is preselected.
+- A used up or wrong key: the app says why the stream ended.
 
-TWITCH
-- Raid: search, start, countdown matches twitch.tv, reopen sheet mid-countdown, Cancel, Raid Now on twitch.tv.
-- Shoutout from the user card and mod sheet; cooldown texts.
-- Polls + predictions (Affiliate): start, banners above the pins, End / Lock / pick winner / refund; one started on twitch.tv shows up; kill + reopen keeps the banner.
-- Chatters list from the channel mod sheet (broadcaster / mod), Load more.
+STUDIO MODE (settings: expose Studio Mode controls)
+- PVW + PGM together, side by side and stacked (button in the preview's header), portrait + landscape + tablet.
+- Transition, T-bar drag, a cancelled T-bar drag: the program never keeps a piece of the scene that didn't go live.
+- Fullscreen button: round, bottom right of the picture, light haptic; fullscreen shows both, a tap shows one.
+- Same in streaming mode, preview dragged very low and very high.
+- Over remote access (Pro): both pictures, slower.
+- Switch the scene collection with the preview open: it goes on.
 
-MENTIONS & SEARCH
-- @ tile badge on mentions from each platform; tap one in another channel opens it and flashes the row; Combined jumps to the right platform.
-- Search: an hour-old word, "Show older matches", from: / has:link / is:deleted, iOS curly quotes.
-
-OTHER
-- Timeout presets editor (native chat options), used by every mod sheet.
-- YouTube "You": not live -> "isn't live right now", start a stream -> connects within ~90 s.
-- YouTube Mention @handle; token refresh after > 1 h in the background, send at once.
-- 320 pt phone + tablet, keyboard up in the sheets.
+DASHBOARD + DIALOGS
+- iPad / Android tablet, portrait + landscape: same edges everywhere, cards in pairs.
+- Phone: Exposed Controls stay open / closed after a restart.
+- Start / stop, preview warning, hide scenes, rename dialogs: size and alignment, keyboard up, large text.

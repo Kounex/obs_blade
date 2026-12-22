@@ -1,10 +1,9 @@
-4.4.0: run your stream from the chat:
+4.5.0: more of OBS in your pocket, all of it free:
 
-- Stream info: title, category and tags on Twitch, Kick and YouTube, plus YouTube's description and Twitch's content labels
-- One title for every platform in Combined, recent and starred titles
-- Twitch: raids, shoutouts, polls, predictions, markers and chatters list
-- Mentions and highlights in one place, search the whole session
-- Timeout presets and Mention on YouTube
-- Remote access: PC app update hints, faster reconnects
+- Studio Mode: see preview and program at the same time, side by side or stacked
+- Stream Destination: change OBS' service, server and stream key from the app
+- Aitum Vertical: set its stream key and server, handy when TikTok wants a new key every time
+- The dashboard makes better use of tablets and large screens
+- Tidier dialogs, and the scene preview keeps going when you switch scene collections
 
 Keep it coming on GitHub!

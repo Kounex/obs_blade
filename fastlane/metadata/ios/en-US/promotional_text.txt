@@ -1,1 +1,1 @@
-New in 4.3 with Pro: control OBS from anywhere - end-to-end encrypted, no port forwarding. Add the free OBS Blade Remote app on your PC and you're set.
+New in 4.5: see Studio Mode's preview and program at the same time, and change where OBS streams to - service, server and stream key - right from the app.

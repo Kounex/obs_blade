@@ -1,0 +1,1 @@
+4.5.0: Studio Mode shows preview and program at the same time, side by side or stacked; change OBS' stream service, server and key from the app (Stream Destination); set Aitum Vertical's stream key and server; the dashboard makes better use of tablets and large screens; tidier dialogs; the scene preview keeps going when you switch scene collections.
