@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mobx/mobx.dart';
@@ -106,6 +107,49 @@ void main() {
       );
       expect(requestsOf('GetSourceScreenshot'), hasLength(2));
       expect(dashboardStore.scenePreviewImageBytes, isNotNull);
+    });
+
+    test('goes on after a scene collection switch, still ONE in '
+        'flight', () async {
+      /// The switch closes open overlays; its other re-reads have no
+      /// answers here
+      WidgetsFlutterBinding.ensureInitialized();
+      peer.droppedRequestTypes.addAll([
+        'GetSceneCollectionList',
+        'GetSceneList',
+        'GetInputList',
+        'GetSpecialInputs',
+        'GetSceneTransitionList',
+      ]);
+      peer.heldRequestTypes.add('GetSourceScreenshot');
+      dashboardStore.setShouldRequestPreviewImage(true);
+      await flushPeer();
+      expect(requestsOf('GetSourceScreenshot'), hasLength(1));
+
+      /// Answers are dropped between the two events; this one even comes
+      /// after them
+      peer.event('CurrentSceneCollectionChanging', {
+        'sceneCollectionName': 'Main',
+      });
+      peer.event('CurrentSceneCollectionChanged', {
+        'sceneCollectionName': 'IRL',
+      });
+      await waitFor(
+        () => requestsOf('GetSourceScreenshot').length == 2,
+        'a new request',
+      );
+      peer.releaseOne('GetSourceScreenshot');
+      await flushPeer();
+      expect(
+        requestsOf('GetSourceScreenshot'),
+        hasLength(2),
+        reason: 'the old answer must not open a second loop',
+      );
+      peer.releaseOne('GetSourceScreenshot');
+      await waitFor(
+        () => requestsOf('GetSourceScreenshot').length == 3,
+        'follow-up after the answer',
+      );
     });
 
     test('a failed screenshot retries instead of ending the loop', () async {

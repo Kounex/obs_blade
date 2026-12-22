@@ -416,6 +416,10 @@ abstract class _DashboardStore with Store {
   /// [_previewInFlight])
   String? _previewInFlightScene;
 
+  /// Its request - an answer to an earlier one that was given up (scene
+  /// collection switch) must not start a second loop
+  String? _previewRequestId;
+
   /// Fires when a held preview frame has to go out at the latest
   Timer? _previewHoldTimer;
 
@@ -1157,12 +1161,13 @@ abstract class _DashboardStore with Store {
         ? this.studioModePreviewSceneName
         : _previewSceneOverride ?? this.activeSceneName;
     _previewInFlightScene = sceneName;
-    NetworkHelper.sendRequest(socket, RequestType.GetSourceScreenshot, {
-      'sourceName': sceneName,
-      'imageFormat': this.previewFileFormat,
-      'imageWidth': _previewImageWidth,
-      'imageCompressionQuality': -1,
-    });
+    _previewRequestId =
+        NetworkHelper.sendRequest(socket, RequestType.GetSourceScreenshot, {
+          'sourceName': sceneName,
+          'imageFormat': this.previewFileFormat,
+          'imageWidth': _previewImageWidth,
+          'imageCompressionQuality': -1,
+        });
   }
 
   bool get _animatePreviewTransitions => Hive.box(
@@ -2328,6 +2333,13 @@ abstract class _DashboardStore with Store {
         _resetOrdering();
         _handleRequestsEvents = true;
         _sceneCollectionRequests();
+
+        /// The answer to the screenshot in flight was dropped with all the
+        /// others since "Changing" - without a new request the preview
+        /// stands still until a reconnect
+        _previewRetry?.cancel();
+        _previewInFlight = false;
+        if (this.shouldRequestPreviewImage) _requestPreviewImage();
         _periodicStatsRequest();
         break;
       case EventType.SceneCollectionListChanged:
@@ -2716,6 +2728,11 @@ abstract class _DashboardStore with Store {
 
     if (response.requestType != RequestType.GetSourceScreenshot) {
       GeneralHelper.advLog('Response Incoming: ${(response.requestType)}');
+    }
+
+    if (response.requestType == RequestType.GetSourceScreenshot &&
+        response.uuid != _previewRequestId) {
+      return;
     }
 
     final bool succeeded = _obsRequestSucceeded(response);

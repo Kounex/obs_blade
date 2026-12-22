@@ -401,16 +401,19 @@ class NetworkHelper {
   /// (their responses are handled by the stream listeners) and continuous
   /// control ticks. Nothing is tracked, so polling costs no timers and a
   /// dropped socket has nothing of these to fail.
-  static void sendRequest(
+  /// Returns the id its answer will carry.
+  static String sendRequest(
     WebSocketChannel channel,
     RequestType request, [
     Map<String, dynamic>? fields,
   ]) {
+    final String requestUUID = const Uuid().v4();
     try {
-      _addRequest(channel, const Uuid().v4(), request, fields);
+      _addRequest(channel, requestUUID, request, fields);
     } catch (_) {
       /// Dead socket - the connection check takes it from here
     }
+    return requestUUID;
   }
 
   /// Making a request to the OBS WebSocket and wait for its ack
