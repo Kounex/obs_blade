@@ -57,9 +57,9 @@ dashboard on large screens, dialogs (changelog entries of 2026-12-22;
   new key, after a destination switch, and with Aitum Vertical), and their OK
   on notes, listing texts and screenshots.
 - **Then** export the screenshots (rendered, review gallery is live, **not in
-  `fastlane/` yet**): store-shots `render.py projects/obs-blade --export`,
-  plus the three F-Droid copies (its README), commit - and
-  `release-promote`. Texts are in `fastlane/` already.
+  `fastlane/` yet**): store-shots `render.py projects/obs-blade --export`
+  (the same 8 on every App Store and Play set, the 4 without Pro for
+  F-Droid), commit - and `release-promote`. Texts are in `fastlane/` already.
 - The website is on obs-blade-site's branch `whats-new-4-5`: merge + deploy
   only once 4.5.0 is live.
 - **After it's live:** the customers who asked for the Aitum key and for the
