@@ -12,10 +12,6 @@ import '../../../../../types/enums/hive_keys.dart';
 import '../../../../../types/enums/request_type.dart';
 import '../../../../../types/enums/settings_keys.dart';
 
-/// Narrower tiles (streaming mode's 64) only hold PGM and PVW next to each
-/// other as [SceneTallyChip.dense]
-const double _kFullTalliesMinWidth = 80.0;
-
 class SceneButton extends StatelessWidget {
   final Scene scene;
   final bool visible;
@@ -84,7 +80,12 @@ class SceneButton extends StatelessWidget {
             }
           }
           final bool inBoth = isProgram && isPreview;
-          final bool dense = inBoth && this.width < _kFullTalliesMinWidth;
+
+          /// Streaming mode's 64: only holds PGM and PVW next to each other
+          /// as [SceneTallyChip.dense], and the name needs to make room for
+          /// a tag - on all of them, or names would jump with every switch
+          final bool small = this.width < kSmallSelectableBoxWidth;
+          final bool dense = inBoth && small;
 
           /// One coherent screen-reader node per tile ("Gameplay, on
           /// program") instead of the raw name + chip text fragments;
@@ -184,6 +185,7 @@ class SceneButton extends StatelessWidget {
                       height: this.height,
                       width: this.width,
                       text: this.scene.sceneName,
+                      textBottomInset: studioMode && small ? 17.0 : 0.0,
                     ),
                     Positioned(
                       left: dense ? 4.0 : 6.0,

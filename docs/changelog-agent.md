@@ -5,6 +5,26 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-23 - Streaming mode keeps clear of the notch
+
+Owner's OK. On a phone in landscape the notch covered chat text, the
+chat's settings button, the health pill and - in Studio Mode - part of the
+PVW picture.
+
+- Preview, overlays and chat stay inside the side insets, in line with the
+  app bar. The drag strip still reaches the edge; the scene buttons start
+  next to the notch and scroll under it (their row takes the insets from
+  `MediaQuery`, streaming mode removes the inner side for each half).
+- One picture keeps its size (its height is the limit), Studio Mode's two
+  get about a tenth smaller.
+- iOS insets both sides, whichever way the phone is turned.
+- **Small tiles: the PGM / PVW tag covered the second line of a name**
+  ("Just Chatting"). In Studio Mode the names on tiles under 80 pt leave
+  room for a tag, on all of them - only on tagged ones they would jump with
+  every switch (`SelectableBox.textBottomInset`).
+- `test/dashboard/scrollbar_insets_test.dart`, `scene_button_tally_test.dart`,
+  pictures `streaming_notch_*`.
+
 ## 2026-12-23 - Scrollbars inside cards, small scene buttons
 
 Owner: the audio list's scrollbar floats over the content.

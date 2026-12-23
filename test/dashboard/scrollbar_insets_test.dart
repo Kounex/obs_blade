@@ -8,13 +8,19 @@ import 'package:obs_blade/app.dart';
 import 'package:obs_blade/types/classes/api/filter.dart';
 import 'package:obs_blade/types/classes/api/scene_item.dart';
 import 'package:obs_blade/types/enums/hive_keys.dart';
+import 'package:obs_blade/types/enums/settings_keys.dart';
 import 'package:obs_blade/utils/modal_handler.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/dashboard_content.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/dashboard_content_streaming.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_buttons/scene_button.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_buttons/scene_buttons.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/audio_inputs/audio_inputs.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/media_hub/media_hub.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/scene_items/filter_list/filter_list.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_content/scene_items/scene_items.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/scene_preview_image.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/stream_health_pill.dart';
+import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/stream_chat.dart';
 
 import '../persistence/support/hive_test_harness.dart';
 import 'support/dashboard_page.dart';
@@ -102,37 +108,64 @@ void main() {
     }, variant: platforms);
   }
 
-  testWidgets('row of scene buttons: scrollbar as long as the row', (
-    tester,
-  ) async {
-    await page.fill(tester);
-    final scroll = ScrollController();
-    addTearDown(scroll.dispose);
-    await show(
-      tester,
-      PrimaryScrollController(
-        controller: scroll,
-        scrollDirection: Axis.horizontal,
-        automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-        child: const Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 300,
-            child: SceneButtons(
-              size: 64,
-              mode: SceneButtonsMode.horizontalScroll,
-            ),
+  for (final studioMode in [false, true]) {
+    testWidgets('streaming mode keeps clear of the notch'
+        '${studioMode ? ', two pictures' : ''}', (tester) async {
+      await tester.runAsync(
+        () => Hive.box<dynamic>(
+          HiveKeys.Settings.name,
+        ).put(SettingsKeys.ExposeStudioControls.name, studioMode),
+      );
+      await page.fill(tester);
+      page.store.debugSetStudioPreviewImage(page.previewImage);
+      runInAction(() {
+        page.store.studioMode = studioMode;
+        page.store.shouldRequestPreviewImage = true;
+      });
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await show(
+        tester,
+        PrimaryScrollController(
+          controller: scroll,
+          scrollDirection: Axis.horizontal,
+          automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+          child: const CustomScrollView(
+            primary: false,
+            slivers: [DashboardContentStreaming()],
           ),
         ),
-      ),
-    );
-    final EdgeInsets padding = bar(
-      tester,
-      find.byType(SceneButtons),
-    ).padding.resolve(TextDirection.ltr);
-    expect(padding.horizontal, 0);
-    expect(padding.bottom, 0);
-  }, variant: platforms);
+      );
+      for (final Finder finder in [
+        find.byType(StreamHealthPill),
+        find.byType(ScenePreviewImage).first,
+        find.byType(SceneButton).first,
+        find.byType(StreamChat),
+        find.byIcon(Icons.tune),
+      ]) {
+        final Rect rect = tester.getRect(finder);
+        expect(rect.left, greaterThan(61.9), reason: '$finder');
+        expect(rect.right, lessThan(956 - 61.9), reason: '$finder');
+      }
+      expect(
+        MediaQuery.paddingOf(
+          tester.element(find.byType(StreamChat)),
+        ).horizontal,
+        0,
+      );
+
+      /// Only the buttons' bar starts there, too: its right end is in the
+      /// middle of the screen
+      final EdgeInsets padding = bar(
+        tester,
+        find.byType(SceneButtons),
+      ).padding.resolve(TextDirection.ltr);
+      expect(padding.left, 62);
+      expect(padding.right, 0);
+      expect(padding.bottom, 0);
+      expect(tester.takeException(), isNull);
+    }, variant: platforms);
+  }
 
   testWidgets('the page adds the side insets once', (tester) async {
     await page.fill(tester);

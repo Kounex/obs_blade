@@ -46,9 +46,15 @@ class _ResizeableScenePreviewState extends State<ResizeableScenePreview> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        SizedBox(
-          height: _currentHeight,
-          child: const ScenePreview(expandable: false),
+        /// The pictures keep clear of a notch at the side, the strip below
+        /// goes to the edge
+        SafeArea(
+          top: false,
+          bottom: false,
+          child: SizedBox(
+            height: _currentHeight,
+            child: const ScenePreview(expandable: false),
+          ),
         ),
         if (this.widget.resizeable)
           Container(

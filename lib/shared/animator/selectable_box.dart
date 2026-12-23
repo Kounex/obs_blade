@@ -2,6 +2,9 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:obs_blade/shared/design/design.dart';
 
+/// Narrower boxes have less room around their text
+const double kSmallSelectableBoxWidth = 80.0;
+
 class SelectableBox extends StatelessWidget {
   final Duration boxAnimation;
 
@@ -21,6 +24,9 @@ class SelectableBox extends StatelessWidget {
   final Widget? child;
   final String? text;
 
+  /// Kept free of [text], for a tag at the bottom
+  final double textBottomInset;
+
   final void Function()? onTap;
 
   const SelectableBox({
@@ -35,11 +41,15 @@ class SelectableBox extends StatelessWidget {
     this.colorSelectedBorder,
     this.child,
     this.text,
+    this.textBottomInset = 0.0,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    /// Streaming mode's 64 pt tiles: with the full inset a word like
+    /// "Chatting" didn't fit and was cut, and lines sit closer
+    final bool small = this.width < kSmallSelectableBoxWidth;
     return GestureDetector(
       onTap: this.onTap,
       child: Stack(
@@ -59,11 +69,12 @@ class SelectableBox extends StatelessWidget {
             child:
                 this.child ??
                 Padding(
-                  /// Streaming mode's 64 pt tiles: with the full inset a
-                  /// word like "Chatting" didn't fit and was cut
-                  padding: EdgeInsets.all(this.width < 80.0 ? 5.0 : 12.0),
+                  padding:
+                      EdgeInsets.all(small ? 5.0 : 12.0) +
+                      EdgeInsets.only(bottom: this.textBottomInset),
                   child: AutoSizeText(
                     this.text ?? '',
+                    style: small ? const TextStyle(height: 1.15) : null,
                     minFontSize: 10.0,
                     wrapWords: false,
                     maxLines: 3,

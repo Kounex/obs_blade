@@ -171,8 +171,6 @@ Widget sceneButtonsLayout(
       height: rowSize + 24.0,
       child: MediaQuery.removePadding(
         /// The scrollbar runs along the row, not along the screen
-        removeLeft: true,
-        removeRight: true,
         removeBottom: true,
         context: context,
         child: Scrollbar(
@@ -181,7 +179,11 @@ Widget sceneButtonsLayout(
           trackVisibility: true,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(12.0),
+
+            /// The first button starts next to a notch and scrolls under it
+            padding:
+                const EdgeInsets.all(12.0) +
+                MediaQuery.paddingOf(context).copyWith(top: 0.0, bottom: 0.0),
             itemCount: sceneButtons.length,
             itemBuilder: (context, index) => sceneButtons[index],
             separatorBuilder: (context, index) => const SizedBox(width: 12.0),

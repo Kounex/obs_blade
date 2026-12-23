@@ -67,7 +67,8 @@ Example from the main stream destination (`StreamDestinationSheet`):
 Phone in landscape (notch): the page's side insets are used up once - a
 scrollbar or row inside a card, row or sheet must not add them again
 (`MediaQuery.removePadding`, as in `CustomSliverList` /
-`NestedScrollManager`).
+`NestedScrollManager`). Nothing to read or tap under the notch, on either
+side - streaming mode has no page insets and adds its own.
 
 Row toggles: `onSurface` when on, `disabledColor` when off. The eye
 stays the Material `visibility` / `visibility_off` glyph (user preference,

@@ -34,7 +34,9 @@ import 'package:obs_blade/views/dashboard/widgets/obs_widgets/stream_chat/stream
 ///
 /// Deliberately full-bleed (ratified media exception to the dashboard's
 /// content-card grid): the preview keeps maximum width, the scene buttons
-/// carry their own padding.
+/// carry their own padding. On a phone in landscape everything to read or
+/// tap keeps clear of the notch; the drag strip reaches the screen's edge
+/// and the scene buttons scroll under it.
 class DashboardContentStreaming extends StatefulWidget {
   const DashboardContentStreaming({super.key});
 
@@ -127,54 +129,57 @@ class _DashboardContentStreamingState extends State<DashboardContentStreaming> {
     ),
   );
 
-  Widget _previewWithOverlays({double? initialHeight, double? maxHeight}) =>
-      Stack(
-        children: [
-          ResizeableScenePreview(
-            initialHeight: initialHeight,
-            maxHeight: maxHeight,
-          ),
-          if (this._statsOverlay)
-            const Positioned(
-              top: AppSpacing.sm,
-              left: AppSpacing.sm,
-              child: StreamHealthPill(),
-            ),
+  Widget _previewWithOverlays(
+    EdgeInsets insets, {
+    double? initialHeight,
+    double? maxHeight,
+  }) => Stack(
+    children: [
+      ResizeableScenePreview(
+        initialHeight: initialHeight,
+        maxHeight: maxHeight,
+      ),
+      if (this._statsOverlay)
+        Positioned(
+          top: AppSpacing.sm,
+          left: insets.left + AppSpacing.sm,
+          child: const StreamHealthPill(),
+        ),
 
-          /// Unseen activity (Pro) - opens the feed sheet
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) => HiveBuilder<dynamic>(
-                hiveKey: HiveKeys.Settings,
-                rebuildKeys: const [SettingsKeys.ExposeStudioControls],
-                builder: (context, settingsBox, child) => Observer(
-                  builder: (context) => Container(
-                    alignment: Alignment.bottomLeft,
-                    padding: EdgeInsets.only(
-                      left: AppSpacing.sm,
-                      bottom:
-                          AppSpacing.sm +
-                          (GetIt.instance<DashboardStore>().showsStudioPair
-                              ? _aboveCaption(context, constraints.maxHeight)
-                              : 0.0),
-                    ),
-                    child: const ActivityNewChip(),
-                  ),
+      /// Unseen activity (Pro) - opens the feed sheet
+      Positioned.fill(
+        child: LayoutBuilder(
+          builder: (context, constraints) => HiveBuilder<dynamic>(
+            hiveKey: HiveKeys.Settings,
+            rebuildKeys: const [SettingsKeys.ExposeStudioControls],
+            builder: (context, settingsBox, child) => Observer(
+              builder: (context) => Container(
+                alignment: Alignment.bottomLeft,
+                padding: EdgeInsets.only(
+                  left: insets.left + AppSpacing.sm,
+                  bottom:
+                      AppSpacing.sm +
+                      (GetIt.instance<DashboardStore>().showsStudioPair
+                          ? _aboveCaption(context, constraints.maxHeight)
+                          : 0.0),
                 ),
+                child: const ActivityNewChip(),
               ),
             ),
           ),
-          Positioned(
-            top: AppSpacing.sm,
-            right: AppSpacing.sm,
-            child: _OverlayToggleButton(
-              icon: Icons.insights,
-              active: this._statsOverlay,
-              onTap: this._toggleStats,
-            ),
-          ),
-        ],
-      );
+        ),
+      ),
+      Positioned(
+        top: AppSpacing.sm,
+        right: insets.right + AppSpacing.sm,
+        child: _OverlayToggleButton(
+          icon: Icons.insights,
+          active: this._statsOverlay,
+          onTap: this._toggleStats,
+        ),
+      ),
+    ],
+  );
 
   Widget _chatWithOverlays() => LayoutBuilder(
     builder: (context, constraints) {
@@ -263,20 +268,38 @@ class _DashboardContentStreamingState extends State<DashboardContentStreaming> {
     },
   );
 
+  /// Preview and scene buttons. [insets]: how far the notch reaches into this
+  /// part of the screen
+  Widget _previewAndButtons(EdgeInsets insets, {double? previewHeight}) =>
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          this._previewWithOverlays(
+            insets,
+            initialHeight: previewHeight,
+            maxHeight: previewHeight,
+          ),
+          const SceneButtons(size: 64, mode: SceneButtonsMode.horizontalScroll),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
+    final EdgeInsets insets = MediaQuery.paddingOf(context);
     return SliverFillRemaining(
       child: Padding(
         padding: EdgeInsets.only(bottom: tabBarBottomPadding(context)),
         child: ResponsiveWidgetWrapper(
           mobileWidget: Column(
             children: [
-              this._previewWithOverlays(),
-              const SceneButtons(
-                size: 64,
-                mode: SceneButtonsMode.horizontalScroll,
+              this._previewAndButtons(insets),
+              Flexible(
+                child: SafeArea(
+                  top: false,
+                  bottom: false,
+                  child: this._chatWithOverlays(),
+                ),
               ),
-              Flexible(child: this._chatWithOverlays()),
             ],
           ),
           tabletWidget: LayoutBuilder(
@@ -295,21 +318,28 @@ class _DashboardContentStreamingState extends State<DashboardContentStreaming> {
                 children: [
                   Flexible(
                     flex: 3,
-                    child: Column(
-                      children: [
-                        this._previewWithOverlays(
-                          initialHeight: previewHeight,
-                          maxHeight: previewHeight,
-                        ),
-                        const SceneButtons(
-                          size: 64,
-                          mode: SceneButtonsMode.horizontalScroll,
-                        ),
-                      ],
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeRight: true,
+                      child: this._previewAndButtons(
+                        insets.copyWith(right: 0.0),
+                        previewHeight: previewHeight,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
-                  Flexible(flex: 2, child: this._chatWithOverlays()),
+                  Flexible(
+                    flex: 2,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: SafeArea(
+                        top: false,
+                        bottom: false,
+                        child: this._chatWithOverlays(),
+                      ),
+                    ),
+                  ),
                 ],
               );
             },

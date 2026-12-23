@@ -43,6 +43,7 @@ void main() {
     WidgetTester tester, {
     double size = 100,
     double textScale = 1,
+    String scene = 'Game',
     String program = 'Game',
     String preview = 'Game',
     bool studioMode = true,
@@ -64,7 +65,7 @@ void main() {
           child: Scaffold(
             body: Center(
               child: SceneButton(
-                scene: const Scene(sceneName: 'Game', sceneIndex: 0),
+                scene: Scene(sceneName: scene, sceneIndex: 0),
                 visible: true,
                 onVisibilityTap: () {},
                 height: size,
@@ -128,6 +129,19 @@ void main() {
       expect(find.byType(SceneTallyChip), findsNothing);
     });
   }
+
+  testWidgets('small tile: a name of two lines stays above the tag, and in '
+      'place without one', (tester) async {
+    await show(tester, size: 64, scene: 'Big Game', program: 'Big Game');
+    final Rect name = tester.getRect(find.text('Big Game'));
+    expect(name.height, greaterThan(20));
+    expect(name.bottom, lessThanOrEqualTo(tester.getRect(pgm).top));
+
+    runInAction(() => store.activeSceneName = 'Talk');
+    await tester.pumpAndSettle();
+    expect(find.byType(SceneTallyChip), findsNothing);
+    expect(tester.getRect(find.text('Big Game')), name);
+  });
 
   testWidgets('read out: on program and in preview', (tester) async {
     final handle = tester.ensureSemantics();
