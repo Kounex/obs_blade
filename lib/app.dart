@@ -185,6 +185,14 @@ class App extends StatelessWidget {
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
 
+      /// Android's scrollbar is the [highlightColor] made opaque: black on
+      /// the dark cards. Same strength as the Cupertino one instead
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStatePropertyAll(
+          appColorScheme.onSurface.withValues(alpha: dark ? 0.5 : 0.35),
+        ),
+      ),
+
       textSelectionTheme: TextSelectionThemeData(selectionColor: highlight),
 
       dividerTheme: DividerThemeData(

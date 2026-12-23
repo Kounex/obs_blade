@@ -205,7 +205,15 @@ class _ModalSheetBodyState extends State<_ModalSheetBody> {
       key: this._sheetKey,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Flexible(child: body),
+        Flexible(
+          child: MediaQuery.removePadding(
+            context: context,
+
+            /// Added below - lists and scrollbars in the sheet would again
+            removeBottom: true,
+            child: body,
+          ),
+        ),
         SizedBox(height: MediaQuery.paddingOf(context).bottom),
       ],
     );

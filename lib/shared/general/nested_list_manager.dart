@@ -61,7 +61,18 @@ class _NestedScrollManagerState extends State<NestedScrollManager> {
         }
         return true;
       },
-      child: this.widget.child,
+
+      /// A list inside a card is nowhere near the screen's edges: with the
+      /// safe area still in place its scrollbar kept clear of the status
+      /// bar, the tab bar and the notch in the middle of the card
+      child: MediaQuery.removePadding(
+        context: context,
+        removeLeft: true,
+        removeTop: true,
+        removeRight: true,
+        removeBottom: true,
+        child: this.widget.child,
+      ),
     );
   }
 }

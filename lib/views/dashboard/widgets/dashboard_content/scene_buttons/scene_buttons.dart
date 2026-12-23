@@ -170,6 +170,9 @@ Widget sceneButtonsLayout(
     builder: (context) => SizedBox(
       height: rowSize + 24.0,
       child: MediaQuery.removePadding(
+        /// The scrollbar runs along the row, not along the screen
+        removeLeft: true,
+        removeRight: true,
         removeBottom: true,
         context: context,
         child: Scrollbar(

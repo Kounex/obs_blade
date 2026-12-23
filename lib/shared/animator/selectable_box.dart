@@ -59,9 +59,12 @@ class SelectableBox extends StatelessWidget {
             child:
                 this.child ??
                 Padding(
-                  padding: const EdgeInsets.all(12.0),
+                  /// Streaming mode's 64 pt tiles: with the full inset a
+                  /// word like "Chatting" didn't fit and was cut
+                  padding: EdgeInsets.all(this.width < 80.0 ? 5.0 : 12.0),
                   child: AutoSizeText(
                     this.text ?? '',
+                    minFontSize: 10.0,
                     wrapWords: false,
                     maxLines: 3,
                     textAlign: TextAlign.center,

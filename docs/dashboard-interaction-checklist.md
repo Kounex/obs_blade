@@ -64,6 +64,11 @@ Example from the main stream destination (`StreamDestinationSheet`):
   nothing typed for the old setup may reach the new one
 - viewing another canvas: the sheet says it's the main stream
 
+Phone in landscape (notch): the page's side insets are used up once - a
+scrollbar or row inside a card, row or sheet must not add them again
+(`MediaQuery.removePadding`, as in `CustomSliverList` /
+`NestedScrollManager`).
+
 Row toggles: `onSurface` when on, `disabledColor` when off. The eye
 stays the Material `visibility` / `visibility_off` glyph (user preference,
 2026-10-11 - an iOS eye was tried and reverted); lock and audio mute are

@@ -27,7 +27,16 @@ class CustomSliverList extends StatelessWidget {
         bottom: this.customBottomPadding ?? tabBarBottomPadding(context),
         left: MediaQuery.paddingOf(context).left,
       ),
-      sliver: SliverList(delegate: SliverChildListDelegate(this.children)),
+
+      /// The side insets are used up here (what [SafeArea] does): a
+      /// [ListTile] or [Scrollbar] inside added them a second time on a
+      /// phone in landscape
+      sliver: MediaQuery.removePadding(
+        context: context,
+        removeLeft: true,
+        removeRight: true,
+        child: SliverList(delegate: SliverChildListDelegate(this.children)),
+      ),
     );
   }
 }

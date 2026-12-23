@@ -23,4 +23,6 @@ STUDIO MODE (settings: expose Studio Mode controls)
 DASHBOARD + DIALOGS
 - iPad / Android tablet, portrait + landscape: same edges everywhere, cards in pairs.
 - Phone: Exposed Controls stay open / closed after a restart.
+- Phone in landscape: scrollbars of scene items / audio / media on the edge of their card, rows use the full width (settings, too). Android: scrollbars are light, not black.
+- Streaming mode: longer scene names on the small buttons aren't cut.
 - Start / stop, preview warning, hide scenes, rename dialogs: size and alignment, keyboard up, large text.

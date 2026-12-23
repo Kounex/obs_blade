@@ -5,6 +5,26 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-23 - Scrollbars inside cards, small scene buttons
+
+Owner: the audio list's scrollbar floats over the content.
+
+- **The safe area was added twice.** `CustomSliverList` pads the page by
+  the side insets but left them in `MediaQuery`; Flutter's `Scrollbar` and
+  `ListTile` keep clear of them again. On a phone in landscape the bar ran
+  62 pt inside the card and scene item rows were cut short. The page now
+  uses the insets up (like `SafeArea`), so settings rows are fixed, too.
+- Lists inside cards (`NestedScrollManager`) drop all insets: in portrait
+  their bar kept clear of the status bar and the tab bar mid-card. Same for
+  the row of scene buttons, and for the bottom inset in sheets
+  (`ModalHandler` adds that itself).
+- **Android's scrollbars were black** on the dark cards: Flutter takes
+  `highlightColor` and makes it opaque, ours is transparent. Now
+  `scrollbarTheme`, as strong as on iOS.
+- Streaming mode's 64 pt scene buttons cut words ("Just Chatti"): less
+  inset, text down to 10 pt (`SelectableBox`).
+- `test/dashboard/scrollbar_insets_test.dart`, pictures `scrollbar_*`.
+
 ## 2026-12-23 - Scene buttons: PGM and PVW together
 
 Owner request. The same scene in preview and program (how Studio Mode
