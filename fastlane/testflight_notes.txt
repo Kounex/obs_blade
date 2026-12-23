@@ -24,5 +24,6 @@ DASHBOARD + DIALOGS
 - iPad / Android tablet, portrait + landscape: same edges everywhere, cards in pairs.
 - Phone: Exposed Controls stay open / closed after a restart.
 - Phone in landscape: scrollbars of scene items / audio / media on the edge of their card, rows use the full width (settings, too). Android: scrollbars are light, not black.
-- Streaming mode: longer scene names on the small buttons aren't cut.
+- Streaming mode: longer scene names on the small buttons aren't cut, also with a PGM / PVW tag.
+- Streaming mode in landscape, phone turned both ways: nothing under the notch - chat, its settings button, stats pill, PVW picture, first scene button. On Android also with the three navigation buttons.
 - Start / stop, preview warning, hide scenes, rename dialogs: size and alignment, keyboard up, large text.

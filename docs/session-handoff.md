@@ -42,16 +42,16 @@ offered, that's the next transport (`kick-chat-audit.md` § Native read).
 `https://localhost/kick-callback` on the OBS Blade Kick app is for
 compiled-secret dev builds only - remove it if no such build is used.
 
-**In beta: 4.5.0** (build 2026122201, TestFlight + Play internal since
-2026-12-22, nothing submitted for review): Studio Mode's preview + program
+**In beta: 4.5.0** (build 2026122301, TestFlight + Play internal since
+2026-12-23, nothing submitted for review): Studio Mode's preview + program
 pictures, Stream Destination, Aitum Vertical stream key + server, the
 dashboard on large screens, dialogs (changelog entries of 2026-12-22;
 `/code-review high` done, 5 findings fixed). Free tier, so it also gets
 `foss-4.5.0` (changelog file is there; rename it if the build changes).
-- **On `master`, not in that build:** PVW next to PGM on scene buttons,
-  scrollbars on the edge of their card, readable names on streaming mode's
-  small scene buttons (all 2026-12-23). Goes into the next beta build together with what the device
-  check finds; then rename the FOSS changelog file to the new build number.
+- **New in this build** (after 2026122201, no `/code-review` on these yet):
+  PVW next to PGM on scene buttons, scrollbars on the edge of their card,
+  readable names on streaming mode's small scene buttons, streaming mode
+  clear of the notch (all 2026-12-23).
 - **Waiting for the owner:** device check
   (`fastlane/testflight_notes.txt`; most important: really going live with a
   new key, after a destination switch, and with Aitum Vertical), and their OK
