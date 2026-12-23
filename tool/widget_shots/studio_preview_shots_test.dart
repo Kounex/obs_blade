@@ -18,6 +18,7 @@ import 'package:obs_blade/utils/kick/kick_events_relay_client.dart';
 import 'package:obs_blade/utils/pro_purchase_service.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/dashboard_content_streaming.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/resizeable_scene_preview.dart';
+import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_buttons/scene_buttons.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/scene_preview.dart';
 import 'package:obs_blade/views/dashboard/widgets/dashboard_content/scene_preview/scene_preview_image.dart';
 
@@ -145,6 +146,58 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     });
   }
+
+  /// PGM / PVW on the scene buttons, the same scene in both and not; the
+  /// small ones are streaming mode's
+  testWidgets('scene buttons', (tester) async {
+    await tester.runAsync(
+      () => Hive.box<dynamic>(
+        HiveKeys.Settings.name,
+      ).put(SettingsKeys.ExposeStudioControls.name, true),
+    );
+    const names = ['Game', 'Talk', 'Just Chatting', 'Starting Soon Screen'];
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await page.fill(tester, scenes: names);
+    for (final (state, program, preview) in const [
+      ('same', 'Game', 'Game'),
+      ('same_long', 'Just Chatting', 'Just Chatting'),
+      ('same_longer', 'Starting Soon Screen', 'Starting Soon Screen'),
+      ('two', 'Game', 'Talk'),
+    ]) {
+      runInAction(() {
+        page.store.studioMode = true;
+        page.store.activeSceneName = program;
+        page.store.studioModePreviewSceneName = preview;
+      });
+      for (final width in [390.0, 320.0]) {
+        await harness.shot(
+          tester,
+          'studio_buttons_${state}_${width.round()}',
+          Column(
+            children: [
+              const SceneButtons(),
+              const SizedBox(height: 24),
+
+              /// Its scrollbar looks for the primary controller
+              PrimaryScrollController(
+                controller: scroll,
+                scrollDirection: Axis.horizontal,
+                automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+                child: const SceneButtons(
+                  size: 64,
+                  mode: SceneButtonsMode.horizontalScroll,
+                ),
+              ),
+            ],
+          ),
+          size: Size(width, 340),
+          beforeCapture: (tester) =>
+              tester.pump(const Duration(milliseconds: 600)),
+        );
+      }
+    }
+  });
 
   /// The fullscreen button on scenes it could get lost on
   for (final (name, color) in const [

@@ -5,6 +5,20 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-23 - Scene buttons: PGM and PVW together
+
+Owner request. The same scene in preview and program (how Studio Mode
+starts, and after each transition with OBS' scene swap off) showed only
+PGM, so nothing seemed to be in preview.
+
+- PVW now sits right of PGM, ring and fill stay the program's. Screen
+  readers: "on program and in preview".
+- Streaming mode's 64 pt tiles use tighter tags (`SceneTallyChip.dense`).
+  Tried and dropped there: PVW in the top left corner - it covers two-line
+  names.
+- `test/dashboard/scene_button_tally_test.dart`, pictures
+  `studio_buttons_*`.
+
 ## 2026-12-22 - 4.5.0 beta, store screenshots
 
 - 4.5.0 (2026122201) on TestFlight + Play internal. Store notes, listing

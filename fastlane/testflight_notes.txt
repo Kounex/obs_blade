@@ -1,4 +1,4 @@
-4.5.0 test build 1 - Studio Mode's two pictures, Stream Destination, Aitum Vertical stream key, dashboard on large screens, dialogs. All free tier.
+4.5.0 test build 2 - Studio Mode's two pictures, Stream Destination, Aitum Vertical stream key, dashboard on large screens, dialogs. All free tier.
 
 FIRST
 - Upgrade over the store version: saved connections, chats, settings, dashboard layout, Pro kept.
@@ -13,6 +13,7 @@ GOING LIVE (not tried for real yet - most important)
 
 STUDIO MODE (settings: expose Studio Mode controls)
 - PVW + PGM together, side by side and stacked (button in the preview's header), portrait + landscape + tablet.
+- Same scene in both (right after turning Studio Mode on): its scene button shows PGM and PVW, in streaming mode too.
 - Transition, T-bar drag, a cancelled T-bar drag: the program never keeps a piece of the scene that didn't go live.
 - Fullscreen button: round, bottom right of the picture, light haptic; fullscreen shows both, a tap shows one.
 - Same in streaming mode, preview dragged very low and very high.

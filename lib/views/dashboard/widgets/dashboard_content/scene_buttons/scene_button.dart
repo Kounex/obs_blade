@@ -12,6 +12,10 @@ import '../../../../../types/enums/hive_keys.dart';
 import '../../../../../types/enums/request_type.dart';
 import '../../../../../types/enums/settings_keys.dart';
 
+/// Narrower tiles (streaming mode's 64) only hold PGM and PVW next to each
+/// other as [SceneTallyChip.dense]
+const double _kFullTalliesMinWidth = 80.0;
+
 class SceneButton extends StatelessWidget {
   final Scene scene;
   final bool visible;
@@ -60,7 +64,9 @@ class SceneButton extends StatelessWidget {
 
           /// Broadcast tally language for studio mode: the scene currently
           /// on program gets a red PGM tag, the one sitting in preview a
-          /// green PVW tag (program wins if both point at the same scene).
+          /// green PVW tag. The same scene in both (how studio mode starts,
+          /// and after each transition with OBS' scene swap off) gets both
+          /// tags; ring and fill stay the program's.
           /// PGM references the constant [AppStatusColors.program] - never
           /// the themable accent/highlight (token-delta rule 1)
           final bool isProgram =
@@ -77,12 +83,16 @@ class SceneButton extends StatelessWidget {
               tally = 'PVW';
             }
           }
+          final bool inBoth = isProgram && isPreview;
+          final bool dense = inBoth && this.width < _kFullTalliesMinWidth;
 
           /// One coherent screen-reader node per tile ("Gameplay, on
           /// program") instead of the raw name + chip text fragments;
           /// the hint says what a tap does in the current mode
           final String stateText = dashboardStore.editSceneVisibility
               ? (this.visible ? 'shown' : 'hidden')
+              : inBoth
+              ? 'on program and in preview'
               : isProgram
               ? 'on program'
               : isPreview
@@ -176,25 +186,26 @@ class SceneButton extends StatelessWidget {
                       text: this.scene.sceneName,
                     ),
                     Positioned(
-                      left: 6.0,
+                      left: dense ? 4.0 : 6.0,
+                      right: dense ? 4.0 : 6.0,
                       bottom: 6.0,
-                      child: AnimatedSwitcher(
-                        duration: AppMotion.fast,
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: ScaleTransition(
-                            scale: animation,
-                            alignment: Alignment.bottomLeft,
-                            child: child,
-                          ),
+
+                      /// Shrinks both tags a little where a tile (small
+                      /// phone) or a large text size leaves no room
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _TallySwitcher(tally: tally, dense: dense),
+                            _TallySwitcher(
+                              tally: inBoth ? 'PVW' : null,
+                              dense: dense,
+                              gap: dense ? 2.0 : AppSpacing.xs,
+                            ),
+                          ],
                         ),
-                        child: tally != null
-                            ? SceneTallyChip(
-                                key: ValueKey(tally),
-                                label: tally,
-                                isProgram: tally == 'PGM',
-                              )
-                            : const SizedBox(key: ValueKey('no-tally')),
                       ),
                     ),
                     Positioned(
@@ -224,6 +235,47 @@ class SceneButton extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// One tag slot of a scene button: tags pop in, out and into each other
+class _TallySwitcher extends StatelessWidget {
+  final String? tally;
+  final bool dense;
+
+  /// In front of the tag, only there while the tag is
+  final double gap;
+
+  const _TallySwitcher({
+    required this.tally,
+    required this.dense,
+    this.gap = 0.0,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: AppMotion.fast,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: animation,
+          alignment: Alignment.bottomLeft,
+          child: child,
+        ),
+      ),
+      child: this.tally != null
+          ? Padding(
+              key: ValueKey(this.tally),
+              padding: EdgeInsets.only(left: this.gap),
+              child: SceneTallyChip(
+                label: this.tally!,
+                isProgram: this.tally == 'PGM',
+                dense: this.dense,
+              ),
+            )
+          : const SizedBox(key: ValueKey('no-tally')),
     );
   }
 }
@@ -273,10 +325,14 @@ class SceneTallyChip extends StatelessWidget {
   final String label;
   final bool isProgram;
 
+  /// Tighter, for two of them on a small tile
+  final bool dense;
+
   const SceneTallyChip({
     super.key,
     required this.label,
     required this.isProgram,
+    this.dense = false,
   });
 
   @override
@@ -287,7 +343,9 @@ class SceneTallyChip extends StatelessWidget {
 
     return Container(
       height: 16.0,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs + 2.0),
+      padding: EdgeInsets.symmetric(
+        horizontal: this.dense ? 3.0 : AppSpacing.xs + 2.0,
+      ),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: this.isProgram
@@ -300,6 +358,7 @@ class SceneTallyChip extends StatelessWidget {
         style: Theme.of(context).textTheme.labelSmall!.copyWith(
           fontSize: 10.0,
           fontWeight: FontWeight.w700,
+          letterSpacing: this.dense ? 0.0 : null,
           color: this.isProgram
               ? Colors.white
               : Colors.black.withValues(alpha: 0.78),

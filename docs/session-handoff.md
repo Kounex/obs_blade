@@ -48,6 +48,9 @@ pictures, Stream Destination, Aitum Vertical stream key + server, the
 dashboard on large screens, dialogs (changelog entries of 2026-12-22;
 `/code-review high` done, 5 findings fixed). Free tier, so it also gets
 `foss-4.5.0` (changelog file is there; rename it if the build changes).
+- **On `master`, not in that build:** PVW next to PGM on scene buttons
+  (2026-12-23). Goes into the next beta build together with what the device
+  check finds; then rename the FOSS changelog file to the new build number.
 - **Waiting for the owner:** device check
   (`fastlane/testflight_notes.txt`; most important: really going live with a
   new key, after a destination switch, and with Aitum Vertical), and their OK
