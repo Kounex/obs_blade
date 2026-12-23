@@ -99,7 +99,12 @@ void main() {
     await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
   });
 
-  tearDown(() => server.shutdown());
+  /// With a limit: grpc's shutdown can wait forever for a connection the
+  /// client cut a moment ago (5.2: every other run of the call timeout test)
+  tearDown(
+    () =>
+        server.shutdown().timeout(const Duration(seconds: 1), onTimeout: () {}),
+  );
 
   YouTubeLiveChatStreamer streamer({
     int? port,
