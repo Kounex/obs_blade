@@ -64,8 +64,9 @@ dashboard on large screens, dialogs (changelog entries of 2026-12-22;
   only once 4.5.0 is live.
 - **After it's live:** the customers who asked for the Aitum key and for the
   two pictures were each promised a mail.
-- Remote access screenshot: the dashboard dimmed behind the sheet is still
-  the old layout (retaking it needs the relay setup in
+- Screenshots were retaken 2026-12-23 with this build (scrollbars), store
+  sets, F-Droid set and the website draft all use them - except remote
+  access: the dashboard dimmed behind its sheet is still the old layout (retaking it needs the relay setup in
   `tool/store_screenshots/README.md`).
 
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,

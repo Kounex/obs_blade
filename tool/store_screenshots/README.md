@@ -46,6 +46,11 @@ KEEP_OBS=1 tool/store_screenshots/capture.sh android <phone-serial>    build/sto
 - `studio_mode` switches Studio Mode on through the app (Talk in preview,
   Game in program) - only while OBS is on the demo profile
   (`requireDemoObs`) - and off again.
+- Look at the Android status bars before composing: in one run
+  (2026-12-23, both emulators) the battery icon was missing in every shot,
+  its space kept. Not reproducible afterwards (repeated demo commands, screen
+  off/on, dark mode all drew it); re-take, or copy the icon over from an
+  earlier capture of the same emulator.
 - `flutter test` reinstalls the app, so every run starts fresh (intro →
   seeded state). The test expects that fresh boot: it swaps in the chat
   stores while the intro is still the root route, before the tab shell
