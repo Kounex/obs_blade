@@ -5,6 +5,19 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-25 - 4.5.0 submitted to both stores (build 2026122301)
+
+Owner tested the beta ("all looks good in my tests") and approved the notes
+and screenshots. The TestFlight / Play internal build went out unchanged.
+
+- Screenshots exported from store-shots (`84631a0b`): the same 8 slides in
+  every App Store and Play set, F-Droid's 4 without Pro.
+- App Store: version created with `POST v1/appStoreVersions`, notes, texts
+  and 16 screenshots checked over the API before the submit, App Preview
+  carried over, manual release.
+- Play: listing + graphics uploaded, internal -> production at 100 %
+  (owner's choice), held by managed publishing.
+
 ## 2026-12-23 - Streaming mode keeps clear of the notch
 
 Owner's OK. On a phone in landscape the notch covered chat text, the

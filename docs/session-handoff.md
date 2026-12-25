@@ -2,8 +2,8 @@
 
 **Reset this file at every handoff — see "Handoff hygiene" below before editing it.**
 
-Read this first after `AGENTS.md`. Last reset: **2026-12-22** (4.5.0 in
-beta).
+Read this first after `AGENTS.md`. Last reset: **2026-12-25** (4.5.0 in
+review).
 
 **Live:** 4.4.0 (build 2026120103, tag `4.4.0` on `a64b60d8`) on both
 stores since 2026-12-04 (App Store `READY_FOR_SALE`, Play production
@@ -42,32 +42,33 @@ offered, that's the next transport (`kick-chat-audit.md` § Native read).
 `https://localhost/kick-callback` on the OBS Blade Kick app is for
 compiled-secret dev builds only - remove it if no such build is used.
 
-**In beta: 4.5.0** (build 2026122301, TestFlight + Play internal since
-2026-12-23, nothing submitted for review): Studio Mode's preview + program
-pictures, Stream Destination, Aitum Vertical stream key + server, the
-dashboard on large screens, dialogs (changelog entries of 2026-12-22;
-`/code-review high` done, 5 findings fixed). Free tier, so it also gets
-`foss-4.5.0` (changelog file is there; rename it if the build changes).
-- **New in this build** (after 2026122201, no `/code-review` on these yet):
-  PVW next to PGM on scene buttons, scrollbars on the edge of their card,
-  readable names on streaming mode's small scene buttons, streaming mode
-  clear of the notch (all 2026-12-23).
-- **Waiting for the owner:** device check
-  (`fastlane/testflight_notes.txt`; most important: really going live with a
-  new key, after a destination switch, and with Aitum Vertical), and their OK
-  on notes, listing texts and screenshots.
-- **Then** export the screenshots (rendered, review gallery is live, **not in
-  `fastlane/` yet**): store-shots `render.py projects/obs-blade --export`
-  (the same 8 on every App Store and Play set, the 4 without Pro for
-  F-Droid), commit - and `release-promote`. Texts are in `fastlane/` already.
-- The website is on obs-blade-site's branch `whats-new-4-5`: merge + deploy
-  only once 4.5.0 is live.
+**In review: 4.5.0** (build 2026122301, submitted to both stores
+2026-12-25; owner tested the beta and approved notes, texts and
+screenshots): Studio Mode's preview + program pictures, Stream Destination,
+Aitum Vertical stream key + server, the dashboard on large screens, dialogs
+(changelog entries of 2026-12-22 / 23). App Store: manual release, App
+Preview carried over. Play: internal -> production at **100 %** (owner's
+choice), new listing text + images, all held by managed publishing.
+- **Next: `release-publish`** once both stores approved it (the owner
+  presses Publish in the Play Console).
+- **Free tier, so also F-Droid:** tag `foss-4.5.0` at publish
+  (`docs/foss-build.md` § Releasing). F-Droid reads its listing from the
+  tagged commit, so put it on the "store: 4.5.0 screenshots" commit or a
+  later one still on this version, not on the release commit `d640e3c4`
+  (that one, for the `4.5.0` tag, has the old screenshots).
+- **Website:** obs-blade-site branch `whats-new-4-5` is ready (What's new
+  card, feature texts, app images, privacy policy). Merge + `./deploy.sh`
+  only once 4.5.0 is live; set the policy's "Last updated", the sitemap's
+  `lastmod` and the card's month to the go-live date.
 - **After it's live:** the customers who asked for the Aitum key and for the
   two pictures were each promised a mail.
-- Screenshots were retaken 2026-12-23 with this build (scrollbars), store
-  sets, F-Droid set and the website draft all use them - except remote
-  access: the dashboard dimmed behind its sheet is still the old layout (retaking it needs the relay setup in
-  `tool/store_screenshots/README.md`).
+- **No `/code-review` yet** on what came after build 2026122201: PVW next to
+  PGM on scene buttons, scrollbars on the edge of their card, readable names
+  on streaming mode's small scene buttons, streaming mode clear of the notch.
+  Findings become 4.5.1 fixes.
+- Store screenshots are from this build except remote access: the dashboard
+  dimmed behind its sheet is still the old layout (retaking it needs the
+  relay setup in `tool/store_screenshots/README.md`).
 
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,
 `5821f65f`), the native chat batch (`14f23e6a..a64b60d8`; each batch had
