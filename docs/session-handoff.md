@@ -2,29 +2,30 @@
 
 **Reset this file at every handoff — see "Handoff hygiene" below before editing it.**
 
-Read this first after `AGENTS.md`. Last reset: **2026-12-25** (4.5.0 in
-review).
+Read this first after `AGENTS.md`. Last reset: **2026-12-26** (4.5.0
+live).
 
-**Live:** 4.4.0 (build 2026120103, tag `4.4.0` on `a64b60d8`) on both
-stores since 2026-12-04 (App Store `READY_FOR_SALE`, Play production
-100 %). No `foss-4.4.0`: nothing in 4.4.0 reaches the FOSS build (all Pro
-/ native chat, changelog 2026-12-04), so FOSS stays on `foss-4.3.0`
-(`3bd0cefc`), live on F-Droid. Tag the next `foss-*` with the first
-release that changes the free tier. Branch `master`. Releases run through
+**Live:** 4.5.0 (build 2026122301, tag `4.5.0` on `d640e3c4`) on both
+stores since 2026-12-26 (App Store `READY_FOR_SALE`, Play production
+100 %). FOSS: `foss-4.5.0` on `84631a0b` (the commit with the F-Droid
+screenshots), see F-Droid below. Branch `master`. Releases run through
 **store-release** (`release.yaml`); `release metadata ios` does not create
 App Store versions (one `POST v1/appStoreVersions` via the tool's
-`HttpApiClient`, as for 4.2.0 - 4.4.0). The MacBook is reachable away
+`HttpApiClient`, as for 4.2.0 - 4.5.0). The MacBook is reachable away
 from home: `ssh macbook` from the NAS falls back to Tailscale (it-env
-`docs/machines/macbook.md`). Website: What's new 4.4 is live
+`docs/machines/macbook.md`). Website: What's new 4.5 is live
 (obs-blade-site `main`).
 
-**4.4.0 contents:** 4.3.1's remote access work (quick retries after a
-relay restart, pairing wait hint, Start OBS wait that survives the app
-being hidden, OBS Blade Remote update prompts - need relay 0.0.15+),
-YouTube Mention, the native chat batch (defect batch A/B, backlog 1-5, 8,
-9 incl. stream info batch F; brief and per-item status:
-`docs/superpowers/specs/2026-11-30-native-chat-batch.md`), Kick / YouTube
-@mentions. Owner dogfooded the device list before submitting. Native chat
+**4.5.0 contents:** Studio Mode's preview + program pictures, Stream
+Destination, Aitum Vertical stream key + server, the dashboard on large
+screens, dialogs, streaming mode clear of the notch (changelog 2026-12-22 /
+23). All free tier.
+
+**Watch (4.5.0):** crash reports + reviews; "can't go live" reports after a
+Stream Destination or Aitum key change (they write to the user's OBS
+profile / Aitum); OBS load with both Studio Mode pictures on slower PCs;
+answers of the two customers who asked for the Aitum key and for the two
+pictures (reply drafts are in Fastmail, the owner sends them). Native chat
 backlog items 6 / 7 stay with the owner (Threadwell 7c2ea5db).
 
 **Watch (4.4.0, first stream tools release):** crash reports + reviews;
@@ -42,38 +43,18 @@ offered, that's the next transport (`kick-chat-audit.md` § Native read).
 `https://localhost/kick-callback` on the OBS Blade Kick app is for
 compiled-secret dev builds only - remove it if no such build is used.
 
-**In review: 4.5.0** (build 2026122301, submitted to both stores
-2026-12-25; owner tested the beta and approved notes, texts and
-screenshots): Studio Mode's preview + program pictures, Stream Destination,
-Aitum Vertical stream key + server, the dashboard on large screens, dialogs
-(changelog entries of 2026-12-22 / 23). App Store: manual release, App
-Preview carried over. Play: internal -> production at **100 %** (owner's
-choice), new listing text + images, all held by managed publishing.
-- **Next: `release-publish`** once both stores approved it (the owner
-  presses Publish in the Play Console).
-- **Free tier, so also F-Droid:** tag `foss-4.5.0` at publish
-  (`docs/foss-build.md` § Releasing). F-Droid reads its listing from the
-  tagged commit, so put it on the "store: 4.5.0 screenshots" commit or a
-  later one still on this version, not on the release commit `d640e3c4`
-  (that one, for the `4.5.0` tag, has the old screenshots).
-- **Website:** obs-blade-site branch `whats-new-4-5` is ready (What's new
-  card, feature texts, app images, privacy policy). Merge + `./deploy.sh`
-  only once 4.5.0 is live; set the policy's "Last updated", the sitemap's
-  `lastmod` and the card's month to the go-live date.
-- **After it's live:** the customers who asked for the Aitum key and for the
-  two pictures were each promised a mail.
-- **No `/code-review` yet** on what came after build 2026122201: PVW next to
-  PGM on scene buttons, scrollbars on the edge of their card, readable names
-  on streaming mode's small scene buttons, streaming mode clear of the notch.
-  Findings become 4.5.1 fixes.
-- Store screenshots are from this build except remote access: the dashboard
-  dimmed behind its sheet is still the old layout (retaking it needs the
-  relay setup in `tool/store_screenshots/README.md`).
+**`/code-review` not run yet on the last 4.5.0 changes** (after build
+2026122201): PVW next to PGM on scene buttons, scrollbars on the edge of
+their card, names on streaming mode's small scene buttons, streaming mode
+clear of the notch. Findings become 4.5.1 fixes.
+**Store screenshots** are from 4.5.0 except remote access: the dashboard
+dimmed behind its sheet is still the old layout (retaking it needs the relay
+setup in `tool/store_screenshots/README.md`).
 
 **`/code-review high` not run yet** on: YouTube Mention (`ca2e5cb6`,
 `5821f65f`), the native chat batch (`14f23e6a..a64b60d8`; each batch had
 one fresh-context review), and the remote access items under "Open"
-below. All shipped in 4.4.0, so findings become 4.4.1 fixes.
+below. All shipped in 4.4.0, so findings become 4.5.1 fixes.
 **Open, remote access / backend:**
 - **One maintainer-only item:** `docs/private/maintainer-workflow.md` →
   "Open maintainer items".
@@ -113,7 +94,8 @@ every 6 h and tells bridges behind it (`update_available`, shown from
 4.4.0). Sessions end-to-end encrypted (Noise IK) since relay 0.0.5.
 Spec: `docs/superpowers/specs/2026-11-07-remote-relay-design.md`.
 
-**F-Droid:** 4.3.0 live there (`fdroid-status.sh`, 2026-12-04). Updates go
+**F-Droid:** 4.3.0 live there, `foss-4.5.0` tagged 2026-12-26 and on its
+way (`tool/foss/fdroid-status.sh`). Updates go
 automatically: `UpdateCheckMode: Tags ^foss-` + `AutoUpdateMode: Version`;
 the bot's daily run (~06:00 UTC) opens the MR after a new `foss-*` tag,
 F-Droid builds and must reproduce our APK (process + checks:
@@ -172,7 +154,7 @@ tablet/landscape check; media hub VLC mapping unprobed; Astra follow-ups.
 | Branch | **`master`** (everything lands here; `feature/preview-transitions` merged 2026-10-07) |
 | Users | 500k+ live — persistence + release paths are sensitive |
 | Form factors | First-party **phone and tablet** — see `AGENTS.md` + `redesign/design-system.md` § Responsive layouts |
-| Live version | **4.4.0** (build 2026120103, tag `4.4.0`) on both stores since 2026-12-04 |
+| Live version | **4.5.0** (build 2026122301, tag `4.5.0`) on both stores since 2026-12-26 |
 
 ### Machines
 

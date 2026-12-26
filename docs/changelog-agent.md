@@ -5,6 +5,19 @@ Running log of upgrade/migration work. Not store release notes.
 Entries before the 4.0 merge (2026-07-25 → 2026-09-21): [`archive/changelog-agent-pre-4.0.md`](archive/changelog-agent-pre-4.0.md).
 
 
+## 2026-12-26 - 4.5.0 released (build 2026122301)
+
+- **iOS:** approved, `release publish ios` -> `READY_FOR_SALE` (manual
+  release, everyone at once). Run without the workstation, which was
+  offline: `status` and `publish ios` only call the API (playbook § Where it
+  runs).
+- **Play:** the owner pressed Publish; production 4.5.0 at 100 %.
+- Tags: `4.5.0` on `d640e3c4` (the build commit), `foss-4.5.0` on `84631a0b`
+  - same code and version, but with the new F-Droid screenshots, which
+  F-Droid reads from the tagged commit.
+- Website: 4.5 card, Studio Mode / stream destination / Aitum key in the
+  copy, new app images, policy: stream keys (all in obs-blade-site `main`).
+
 ## 2026-12-25 - 4.5.0 submitted to both stores (build 2026122301)
 
 Owner tested the beta ("all looks good in my tests") and approved the notes

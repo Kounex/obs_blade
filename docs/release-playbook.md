@@ -24,6 +24,10 @@ and upload on that machine. **Maintainers:** the machine, SSH access,
 environment and keychain recipe are in
 `docs/private/maintainer-runbooks.md` § "Store releases over SSH".
 
+`status`, `publish ios` (and the dry runs of both) are plain API calls: they
+also run on any machine with Dart, a checkout of store-release and the
+credential variables, e.g. when the build machine is offline.
+
 `release <cmd>` below means `dart run ~/development/tools/store-release/bin/release.dart <cmd>`
 (or the compiled `release` binary) from anywhere in the repo. Store media:
 `release media pull` fetches the header/search videos from store-shots.
